@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { loadPos, loadVendors, loadMaterials, loadInvoices } from "@/lib/data";
-import { Card, PageTitle, PoStatusBadge } from "@/components/ui";
+import { Card, PageTitle, PoStatusBadge, StatCard } from "@/components/ui";
 import { formatDate, rupiah, todayIso } from "@/lib/format";
 
 export default async function DashboardPage() {
@@ -25,44 +25,48 @@ export default async function DashboardPage() {
       <PageTitle title="Dashboard" sub="Ringkasan pagi hari koordinator produksi IKN. Semua angka dihitung dari data di database." />
 
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Card>
-          <p className="text-xs font-semibold text-stone-500 uppercase">PO sedang berjalan</p>
-          <p className="mt-1 text-3xl font-bold">{berjalan.length}</p>
-          <p className="text-xs text-stone-500">{terlambat.length} terlambat dari tanggal harus selesai</p>
-        </Card>
-        <Card>
-          <p className="text-xs font-semibold text-stone-500 uppercase">PO selesai 7 hari terakhir</p>
-          <p className="mt-1 text-3xl font-bold">{selesai7.length}</p>
-          <p className="text-xs text-stone-500">{selesai7.map((p) => p.id).join(", ") || "—"}</p>
-        </Card>
-        <Card>
-          <p className="text-xs font-semibold text-stone-500 uppercase">Vendor tersibuk</p>
-          <p className="mt-1 text-xl font-bold">{tersibuk ? tersibuk.name : "—"}</p>
-          <p className="text-xs text-stone-500">{tersibuk ? `${tersibuk.queue.length} pekerjaan antre` : "Tidak ada antrean"}</p>
-        </Card>
-        <Card>
-          <p className="text-xs font-semibold text-stone-500 uppercase">Invoice belum lunas</p>
-          <p className="mt-1 text-3xl font-bold">{belumLunas.length}</p>
-          <p className="text-xs text-stone-500">{rupiah(totalBelumLunas)}</p>
-        </Card>
+        <StatCard
+          tone="blue"
+          label="PO sedang berjalan"
+          value={berjalan.length}
+          sub={`${terlambat.length} terlambat dari tanggal harus selesai`}
+        />
+        <StatCard
+          tone="green"
+          label="PO selesai 7 hari terakhir"
+          value={selesai7.length}
+          sub={selesai7.map((p) => p.id).join(", ") || "—"}
+        />
+        <StatCard
+          tone="orange"
+          label="Vendor tersibuk"
+          value={tersibuk ? tersibuk.name : "—"}
+          sub={tersibuk ? `${tersibuk.queue.length} pekerjaan antre` : "Tidak ada antrean"}
+        />
+        <StatCard
+          tone="red"
+          label="Invoice belum lunas"
+          value={belumLunas.length}
+          sub={rupiah(totalBelumLunas)}
+        />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
           <h2 className="mb-3 text-lg font-bold">PO sedang berjalan</h2>
-          {berjalan.length === 0 && <p className="text-sm text-stone-500">Tidak ada PO berjalan.</p>}
-          <ul className="divide-y divide-stone-100">
+          {berjalan.length === 0 && <p className="text-sm text-slate-500">Tidak ada PO berjalan.</p>}
+          <ul className="divide-y divide-slate-100">
             {berjalan.map((p) => (
               <li key={p.id} className="py-3 first:pt-0 last:pb-0">
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <Link href={`/po/${p.id}`} className="font-bold text-stone-900 hover:underline">
+                    <Link href={`/po/${p.id}`} className="font-bold text-blue-700 hover:underline">
                       {p.id} — {p.product}
                     </Link>
-                    <p className="text-sm text-stone-500">
+                    <p className="text-sm text-slate-500">
                       {p.customer} • {p.qty.toLocaleString("id-ID")} {p.unit} • harus selesai {formatDate(p.dueDate)}
                     </p>
-                    <p className="text-sm text-stone-600">
+                    <p className="text-sm text-slate-600">
                       Sedang di: <strong>{p.currentStage}</strong>
                       {p.currentVendor ? ` (${p.currentVendor})` : ""}
                     </p>
@@ -75,7 +79,7 @@ export default async function DashboardPage() {
               </li>
             ))}
           </ul>
-          <Link href="/po" className="mt-4 inline-block text-sm font-semibold text-stone-900 underline">
+          <Link href="/po" className="mt-4 inline-block text-sm font-semibold text-blue-700 underline">
             Lihat semua pesanan →
           </Link>
         </Card>
@@ -99,7 +103,7 @@ export default async function DashboardPage() {
               </li>
             ))}
             {terlambat.length === 0 && hampirHabis.length === 0 && belumLunas.length === 0 && (
-              <li className="text-stone-500">Tidak ada yang perlu perhatian hari ini.</li>
+              <li className="text-slate-500">Tidak ada yang perlu perhatian hari ini.</li>
             )}
           </ul>
 
@@ -107,19 +111,19 @@ export default async function DashboardPage() {
           {tersibuk && tersibuk.queue.length > 0 ? (
             <ul className="space-y-2 text-sm">
               {tersibuk.queue.map((q, i) => (
-                <li key={i} className="flex justify-between gap-2 border-b border-stone-100 pb-2 last:border-0">
+                <li key={i} className="flex justify-between gap-2 border-b border-slate-100 pb-2 last:border-0">
                   <span>
-                    <Link href={`/po/${q.poId}`} className="font-semibold hover:underline">
+                    <Link href={`/po/${q.poId}`} className="font-semibold text-blue-700 hover:underline">
                       {q.poId}
                     </Link>{" "}
                     — {q.product} ({q.process})
                   </span>
-                  <span className="shrink-0 text-stone-500">{q.daysRunning ?? 0} hari</span>
+                  <span className="shrink-0 text-slate-500">{q.daysRunning ?? 0} hari</span>
                 </li>
               ))}
             </ul>
           ) : (
-            <p className="text-sm text-stone-500">Tidak ada antrean di vendor tersibuk.</p>
+            <p className="text-sm text-slate-500">Tidak ada antrean di vendor tersibuk.</p>
           )}
         </Card>
       </div>
@@ -129,7 +133,7 @@ export default async function DashboardPage() {
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b border-stone-200 text-left text-xs text-stone-500 uppercase">
+              <tr className="border-b border-slate-200 text-left text-xs text-slate-500 uppercase">
                 <th className="py-2 pr-2">Bahan</th>
                 <th className="py-2 pr-2">Stok</th>
                 <th className="py-2 pr-2">Rata-rata / satuan</th>
@@ -138,9 +142,9 @@ export default async function DashboardPage() {
             </thead>
             <tbody>
               {bahan.materials.map((m) => (
-                <tr key={m.sku} className="border-b border-stone-100 last:border-0">
+                <tr key={m.sku} className="border-b border-slate-100 last:border-0">
                   <td className="py-2 pr-2 font-semibold">
-                    {m.name} <span className="font-normal text-stone-500">({m.sku})</span>
+                    {m.name} <span className="font-normal text-slate-500">({m.sku})</span>
                   </td>
                   <td className="py-2 pr-2">
                     {m.qtyOnHand.toLocaleString("id-ID")} {m.unit}
@@ -152,7 +156,7 @@ export default async function DashboardPage() {
             </tbody>
           </table>
         </div>
-        <Link href="/bahan" className="mt-3 inline-block text-sm font-semibold text-stone-900 underline">
+        <Link href="/bahan" className="mt-3 inline-block text-sm font-semibold text-blue-700 underline">
           Buka Bahan &amp; Titipan →
         </Link>
       </Card>

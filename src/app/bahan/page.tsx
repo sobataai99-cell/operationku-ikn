@@ -20,7 +20,7 @@ export default async function BahanPage() {
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b border-stone-200 text-left text-xs text-stone-500 uppercase">
+              <tr className="border-b border-slate-200 text-left text-xs text-slate-500 uppercase">
                 <th className="py-2 pr-2">Bahan (SKU)</th>
                 <th className="py-2 pr-2">Stok</th>
                 <th className="py-2 pr-2">Rata-rata / satuan</th>
@@ -29,9 +29,9 @@ export default async function BahanPage() {
             </thead>
             <tbody>
               {materials.map((m) => (
-                <tr key={m.sku} className="border-b border-stone-100 last:border-0">
+                <tr key={m.sku} className="border-b border-slate-100 last:border-0">
                   <td className="py-2 pr-2 font-semibold">
-                    {m.name} <span className="font-normal text-stone-500">({m.sku})</span>
+                    {m.name} <span className="font-normal text-slate-500">({m.sku})</span>
                   </td>
                   <td className="py-2 pr-2">
                     {m.qtyOnHand.toLocaleString("id-ID")} {m.unit}
@@ -47,9 +47,9 @@ export default async function BahanPage() {
             </tbody>
           </table>
         </div>
-        <div className="mt-4 rounded-xl bg-stone-50 p-4 text-sm">
+        <div className="mt-4 rounded-xl bg-slate-50 p-4 text-sm">
           <p className="font-bold">Contoh perhitungan — Duplek 350gr (dari data contoh):</p>
-          <ol className="mt-1 list-decimal space-y-1 pl-5 text-stone-600">
+          <ol className="mt-1 list-decimal space-y-1 pl-5 text-slate-600">
             <li>
               Masuk 1.000 lembar @ Rp100 → stok 1.000 lembar, rata-rata <strong>Rp100</strong>/lembar.
             </li>
@@ -62,7 +62,7 @@ export default async function BahanPage() {
               Rp75.000.
             </li>
           </ol>
-          <p className="mt-2 text-stone-600">
+          <p className="mt-2 text-slate-600">
             Pemakaian mengurangi stok, tapi rata-rata per satuan tidak berubah sampai ada pembelian baru. Biaya bahan di Register HPP memakai
             rata-rata saat bahan itu dipakai.
           </p>
@@ -105,13 +105,13 @@ export default async function BahanPage() {
           <h2 className="mt-6 mb-3 text-lg font-bold">Riwayat masuk / pakai</h2>
           <ul className="space-y-2 text-sm">
             {movements.map((m, i) => (
-              <li key={i} className="border-b border-stone-100 pb-2 last:border-0">
+              <li key={i} className="border-b border-slate-100 pb-2 last:border-0">
                 <span className={`mr-2 rounded-full px-2 py-0.5 text-xs font-bold ${m.type === "masuk" ? "bg-emerald-100 text-emerald-900" : "bg-amber-100 text-amber-900"}`}>
                   {m.type === "masuk" ? "Masuk" : "Pakai"}
                 </span>
                 <strong>{m.material}</strong> — {m.qty.toLocaleString("id-ID")} @ <Money value={m.unitCost} />
                 <br />
-                <span className="text-stone-500">
+                <span className="text-slate-500">
                   {formatDate(m.date)} • rata-rata {m.avgBefore.toLocaleString("id-ID")} → {m.avgAfter.toLocaleString("id-ID")} • stok{" "}
                   {m.qtyBefore.toLocaleString("id-ID")} → {m.qtyAfter.toLocaleString("id-ID")}
                   {m.poId ? ` • ${m.poId}` : ""} {m.note ? ` • ${m.note}` : ""}
@@ -119,7 +119,7 @@ export default async function BahanPage() {
               </li>
             ))}
           </ul>
-          {duplek.length > 0 && <p className="mt-2 text-xs text-stone-500">Riwayat Duplek 350gr di atas adalah bukti contoh average: 100 → 150.</p>}
+          {duplek.length > 0 && <p className="mt-2 text-xs text-slate-500">Riwayat Duplek 350gr di atas adalah bukti contoh average: 100 → 150.</p>}
         </Card>
 
         <Card>
@@ -127,7 +127,7 @@ export default async function BahanPage() {
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-b border-stone-200 text-left text-xs text-stone-500 uppercase">
+                <tr className="border-b border-slate-200 text-left text-xs text-slate-500 uppercase">
                   <th className="py-2 pr-2">Bahan</th>
                   <th className="py-2 pr-2">Vendor</th>
                   <th className="py-2 pr-2">Titip</th>
@@ -137,7 +137,7 @@ export default async function BahanPage() {
               </thead>
               <tbody>
                 {consignments.map((c, i) => (
-                  <tr key={i} className="border-b border-stone-100 last:border-0">
+                  <tr key={i} className="border-b border-slate-100 last:border-0">
                     <td className="py-2 pr-2 font-semibold">{c.material}</td>
                     <td className="py-2 pr-2">{c.vendor}</td>
                     <td className="py-2 pr-2">{c.qtyTitip.toLocaleString("id-ID")}</td>
@@ -150,7 +150,7 @@ export default async function BahanPage() {
           </div>
 
           <h2 className="mt-6 mb-3 text-lg font-bold">Titip bahan ke vendor</h2>
-          <p className="mb-3 text-sm text-stone-500">Titipan bukan pembelian baru — stok tidak berubah, hanya pindah tempat ke vendor.</p>
+          <p className="mb-3 text-sm text-slate-500">Titipan bukan pembelian baru — stok tidak berubah, hanya pindah tempat ke vendor.</p>
           <form action={async (fd) => { "use server"; await addConsignment(fd); }} className="grid gap-3">
             <div>
               <label className={labelCls}>Bahan</label>
@@ -191,7 +191,7 @@ export default async function BahanPage() {
             </button>
           </form>
 
-          <details className="mt-6 rounded-xl border border-stone-200 bg-stone-50 p-3">
+          <details className="mt-6 rounded-xl border border-slate-200 bg-slate-50 p-3">
             <summary className="cursor-pointer text-sm font-semibold">+ Tambah bahan baru (SKU baru)</summary>
             <form action={async (fd) => { "use server"; await addMaterial(fd); }} className="mt-3 grid gap-3">
               <div>

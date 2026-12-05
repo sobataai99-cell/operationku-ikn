@@ -19,7 +19,7 @@ export default async function VendorDetailPage({ params }: { params: Promise<{ i
 
   return (
     <div>
-      <Link href="/vendor" className="text-sm font-semibold text-stone-600 hover:underline">
+      <Link href="/vendor" className="text-sm font-semibold text-slate-600 hover:underline">
         ← Kembali ke Vendor
       </Link>
       <PageTitle title={vendor.name} sub={vendor.processes.map((p) => p.name + (p.starred ? " ★" : "")).join(" • ") || "Belum ada proses"} />
@@ -28,19 +28,19 @@ export default async function VendorDetailPage({ params }: { params: Promise<{ i
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
           <h2 className="mb-3 text-lg font-bold">Antrean sekarang ({vendor.queue.length})</h2>
-          {vendor.queue.length === 0 && <p className="text-sm text-stone-500">Tidak ada pekerjaan yang sedang berjalan di vendor ini.</p>}
+          {vendor.queue.length === 0 && <p className="text-sm text-slate-500">Tidak ada pekerjaan yang sedang berjalan di vendor ini.</p>}
           <ul className="space-y-2 text-sm">
             {vendor.queue.map((q, i) => (
-              <li key={i} className="flex justify-between gap-2 border-b border-stone-100 pb-2 last:border-0">
+              <li key={i} className="flex justify-between gap-2 border-b border-slate-100 pb-2 last:border-0">
                 <span>
-                  <Link href={`/po/${q.poId}`} className="font-semibold hover:underline">
+                  <Link href={`/po/${q.poId}`} className="font-semibold text-blue-700 hover:underline">
                     {q.poId}
                   </Link>{" "}
                   — {q.product} ({q.process}) • {STAGE_LABEL[q.status]}
                   <br />
-                  <span className="text-stone-500">Masuk {formatDate(q.dateIn)}</span>
+                  <span className="text-slate-500">Masuk {formatDate(q.dateIn)}</span>
                 </span>
-                <span className="shrink-0 text-stone-500">{q.daysRunning ?? 0} hari</span>
+                <span className="shrink-0 text-slate-500">{q.daysRunning ?? 0} hari</span>
               </li>
             ))}
           </ul>
@@ -48,10 +48,10 @@ export default async function VendorDetailPage({ params }: { params: Promise<{ i
 
         <Card>
           <h2 className="mb-3 text-lg font-bold">Rata-rata kemampuan (dari histori nyata)</h2>
-          {ranks.length === 0 && <p className="text-sm text-stone-500">Belum ada pekerjaan selesai yang tercatat untuk vendor ini.</p>}
+          {ranks.length === 0 && <p className="text-sm text-slate-500">Belum ada pekerjaan selesai yang tercatat untuk vendor ini.</p>}
           <ul className="space-y-2 text-sm">
             {ranks.map((r) => (
-              <li key={r.process} className="flex justify-between gap-2 border-b border-stone-100 pb-2 last:border-0">
+              <li key={r.process} className="flex justify-between gap-2 border-b border-slate-100 pb-2 last:border-0">
                 <span className="font-semibold">{r.process}</span>
                 <span>
                   rata-rata <strong>{r.avgDays} hari</strong> ({r.count}x) • peringkat #{r.rank} dari {r.of}
@@ -59,7 +59,7 @@ export default async function VendorDetailPage({ params }: { params: Promise<{ i
               </li>
             ))}
           </ul>
-          <p className="mt-3 text-xs text-stone-500">
+          <p className="mt-3 text-xs text-slate-500">
             Semakin banyak PO selesai tercatat, semakin bisa diandalkan angka ini. Inilah database kemampuan vendor: bukan penilaian sekali,
             melainkan catatan nyata dari pekerjaan yang benar-benar pernah lewat.
           </p>
@@ -68,11 +68,11 @@ export default async function VendorDetailPage({ params }: { params: Promise<{ i
 
       <Card className="mt-4">
         <h2 className="mb-3 text-lg font-bold">Histori pekerjaan selesai ({vendor.history.length})</h2>
-        {vendor.history.length === 0 && <p className="text-sm text-stone-500">Belum ada histori.</p>}
+        {vendor.history.length === 0 && <p className="text-sm text-slate-500">Belum ada histori.</p>}
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b border-stone-200 text-left text-xs text-stone-500 uppercase">
+              <tr className="border-b border-slate-200 text-left text-xs text-slate-500 uppercase">
                 <th className="py-2 pr-2">PO</th>
                 <th className="py-2 pr-2">Produk</th>
                 <th className="py-2 pr-2">Proses</th>
@@ -85,9 +85,9 @@ export default async function VendorDetailPage({ params }: { params: Promise<{ i
             </thead>
             <tbody>
               {vendor.history.map((h, i) => (
-                <tr key={i} className="border-b border-stone-100 last:border-0">
+                <tr key={i} className="border-b border-slate-100 last:border-0">
                   <td className="py-2 pr-2">
-                    <Link href={`/po/${h.poId}`} className="font-semibold hover:underline">
+                    <Link href={`/po/${h.poId}`} className="font-semibold text-blue-700 hover:underline">
                       {h.poId}
                     </Link>
                   </td>

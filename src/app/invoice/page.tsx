@@ -17,13 +17,13 @@ export default async function InvoicePage() {
 
       <div className="mb-4 grid grid-cols-2 gap-3">
         <Card>
-          <p className="text-xs font-semibold text-stone-500 uppercase">Belum lunas</p>
+          <p className="text-xs font-semibold text-slate-500 uppercase">Belum lunas</p>
           <p className="mt-1 text-2xl font-bold">
             {belum.length} invoice • <Money value={totalBelum} />
           </p>
         </Card>
         <Card>
-          <p className="text-xs font-semibold text-stone-500 uppercase">Sudah lunas</p>
+          <p className="text-xs font-semibold text-slate-500 uppercase">Sudah lunas</p>
           <p className="mt-1 text-2xl font-bold">
             <Money value={totalLunas} />
           </p>
@@ -34,7 +34,7 @@ export default async function InvoicePage() {
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b border-stone-200 text-left text-xs text-stone-500 uppercase">
+              <tr className="border-b border-slate-200 text-left text-xs text-slate-500 uppercase">
                 <th className="py-2 pr-2">Invoice</th>
                 <th className="py-2 pr-2">Vendor</th>
                 <th className="py-2 pr-2">PO / Produk</th>
@@ -47,14 +47,14 @@ export default async function InvoicePage() {
             </thead>
             <tbody>
               {invoices.map((i) => (
-                <tr key={i.invoiceNo} className="border-b border-stone-100 last:border-0">
+                <tr key={i.invoiceNo} className="border-b border-slate-100 last:border-0">
                   <td className="py-2 pr-2 font-semibold">{i.invoiceNo}</td>
                   <td className="py-2 pr-2">{i.vendor}</td>
                   <td className="py-2 pr-2">
-                    <Link href={`/po/${i.poId}`} className="font-semibold hover:underline">
+                    <Link href={`/po/${i.poId}`} className="font-semibold text-blue-700 hover:underline">
                       {i.poId}
                     </Link>{" "}
-                    <span className="text-stone-500">{i.product}</span>
+                    <span className="text-slate-500">{i.product}</span>
                   </td>
                   <td className="py-2 pr-2">{i.process || "—"}</td>
                   <td className="py-2 pr-2">{formatDate(i.date)}</td>
@@ -83,7 +83,7 @@ export default async function InvoicePage() {
             </tbody>
           </table>
         </div>
-        <p className="mt-3 text-sm text-stone-500">
+        <p className="mt-3 text-sm text-slate-500">
           Invoice baru dicatat dari halaman Detail PO (supaya langsung terhubung ke tahapnya), atau dari menu Invoice setelah PO dipilih.
         </p>
       </Card>

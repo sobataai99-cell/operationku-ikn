@@ -41,14 +41,14 @@ export default async function PoListPage({
           <Card key={p.id} className="!p-4">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
-                <Link href={`/po/${p.id}`} className="text-base font-bold text-stone-900 hover:underline">
+                <Link href={`/po/${p.id}`} className="text-base font-bold text-blue-700 hover:underline">
                   {p.id} — {p.product}
                 </Link>
-                <p className="text-sm text-stone-500">
+                <p className="text-sm text-slate-500">
                   No. Kledo: {p.kledoNo} • {p.customer} • {p.qty.toLocaleString("id-ID")} {p.unit} • PO {formatDate(p.poDate)}
                   {p.dueDate ? ` • harus selesai ${formatDate(p.dueDate)}` : ""}
                 </p>
-                <p className="mt-1 text-sm text-stone-600">
+                <p className="mt-1 text-sm text-slate-600">
                   Tahap: {p.doneCount}/{p.stageCount} selesai • Sedang di <strong>{p.currentStage}</strong>
                   {p.currentVendor ? ` (${p.currentVendor})` : ""}
                   {p.totalDays !== null ? ` • total ${p.totalDays} hari` : ""}
@@ -59,12 +59,12 @@ export default async function PoListPage({
             </div>
           </Card>
         ))}
-        {filtered.length === 0 && <p className="text-sm text-stone-500">Tidak ada PO yang cocok.</p>}
+        {filtered.length === 0 && <p className="text-sm text-slate-500">Tidak ada PO yang cocok.</p>}
       </div>
 
-      <details className="mt-6 rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
+      <details className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <summary className="cursor-pointer text-base font-bold">+ Tambah PO manual (input minimal)</summary>
-        <p className="mt-2 text-sm text-stone-500">
+        <p className="mt-2 text-sm text-slate-500">
           Ini jalan terakhir. Kalau sinkron Kledo sudah tersambung (lihat Pengaturan), PO masuk otomatis dan formulir ini tidak perlu dipakai.
           {!hasDb && " Database belum terhubung, jadi penambahan belum bisa tersimpan."}
         </p>

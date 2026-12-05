@@ -18,12 +18,12 @@ export default async function MasterPage() {
           <h2 className="mb-3 text-lg font-bold">Vendor ({vendors.length})</h2>
           <ul className="max-h-96 space-y-2 overflow-y-auto text-sm">
             {vendors.map((v) => (
-              <li key={v.id} className="flex items-center justify-between gap-2 border-b border-stone-100 pb-2 last:border-0">
+              <li key={v.id} className="flex items-center justify-between gap-2 border-b border-slate-100 pb-2 last:border-0">
                 <span>
                   <strong>{v.name}</strong>
                   {v.processes.some((p) => p.starred) ? " ★" : ""}
                   <br />
-                  <span className="text-stone-500">{v.processes.map((p) => p.name).join(", ") || "Belum ada proses"}</span>
+                  <span className="text-slate-500">{v.processes.map((p) => p.name).join(", ") || "Belum ada proses"}</span>
                 </span>
                 <form action={async (fd) => { "use server"; await toggleVendor(fd); }}>
                   <input type="hidden" name="id" value={v.id} />
@@ -35,7 +35,7 @@ export default async function MasterPage() {
               </li>
             ))}
           </ul>
-          <details className="mt-4 rounded-xl border border-stone-200 bg-stone-50 p-3">
+          <details className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-3">
             <summary className="cursor-pointer text-sm font-semibold">+ Tambah vendor baru</summary>
             <form action={async (fd) => { "use server"; await addVendor(fd); }} className="mt-3 grid gap-3">
               <div>
@@ -57,13 +57,13 @@ export default async function MasterPage() {
           <h2 className="mb-3 text-lg font-bold">Jenis proses ({processes.length})</h2>
           <ul className="space-y-1 text-sm">
             {processes.map((p) => (
-              <li key={p.id} className="flex justify-between border-b border-stone-100 pb-1 last:border-0">
+              <li key={p.id} className="flex justify-between border-b border-slate-100 pb-1 last:border-0">
                 <span className="font-semibold">{p.name}</span>
-                <span className="text-stone-500">{p.vendorCount} vendor</span>
+                <span className="text-slate-500">{p.vendorCount} vendor</span>
               </li>
             ))}
           </ul>
-          <details className="mt-4 rounded-xl border border-stone-200 bg-stone-50 p-3">
+          <details className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-3">
             <summary className="cursor-pointer text-sm font-semibold">+ Tambah jenis proses</summary>
             <form action={async (fd) => { "use server"; await addProcess(fd); }} className="mt-3 grid gap-3">
               <div>
@@ -77,7 +77,7 @@ export default async function MasterPage() {
           </details>
 
           <h2 className="mt-6 mb-3 text-lg font-bold">Hubungkan vendor ↔ proses</h2>
-          <p className="mb-3 text-sm text-stone-500">
+          <p className="mb-3 text-sm text-slate-500">
             Satu vendor bisa mengerjakan beberapa proses. Centang bintang 5 untuk vendor unggulan pada proses itu.
           </p>
           <form action={async (fd) => { "use server"; await linkVendorProcess(fd); }} className="grid gap-3">
@@ -110,7 +110,7 @@ export default async function MasterPage() {
           </form>
         </Card>
       </div>
-      <p className="mt-4 text-sm text-stone-500">
+      <p className="mt-4 text-sm text-slate-500">
         Ejaan proses “Laminasi Efload” dan “Steaching” ditulis persis seperti daftar awal. Kalau ejaannya mau diperbaiki, perbaikannya cukup
         dilakukan sekali di sini — semua tampilan mengikuti.
       </p>

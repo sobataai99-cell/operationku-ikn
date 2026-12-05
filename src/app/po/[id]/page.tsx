@@ -29,7 +29,7 @@ export default async function PoDetailPage({ params }: { params: Promise<{ id: s
 
   return (
     <div>
-      <Link href="/po" className="text-sm font-semibold text-stone-600 hover:underline">
+      <Link href="/po" className="text-sm font-semibold text-slate-600 hover:underline">
         ← Kembali ke Pesanan
       </Link>
       <div className="mt-2 flex flex-wrap items-start justify-between gap-3">
@@ -39,7 +39,7 @@ export default async function PoDetailPage({ params }: { params: Promise<{ id: s
         />
         <PoStatusBadge status={detail.status} />
       </div>
-      {detail.notes && <p className="mb-4 text-sm text-stone-600">{detail.notes}</p>}
+      {detail.notes && <p className="mb-4 text-sm text-slate-600">{detail.notes}</p>}
 
       {/* Garis riwayat tahap */}
       <Card className="mb-4">
@@ -48,29 +48,29 @@ export default async function PoDetailPage({ params }: { params: Promise<{ id: s
           {detail.stages.map((s) => (
             <li key={s.id} className="flex gap-3">
               <div className="flex flex-col items-center">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-stone-900 text-sm font-bold text-white">{s.seq}</span>
-                <span className="w-px flex-1 bg-stone-200" />
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-700 text-sm font-bold text-white">{s.seq}</span>
+                <span className="w-px flex-1 bg-slate-200" />
               </div>
               <div className="min-w-0 flex-1 pb-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-bold">{s.process}</span>
-                  <Link href={`/vendor/${vendors.find((v) => v.name === s.vendor)?.id ?? ""}`} className="text-sm font-semibold text-stone-700 hover:underline">
+                  <Link href={`/vendor/${vendors.find((v) => v.name === s.vendor)?.id ?? ""}`} className="text-sm font-semibold text-slate-700 hover:underline">
                     {s.vendor}
                   </Link>
                   <StageBadge status={s.status} />
                 </div>
-                <p className="mt-0.5 text-sm text-stone-600">
+                <p className="mt-0.5 text-sm text-slate-600">
                   Masuk: {formatDate(s.dateIn)}
                   {s.dateOut ? ` • Selesai: ${formatDate(s.dateOut)}` : ""}
                   {s.days !== null ? ` • Lama: ${s.days} hari` : s.daysRunning !== null ? ` • Sudah ${s.daysRunning} hari` : ""}
                 </p>
-                <p className="text-sm text-stone-600">
+                <p className="text-sm text-slate-600">
                   Masuk {s.qtyIn.toLocaleString("id-ID")} • Jadi {s.qtyDone.toLocaleString("id-ID")} • Reject {s.qtyReject.toLocaleString("id-ID")}
                 </p>
-                {s.note && <p className="text-sm text-stone-600">Catatan: {s.note}</p>}
-                {s.vendorNote && <p className="text-sm text-stone-600">Catatan vendor: {s.vendorNote}</p>}
+                {s.note && <p className="text-sm text-slate-600">Catatan: {s.note}</p>}
+                {s.vendorNote && <p className="text-sm text-slate-600">Catatan vendor: {s.vendorNote}</p>}
 
-                <details className="mt-2 rounded-xl border border-stone-200 bg-stone-50 p-3">
+                <details className="mt-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
                   <summary className="cursor-pointer text-sm font-semibold">Update tahap ini</summary>
                   <form action={async (fd) => { "use server"; await updateStage(fd); }} className="mt-3 grid gap-3 sm:grid-cols-2">
                     <input type="hidden" name="stageId" value={s.id} />
@@ -109,7 +109,7 @@ export default async function PoDetailPage({ params }: { params: Promise<{ id: s
                       <button type="submit" className={btnPrimary} disabled={!hasDb}>
                         Simpan update
                       </button>
-                      {!hasDb && <span className="ml-2 text-xs text-stone-500">Database belum terhubung.</span>}
+                      {!hasDb && <span className="ml-2 text-xs text-slate-500">Database belum terhubung.</span>}
                     </div>
                   </form>
                 </details>
@@ -117,13 +117,13 @@ export default async function PoDetailPage({ params }: { params: Promise<{ id: s
             </li>
           ))}
         </ol>
-        <p className="mt-2 text-sm text-stone-500">
+        <p className="mt-2 text-sm text-slate-500">
           Total waktu: {detail.totalDays !== null ? `${detail.totalDays} hari` : "belum selesai"} • Total reject: {detail.totalReject}
         </p>
 
-        <details className="mt-4 rounded-xl border border-stone-200 bg-stone-50 p-3">
+        <details className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-3">
           <summary className="cursor-pointer text-sm font-semibold">+ Tambah / sisipkan tahap (urutan custom per PO)</summary>
-          <p className="mt-1 text-xs text-stone-500">
+          <p className="mt-1 text-xs text-slate-500">
             Cetak dan Pond selalu ada, proses lain boleh ditambah atau dilewati sesuai produk. Pilihan vendor hanya menampilkan vendor yang bisa
             mengerjakan proses itu.
           </p>
@@ -148,20 +148,20 @@ export default async function PoDetailPage({ params }: { params: Promise<{ id: s
         {/* Bahan yang dipakai */}
         <Card>
           <h2 className="mb-3 text-lg font-bold">Bahan yang dipakai (sistem average)</h2>
-          {detail.usages.length === 0 && <p className="text-sm text-stone-500">Belum ada bahan yang dicatat untuk PO ini.</p>}
+          {detail.usages.length === 0 && <p className="text-sm text-slate-500">Belum ada bahan yang dicatat untuk PO ini.</p>}
           <ul className="space-y-2 text-sm">
             {detail.usages.map((u, i) => (
-              <li key={i} className="flex justify-between gap-2 border-b border-stone-100 pb-2 last:border-0">
+              <li key={i} className="flex justify-between gap-2 border-b border-slate-100 pb-2 last:border-0">
                 <span>
                   <strong>{u.material}</strong> — {u.qty.toLocaleString("id-ID")} {u.unit} x <Money value={u.unitCost} /> (rata-rata saat dipakai)
                   <br />
-                  <span className="text-stone-500">di {u.vendor || "—"}</span>
+                  <span className="text-slate-500">di {u.vendor || "—"}</span>
                 </span>
                 <Money value={u.amount} className="font-bold" />
               </li>
             ))}
           </ul>
-          <details className="mt-3 rounded-xl border border-stone-200 bg-stone-50 p-3">
+          <details className="mt-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
             <summary className="cursor-pointer text-sm font-semibold">+ Catat pemakaian bahan</summary>
             <form action={async (fd) => { "use server"; await useMaterial(fd); }} className="mt-3 grid gap-3">
               <input type="hidden" name="poId" value={detail.id} />
@@ -204,14 +204,14 @@ export default async function PoDetailPage({ params }: { params: Promise<{ id: s
         {/* Invoice tahap ini */}
         <Card>
           <h2 className="mb-3 text-lg font-bold">Invoice vendor PO ini</h2>
-          {detail.invoices.length === 0 && <p className="text-sm text-stone-500">Belum ada invoice untuk PO ini.</p>}
+          {detail.invoices.length === 0 && <p className="text-sm text-slate-500">Belum ada invoice untuk PO ini.</p>}
           <ul className="space-y-2 text-sm">
             {detail.invoices.map((i) => (
-              <li key={i.invoiceNo} className="flex justify-between gap-2 border-b border-stone-100 pb-2 last:border-0">
+              <li key={i.invoiceNo} className="flex justify-between gap-2 border-b border-slate-100 pb-2 last:border-0">
                 <span>
                   <strong>{i.invoiceNo}</strong> — {i.vendor} ({i.process || "tanpa tahap"})
                   <br />
-                  <span className="text-stone-500">
+                  <span className="text-slate-500">
                     {formatDate(i.date)} • {i.status === "lunas" ? "Lunas" : "Belum lunas"}
                   </span>
                 </span>
@@ -219,7 +219,7 @@ export default async function PoDetailPage({ params }: { params: Promise<{ id: s
               </li>
             ))}
           </ul>
-          <details className="mt-3 rounded-xl border border-stone-200 bg-stone-50 p-3">
+          <details className="mt-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
             <summary className="cursor-pointer text-sm font-semibold">+ Catat invoice vendor</summary>
             <form action={async (fd) => { "use server"; await addInvoice(fd); }} className="mt-3 grid gap-3 sm:grid-cols-2">
               <input type="hidden" name="poId" value={detail.id} />
@@ -273,14 +273,14 @@ export default async function PoDetailPage({ params }: { params: Promise<{ id: s
       {/* Register HPP */}
       <Card className="mt-4">
         <h2 className="mb-1 text-lg font-bold">Register HPP — {detail.id}</h2>
-        <p className="mb-3 text-sm text-stone-500">
+        <p className="mb-3 text-sm text-slate-500">
           Bahan dihitung dari qty terpakai x rata-rata saat dipakai. Proses dari invoice vendor tahap itu. Ongkir dan biaya lain dipisah dan
           opsional.
         </p>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b border-stone-200 text-left text-xs text-stone-500 uppercase">
+              <tr className="border-b border-slate-200 text-left text-xs text-slate-500 uppercase">
                 <th className="py-2 pr-2">Baris</th>
                 <th className="py-2 pr-2">Perhitungan</th>
                 <th className="py-2 text-right">Jumlah</th>
@@ -288,7 +288,7 @@ export default async function PoDetailPage({ params }: { params: Promise<{ id: s
             </thead>
             <tbody>
               {detail.hpp.materialRows.map((r, i) => (
-                <tr key={i} className="border-b border-stone-100">
+                <tr key={i} className="border-b border-slate-100">
                   <td className="py-2 pr-2 font-semibold">Bahan — {r.label}</td>
                   <td className="py-2 pr-2">
                     {r.qty.toLocaleString("id-ID")} {r.unit} x {r.unitCost.toLocaleString("id-ID")}
@@ -299,16 +299,16 @@ export default async function PoDetailPage({ params }: { params: Promise<{ id: s
                 </tr>
               ))}
               {detail.hpp.materialRows.length === 0 && (
-                <tr className="border-b border-stone-100">
+                <tr className="border-b border-slate-100">
                   <td className="py-2 pr-2 font-semibold">Bahan</td>
-                  <td className="py-2 pr-2 text-stone-500">Belum ada pemakaian bahan</td>
+                  <td className="py-2 pr-2 text-slate-500">Belum ada pemakaian bahan</td>
                   <td className="py-2 text-right">Rp 0</td>
                 </tr>
               )}
               {detail.hpp.processRows.map((r, i) => (
-                <tr key={i} className="border-b border-stone-100">
+                <tr key={i} className="border-b border-slate-100">
                   <td className="py-2 pr-2 font-semibold">Proses — {r.label}</td>
-                  <td className="py-2 pr-2 text-stone-500">
+                  <td className="py-2 pr-2 text-slate-500">
                     Invoice {r.invoiceNo} ({r.status === "lunas" ? "lunas" : "belum lunas"})
                   </td>
                   <td className="py-2 text-right">
@@ -316,21 +316,21 @@ export default async function PoDetailPage({ params }: { params: Promise<{ id: s
                   </td>
                 </tr>
               ))}
-              <tr className="border-b border-stone-100">
+              <tr className="border-b border-slate-100">
                 <td className="py-2 pr-2 font-semibold">Ongkir</td>
-                <td className="py-2 pr-2 text-stone-500">Kolom sendiri, opsional</td>
+                <td className="py-2 pr-2 text-slate-500">Kolom sendiri, opsional</td>
                 <td className="py-2 text-right">
                   <Money value={detail.shippingCost} />
                 </td>
               </tr>
-              <tr className="border-b border-stone-100">
+              <tr className="border-b border-slate-100">
                 <td className="py-2 pr-2 font-semibold">Biaya lain</td>
-                <td className="py-2 pr-2 text-stone-500">Kolom sendiri, opsional</td>
+                <td className="py-2 pr-2 text-slate-500">Kolom sendiri, opsional</td>
                 <td className="py-2 text-right">
                   <Money value={detail.otherCost} />
                 </td>
               </tr>
-              <tr className="border-t-2 border-stone-900 font-bold">
+              <tr className="border-t-2 border-slate-900 font-bold">
                 <td className="py-2 pr-2">Total HPP</td>
                 <td className="py-2 pr-2">{detail.qty.toLocaleString("id-ID")} box</td>
                 <td className="py-2 text-right">

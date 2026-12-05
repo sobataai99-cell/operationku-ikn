@@ -16,13 +16,13 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="id" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
-      <body className="min-h-full bg-ivory text-stone-900">
+      <body className="min-h-full bg-ivory text-slate-900">
         <Suspense fallback={<SidebarSkeleton />}>
           <SidebarLoader />
         </Suspense>
         <div className="pb-16 lg:pb-0 lg:pl-64">
           <main className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:py-8">{children}</main>
-          <footer className="mx-auto w-full max-w-6xl px-4 pb-8 text-xs leading-relaxed text-stone-400 sm:px-6">
+          <footer className="mx-auto w-full max-w-6xl px-4 pb-8 text-xs leading-relaxed text-slate-400 sm:px-6">
             OperationKu untuk IKN (percetakan box). Kledo tetap mengurus uang dan stok secara resmi;
             OperationKu melengkapinya dari sudut produksi. Data contoh awal ditandai sebagai contoh —
             ganti dengan data asli IKN saat sinkron Kledo tersambung. Vendor tidak punya akses.

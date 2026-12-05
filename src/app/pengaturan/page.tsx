@@ -18,22 +18,22 @@ export default async function PengaturanPage() {
 
       <Card className="mb-4">
         <h2 className="mb-3 text-lg font-bold">Sambungan ke Kledo — tiga lapis</h2>
-        <p className="mb-3 text-sm text-stone-600">
+        <p className="mb-3 text-sm text-slate-600">
           Tujuannya satu: tim produksi tidak mengetik ulang data yang sudah ada di Kledo. Urutannya dari yang paling otomatis ke yang paling
           sederhana.
         </p>
         <ol className="space-y-3 text-sm">
-          <li className="rounded-xl border border-stone-200 p-3">
+          <li className="rounded-xl border border-slate-200 p-3">
             <p className="font-bold">
               1. API Kledo (jalan utama) —{" "}
               <span className={apiStatus === "tersambung" ? "text-emerald-700" : "text-amber-700"}>
                 {apiStatus === "tersambung" ? "tersambung" : "MENUNGGU subdomain + token"}
               </span>
             </p>
-            <p className="mt-1 text-stone-600">
+            <p className="mt-1 text-slate-600">
               Kledo punya Open API / REST API. Sambungannya memakai Personal Access Token yang dibuat di Kledo lewat Pengaturan → Integrasi →
               API Key. Alamat API tiap perusahaan berbentuk{" "}
-              <code className="rounded bg-stone-100 px-1">https://&lt;nama-perusahaan&gt;.api.kledo.com/api/v1</code>. PO baru di Kledo
+              <code className="rounded bg-slate-100 px-1">https://&lt;nama-perusahaan&gt;.api.kledo.com/api/v1</code>. PO baru di Kledo
               masuk ke OperationKu tanpa input ulang. Token API tidak dikirim lewat chat dan tidak disimpan di aplikasi ini — saat waktunya,
               token dimasukkan lewat form aman di server.
             </p>
@@ -52,23 +52,23 @@ export default async function PengaturanPage() {
                 Simpan subdomain
               </button>
             </form>
-            <p className="mt-2 text-xs text-stone-500">
+            <p className="mt-2 text-xs text-slate-500">
               Subdomain adalah bagian depan alamat Kledo mereka (mis. <code>ikn</code> dari <code>ikn.app.kledo.com</code>). Masih menunggu
               dari IKN.
             </p>
           </li>
-          <li className="rounded-xl border border-stone-200 p-3">
+          <li className="rounded-xl border border-slate-200 p-3">
             <p className="font-bold">2. Upload file export Excel / CSV (jalan tengah)</p>
-            <p className="mt-1 text-stone-600">
+            <p className="mt-1 text-slate-600">
               Kledo bisa export data tiap menu ke Excel atau CSV. Admin mengunduh file itu (mis. export PO / Sales Order atau Tagihan
               Pembelian), lalu meng-upload-nya di sini. Aplikasi membaca isinya dan mencocokkan nomor PO, supaya tidak ada PO ganda.{" "}
               <em>Fitur upload file ini disiapkan pada tahap sinkron — saat ini pakai input manual di bawah sambil menunggu contoh file export
               dari IKN untuk memetakan kolomnya.</em>
             </p>
           </li>
-          <li className="rounded-xl border border-stone-200 p-3">
+          <li className="rounded-xl border border-slate-200 p-3">
             <p className="font-bold">3. Input manual minimal (jalan terakhir)</p>
-            <p className="mt-1 text-stone-600">
+            <p className="mt-1 text-slate-600">
               Hanya bila dua cara di atas belum bisa. Formulirnya minimal: nomor PO, pelanggan, produk, dan jumlah. Sisanya dilengkapi dari
               riwayat dan Data Master.
             </p>
@@ -77,7 +77,7 @@ export default async function PengaturanPage() {
             </Link>
           </li>
         </ol>
-        <p className="mt-3 text-sm text-stone-600">
+        <p className="mt-3 text-sm text-slate-600">
           <strong>Catatan jujur:</strong> sinkron API Kledo <strong>belum jalan</strong> — masih menunggu subdomain Kledo IKN, contoh file
           export, dan contoh satu PO nyata. Nama kolom persis di Kledo dan apakah paket Kledo mereka sudah termasuk API baru bisa dipastikan
           setelah ketiganya tersedia.
@@ -89,21 +89,21 @@ export default async function PengaturanPage() {
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b border-stone-200 text-left text-xs text-stone-500 uppercase">
+              <tr className="border-b border-slate-200 text-left text-xs text-slate-500 uppercase">
                 <th className="py-2 pr-2">Peran</th>
                 <th className="py-2">Hak akses</th>
               </tr>
             </thead>
             <tbody>
-              <tr className="border-b border-stone-100">
+              <tr className="border-b border-slate-100">
                 <td className="py-2 pr-2 font-semibold">Owner</td>
                 <td className="py-2">Melihat semua menu dan laporan, mengatur pengguna dan sambungan Kledo.</td>
               </tr>
-              <tr className="border-b border-stone-100">
+              <tr className="border-b border-slate-100">
                 <td className="py-2 pr-2 font-semibold">Koordinator produksi / Admin</td>
                 <td className="py-2">Meng-update tahap produksi, bahan titipan, invoice vendor, dan Register HPP.</td>
               </tr>
-              <tr className="border-b border-stone-100">
+              <tr className="border-b border-slate-100">
                 <td className="py-2 pr-2 font-semibold">Penonton internal</td>
                 <td className="py-2">Melihat dashboard, PO, dan laporan tanpa bisa mengubah data.</td>
               </tr>

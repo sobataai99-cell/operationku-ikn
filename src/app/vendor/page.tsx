@@ -17,19 +17,19 @@ export default async function VendorListPage() {
 
       <Card className="mb-4">
         <h2 className="mb-2 text-lg font-bold">Saran rekomendasi — proses Cetak</h2>
-        <p className="mb-3 text-sm text-stone-500">
+        <p className="mb-3 text-sm text-slate-500">
           Diurutkan dari rata-rata tercepat, lalu antrean paling sedikit. Saran ini hanya membantu memilih; keputusan tetap di koordinator.
         </p>
         <ol className="space-y-1 text-sm">
           {cetakRec.map((v, i) => {
             const avg = v.avgDaysByProcess.find((a) => a.process === "Cetak");
             return (
-              <li key={v.id} className="flex justify-between gap-2 border-b border-stone-100 pb-1 last:border-0">
+              <li key={v.id} className="flex justify-between gap-2 border-b border-slate-100 pb-1 last:border-0">
                 <span>
-                  {i + 1}. <Link href={`/vendor/${v.id}`} className="font-semibold hover:underline">{v.name}</Link>
+                  {i + 1}. <Link href={`/vendor/${v.id}`} className="font-semibold text-blue-700 hover:underline">{v.name}</Link>
                   {v.processes.find((p) => p.name === "Cetak")?.starred ? " ★" : ""}
                 </span>
-                <span className="text-stone-500">
+                <span className="text-slate-500">
                   {avg ? `rata-rata ${avg.avgDays} hari (${avg.count}x)` : "belum ada histori"} • antre {v.queue.length}
                 </span>
               </li>
@@ -41,18 +41,18 @@ export default async function VendorListPage() {
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {active.map((v) => (
           <Card key={v.id} className="!p-4">
-            <Link href={`/vendor/${v.id}`} className="text-base font-bold text-stone-900 hover:underline">
+            <Link href={`/vendor/${v.id}`} className="text-base font-bold text-blue-700 hover:underline">
               {v.name}
             </Link>
-            <p className="mt-1 text-sm text-stone-600">
+            <p className="mt-1 text-sm text-slate-600">
               {v.processes.map((p) => p.name + (p.starred ? " ★" : "")).join(" • ")}
             </p>
-            <p className="mt-2 text-sm text-stone-500">
-              Antrean sekarang: <strong className="text-stone-900">{v.queue.length}</strong> • Selesai:{" "}
-              <strong className="text-stone-900">{v.history.length}</strong>
+            <p className="mt-2 text-sm text-slate-500">
+              Antrean sekarang: <strong className="text-slate-900">{v.queue.length}</strong> • Selesai:{" "}
+              <strong className="text-slate-900">{v.history.length}</strong>
             </p>
             {v.avgDaysByProcess.length > 0 && (
-              <p className="text-sm text-stone-500">
+              <p className="text-sm text-slate-500">
                 {v.avgDaysByProcess.map((a) => `${a.process}: ${a.avgDays} hari`).join(" • ")}
               </p>
             )}
@@ -60,9 +60,9 @@ export default async function VendorListPage() {
         ))}
       </div>
       {inactive.length > 0 && (
-        <p className="mt-4 text-sm text-stone-500">Nonaktif ({inactive.length}): {inactive.map((v) => v.name).join(", ")} — histori lama tetap tersimpan.</p>
+        <p className="mt-4 text-sm text-slate-500">Nonaktif ({inactive.length}): {inactive.map((v) => v.name).join(", ")} — histori lama tetap tersimpan.</p>
       )}
-      <p className="mt-4 text-sm text-stone-500">
+      <p className="mt-4 text-sm text-slate-500">
         Total {vendors.length} vendor. Tambah, ubah, atau nonaktifkan vendor di{" "}
         <Link href="/master" className="font-semibold underline">
           Data Master
