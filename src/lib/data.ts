@@ -258,10 +258,12 @@ function seedVendors(): VendorView[] {
 export async function loadPos(): Promise<PoView[]> {
   if (db) {
     try {
-      const rows = await db.select().from(schema.pos).orderBy(asc(schema.pos.poDate));
-      const stages = await db.select().from(schema.poStages);
-      const procs = await db.select().from(schema.processes);
-      const vends = await db.select().from(schema.vendors);
+      const [rows, stages, procs, vends] = await Promise.all([
+        db.select().from(schema.pos).orderBy(asc(schema.pos.poDate)),
+        db.select().from(schema.poStages),
+        db.select().from(schema.processes),
+        db.select().from(schema.vendors),
+      ]);
       const pName = (id: number) => procs.find((p) => p.id === id)?.name ?? "";
       const vName = (id: number) => vends.find((v) => v.id === id)?.name ?? "";
       return rows.map((r) =>
@@ -310,10 +312,12 @@ export async function loadPoDetail(id: string): Promise<PoDetail | null> {
       const rows = await db.select().from(schema.pos).where(eq(schema.pos.id, id)).limit(1);
       if (rows.length === 0) return null;
       const r = rows[0];
-      const stageRows = await db.select().from(schema.poStages).where(eq(schema.poStages.poId, id)).orderBy(asc(schema.poStages.seq));
-      const procs = await db.select().from(schema.processes);
-      const vends = await db.select().from(schema.vendors);
-      const mats = await db.select().from(schema.materials);
+      const [stageRows, procs, vends, mats] = await Promise.all([
+        db.select().from(schema.poStages).where(eq(schema.poStages.poId, id)).orderBy(asc(schema.poStages.seq)),
+        db.select().from(schema.processes),
+        db.select().from(schema.vendors),
+        db.select().from(schema.materials),
+      ]);
       const pName = (pid: number) => procs.find((p) => p.id === pid)?.name ?? "";
       const vName = (vid: number | null) => vends.find((v) => v.id === vid)?.name ?? "";
       const mOf = (mid: number) => mats.find((m) => m.id === mid);
@@ -331,9 +335,11 @@ export async function loadPoDetail(id: string): Promise<PoDetail | null> {
         note: s.note,
         vendorNote: s.vendorNote,
       }));
-      const usageRows = await db.select().from(schema.materialUsages).where(eq(schema.materialUsages.poId, id));
-      const invRows = await db.select().from(schema.vendorInvoices).where(eq(schema.vendorInvoices.poId, id));
-      const hppRows = await db.select().from(schema.hppRegisters).where(eq(schema.hppRegisters.poId, id)).limit(1);
+      const [usageRows, invRows, hppRows] = await Promise.all([
+        db.select().from(schema.materialUsages).where(eq(schema.materialUsages.poId, id)),
+        db.select().from(schema.vendorInvoices).where(eq(schema.vendorInvoices.poId, id)),
+        db.select().from(schema.hppRegisters).where(eq(schema.hppRegisters.poId, id)).limit(1),
+      ]);
       const detail = buildDetailFromParts(
         {
           id: r.id,
@@ -408,11 +414,13 @@ function buildDetailFromParts(
 export async function loadVendors(): Promise<VendorView[]> {
   if (db) {
     try {
-      const vends = await db.select().from(schema.vendors).orderBy(asc(schema.vendors.name));
-      const procs = await db.select().from(schema.processes);
-      const links = await db.select().from(schema.vendorProcesses);
-      const stages = await db.select().from(schema.poStages);
-      const pos = await db.select().from(schema.pos);
+      const [vends, procs, links, stages, pos] = await Promise.all([
+        db.select().from(schema.vendors).orderBy(asc(schema.vendors.name)),
+        db.select().from(schema.processes),
+        db.select().from(schema.vendorProcesses),
+        db.select().from(schema.poStages),
+        db.select().from(schema.pos),
+      ]);
       const pName = (id: number) => procs.find((p) => p.id === id)?.name ?? "";
       return vends.map((v, i) => {
         const processes = links
@@ -481,10 +489,12 @@ export async function loadMaterials(): Promise<{
 }> {
   if (db) {
     try {
-      const mats = await db.select().from(schema.materials).orderBy(asc(schema.materials.name));
-      const movs = await db.select().from(schema.materialMovements).orderBy(asc(schema.materialMovements.createdAt));
-      const cons = await db.select().from(schema.consignments);
-      const vends = await db.select().from(schema.vendors);
+      const [mats, movs, cons, vends] = await Promise.all([
+        db.select().from(schema.materials).orderBy(asc(schema.materials.name)),
+        db.select().from(schema.materialMovements).orderBy(asc(schema.materialMovements.createdAt)),
+        db.select().from(schema.consignments),
+        db.select().from(schema.vendors),
+      ]);
       const vName = (id: number | null) => vends.find((v) => v.id === id)?.name ?? "";
       const mName = (id: number) => mats.find((m) => m.id === id)?.name ?? "";
       return {
@@ -544,14 +554,16 @@ export async function loadMaterials(): Promise<{
 export async function loadInvoices(): Promise<
   { id: number; invoiceNo: string; vendor: string; poId: string; product: string; process: string; date: string; amount: number; status: string; note: string }[]
 > {
-  const pos = await loadPos();
-  const productOf = (id: string) => pos.find((p) => p.id === id)?.product ?? "";
+  const productOf = (list: PoView[], id: string) => list.find((p) => p.id === id)?.product ?? "";
   if (db) {
     try {
-      const rows = await db.select().from(schema.vendorInvoices).orderBy(asc(schema.vendorInvoices.date));
-      const vends = await db.select().from(schema.vendors);
-      const stages = await db.select().from(schema.poStages);
-      const procs = await db.select().from(schema.processes);
+      const [pos, rows, vends, stages, procs] = await Promise.all([
+        loadPos(),
+        db.select().from(schema.vendorInvoices).orderBy(asc(schema.vendorInvoices.date)),
+        db.select().from(schema.vendors),
+        db.select().from(schema.poStages),
+        db.select().from(schema.processes),
+      ]);
       return rows.map((r) => {
         const st = stages.find((s) => s.id === r.stageId);
         return {
@@ -559,7 +571,7 @@ export async function loadInvoices(): Promise<
           invoiceNo: r.invoiceNo,
           vendor: vends.find((v) => v.id === r.vendorId)?.name ?? "",
           poId: r.poId,
-          product: productOf(r.poId),
+          product: productOf(pos, r.poId),
           process: st ? (procs.find((p) => p.id === st.processId)?.name ?? "") : "",
           date: r.date,
           amount: r.amount,
@@ -573,25 +585,25 @@ export async function loadInvoices(): Promise<
   }
   return seed.INVOICES.map((i, idx) => {
     const st = seed.STAGES.find((s) => s.poId === i.poId && s.seq === i.stageSeq);
-    return { id: idx + 1, invoiceNo: i.invoiceNo, vendor: i.vendor, poId: i.poId, product: productOf(i.poId), process: st?.process ?? "", date: i.date, amount: i.amount, status: i.status, note: i.note };
+    return { id: idx + 1, invoiceNo: i.invoiceNo, vendor: i.vendor, poId: i.poId, product: productOf(seedPos(), i.poId), process: st?.process ?? "", date: i.date, amount: i.amount, status: i.status, note: i.note };
   });
 }
 
 export async function loadHppList(): Promise<{ po: PoView; hpp: HppResult }[]> {
   const pos = await loadPos();
-  const out: { po: PoView; hpp: HppResult }[] = [];
-  for (const p of pos) {
-    const d = await loadPoDetail(p.id);
-    if (d) out.push({ po: p, hpp: d.hpp });
-  }
-  return out;
+  const details = await Promise.all(pos.map((p) => loadPoDetail(p.id)));
+  return pos
+    .map((p, i) => (details[i] ? { po: p, hpp: details[i]!.hpp } : null))
+    .filter((x): x is { po: PoView; hpp: HppResult } => x !== null);
 }
 
 export async function loadProcesses(): Promise<{ id: number; name: string; active: boolean; vendorCount: number }[]> {
   if (db) {
     try {
-      const procs = await db.select().from(schema.processes).orderBy(asc(schema.processes.name));
-      const links = await db.select().from(schema.vendorProcesses);
+      const [procs, links] = await Promise.all([
+        db.select().from(schema.processes).orderBy(asc(schema.processes.name)),
+        db.select().from(schema.vendorProcesses),
+      ]);
       return procs.map((p) => ({ id: p.id, name: p.name, active: p.active, vendorCount: links.filter((l) => l.processId === p.id).length }));
     } catch {
       // jatuh ke data contoh

@@ -11,9 +11,13 @@ const STAGE_OPTIONS = ["dikirim", "diterima", "dikerjakan", "selesai", "lanjut"]
 
 export default async function PoDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const detail = await loadPoDetail(id);
+  const [detail, processes, vendors, bahan] = await Promise.all([
+    loadPoDetail(id),
+    loadProcesses(),
+    loadVendors(),
+    loadMaterials(),
+  ]);
   if (!detail) notFound();
-  const [processes, vendors, bahan] = await Promise.all([loadProcesses(), loadVendors(), loadMaterials()]);
   const links = vendors.flatMap((v) =>
     v.processes.map((p) => ({
       processId: processes.find((x) => x.name === p.name)?.id ?? 0,

@@ -5,8 +5,7 @@ import { formatDate } from "@/lib/format";
 import { hasDb } from "@/db";
 
 export default async function BahanPage() {
-  const { materials, movements, consignments } = await loadMaterials();
-  const vendors = await loadVendors();
+  const [{ materials, movements, consignments }, vendors] = await Promise.all([loadMaterials(), loadVendors()]);
   const duplek = movements.filter((m) => m.materialSku === "DUPLEK-350");
 
   return (
