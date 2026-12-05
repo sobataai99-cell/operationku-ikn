@@ -1,0 +1,370 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { loadPoDetail, loadProcesses, loadVendors, loadMaterials, STAGE_LABEL } from "@/lib/data";
+import { addInvoice, markPoShipped, saveHpp, updateStage, useMaterial } from "@/app/actions";
+import { Card, Money, PageTitle, PoStatusBadge, StageBadge, btnGhost, btnPrimary, inputCls, labelCls } from "@/components/ui";
+import { AddStageForm } from "@/components/StageForms";
+import { formatDate } from "@/lib/format";
+import { hasDb } from "@/db";
+
+const STAGE_OPTIONS = ["dikirim", "diterima", "dikerjakan", "selesai", "lanjut"] as const;
+
+export default async function PoDetailPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const detail = await loadPoDetail(id);
+  if (!detail) notFound();
+  const [processes, vendors, bahan] = await Promise.all([loadProcesses(), loadVendors(), loadMaterials()]);
+  const links = vendors.flatMap((v) =>
+    v.processes.map((p) => ({
+      processId: processes.find((x) => x.name === p.name)?.id ?? 0,
+      vendorId: v.id,
+      vendorName: v.name,
+      starred: p.starred,
+    })),
+  );
+
+  return (
+    <div>
+      <Link href="/po" className="text-sm font-semibold text-stone-600 hover:underline">
+        ← Kembali ke Pesanan
+      </Link>
+      <div className="mt-2 flex flex-wrap items-start justify-between gap-3">
+        <PageTitle
+          title={`${detail.id} — ${detail.product}`}
+          sub={`${detail.customer} • No. Kledo ${detail.kledoNo} • ${detail.qty.toLocaleString("id-ID")} ${detail.unit} • PO ${formatDate(detail.poDate)}${detail.dueDate ? ` • harus selesai ${formatDate(detail.dueDate)}` : ""}`}
+        />
+        <PoStatusBadge status={detail.status} />
+      </div>
+      {detail.notes && <p className="mb-4 text-sm text-stone-600">{detail.notes}</p>}
+
+      {/* Garis riwayat tahap */}
+      <Card className="mb-4">
+        <h2 className="mb-3 text-lg font-bold">Garis riwayat — vendor yang dilalui</h2>
+        <ol className="space-y-4">
+          {detail.stages.map((s) => (
+            <li key={s.id} className="flex gap-3">
+              <div className="flex flex-col items-center">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-stone-900 text-sm font-bold text-white">{s.seq}</span>
+                <span className="w-px flex-1 bg-stone-200" />
+              </div>
+              <div className="min-w-0 flex-1 pb-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-bold">{s.process}</span>
+                  <Link href={`/vendor/${vendors.find((v) => v.name === s.vendor)?.id ?? ""}`} className="text-sm font-semibold text-stone-700 hover:underline">
+                    {s.vendor}
+                  </Link>
+                  <StageBadge status={s.status} />
+                </div>
+                <p className="mt-0.5 text-sm text-stone-600">
+                  Masuk: {formatDate(s.dateIn)}
+                  {s.dateOut ? ` • Selesai: ${formatDate(s.dateOut)}` : ""}
+                  {s.days !== null ? ` • Lama: ${s.days} hari` : s.daysRunning !== null ? ` • Sudah ${s.daysRunning} hari` : ""}
+                </p>
+                <p className="text-sm text-stone-600">
+                  Masuk {s.qtyIn.toLocaleString("id-ID")} • Jadi {s.qtyDone.toLocaleString("id-ID")} • Reject {s.qtyReject.toLocaleString("id-ID")}
+                </p>
+                {s.note && <p className="text-sm text-stone-600">Catatan: {s.note}</p>}
+                {s.vendorNote && <p className="text-sm text-stone-600">Catatan vendor: {s.vendorNote}</p>}
+
+                <details className="mt-2 rounded-xl border border-stone-200 bg-stone-50 p-3">
+                  <summary className="cursor-pointer text-sm font-semibold">Update tahap ini</summary>
+                  <form action={async (fd) => { await updateStage(fd); }} className="mt-3 grid gap-3 sm:grid-cols-2">
+                    <input type="hidden" name="stageId" value={s.id} />
+                    <input type="hidden" name="poId" value={detail.id} />
+                    <div>
+                      <label className={labelCls}>Status</label>
+                      <select name="status" defaultValue={s.status} className={inputCls}>
+                        {STAGE_OPTIONS.map((o) => (
+                          <option key={o} value={o}>
+                            {STAGE_LABEL[o]}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className={labelCls}>Tanggal selesai</label>
+                      <input name="dateOut" type="date" defaultValue={s.dateOut} className={inputCls} />
+                    </div>
+                    <div>
+                      <label className={labelCls}>Jumlah jadi</label>
+                      <input name="qtyDone" type="number" min="0" defaultValue={s.qtyDone} className={inputCls} />
+                    </div>
+                    <div>
+                      <label className={labelCls}>Jumlah reject / sampah</label>
+                      <input name="qtyReject" type="number" min="0" defaultValue={s.qtyReject} className={inputCls} />
+                    </div>
+                    <div>
+                      <label className={labelCls}>Catatan internal</label>
+                      <input name="note" defaultValue={s.note} className={inputCls} />
+                    </div>
+                    <div>
+                      <label className={labelCls}>Catatan vendor</label>
+                      <input name="vendorNote" defaultValue={s.vendorNote} className={inputCls} />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <button type="submit" className={btnPrimary} disabled={!hasDb}>
+                        Simpan update
+                      </button>
+                      {!hasDb && <span className="ml-2 text-xs text-stone-500">Database belum terhubung.</span>}
+                    </div>
+                  </form>
+                </details>
+              </div>
+            </li>
+          ))}
+        </ol>
+        <p className="mt-2 text-sm text-stone-500">
+          Total waktu: {detail.totalDays !== null ? `${detail.totalDays} hari` : "belum selesai"} • Total reject: {detail.totalReject}
+        </p>
+
+        <details className="mt-4 rounded-xl border border-stone-200 bg-stone-50 p-3">
+          <summary className="cursor-pointer text-sm font-semibold">+ Tambah / sisipkan tahap (urutan custom per PO)</summary>
+          <p className="mt-1 text-xs text-stone-500">
+            Cetak dan Pond selalu ada, proses lain boleh ditambah atau dilewati sesuai produk. Pilihan vendor hanya menampilkan vendor yang bisa
+            mengerjakan proses itu.
+          </p>
+          <AddStageForm poId={detail.id} processes={processes} links={links} disabled={!hasDb} />
+        </details>
+
+        {detail.status !== "terkirim" && (
+          <form action={async (fd) => { await markPoShipped(fd); }} className="mt-4 flex flex-wrap items-end gap-2">
+            <input type="hidden" name="poId" value={detail.id} />
+            <div>
+              <label className={labelCls}>Tanggal kirim ke pelanggan</label>
+              <input name="shipDate" type="date" className={inputCls} />
+            </div>
+            <button type="submit" className={btnPrimary} disabled={!hasDb}>
+              Tandai terkirim
+            </button>
+          </form>
+        )}
+      </Card>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        {/* Bahan yang dipakai */}
+        <Card>
+          <h2 className="mb-3 text-lg font-bold">Bahan yang dipakai (sistem average)</h2>
+          {detail.usages.length === 0 && <p className="text-sm text-stone-500">Belum ada bahan yang dicatat untuk PO ini.</p>}
+          <ul className="space-y-2 text-sm">
+            {detail.usages.map((u, i) => (
+              <li key={i} className="flex justify-between gap-2 border-b border-stone-100 pb-2 last:border-0">
+                <span>
+                  <strong>{u.material}</strong> — {u.qty.toLocaleString("id-ID")} {u.unit} x <Money value={u.unitCost} /> (rata-rata saat dipakai)
+                  <br />
+                  <span className="text-stone-500">di {u.vendor || "—"}</span>
+                </span>
+                <Money value={u.amount} className="font-bold" />
+              </li>
+            ))}
+          </ul>
+          <details className="mt-3 rounded-xl border border-stone-200 bg-stone-50 p-3">
+            <summary className="cursor-pointer text-sm font-semibold">+ Catat pemakaian bahan</summary>
+            <form action={async (fd) => { await useMaterial(fd); }} className="mt-3 grid gap-3">
+              <input type="hidden" name="poId" value={detail.id} />
+              <div>
+                <label className={labelCls}>Bahan</label>
+                <select name="sku" className={inputCls}>
+                  {bahan.materials.map((m) => (
+                    <option key={m.sku} value={m.sku}>
+                      {m.name} — stok {m.qtyOnHand.toLocaleString("id-ID")} {m.unit}, rata-rata {m.avgCost.toLocaleString("id-ID")}/satuan
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className={labelCls}>Vendor tempat bahan dititipkan</label>
+                <select name="vendorId" className={inputCls}>
+                  <option value="">— tidak dari titipan —</option>
+                  {vendors.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className={labelCls}>Jumlah dipakai</label>
+                <input name="qty" type="number" min="1" required className={inputCls} />
+              </div>
+              <div>
+                <label className={labelCls}>Catatan</label>
+                <input name="note" className={inputCls} />
+              </div>
+              <button type="submit" className={btnPrimary} disabled={!hasDb}>
+                Simpan pemakaian
+              </button>
+            </form>
+          </details>
+        </Card>
+
+        {/* Invoice tahap ini */}
+        <Card>
+          <h2 className="mb-3 text-lg font-bold">Invoice vendor PO ini</h2>
+          {detail.invoices.length === 0 && <p className="text-sm text-stone-500">Belum ada invoice untuk PO ini.</p>}
+          <ul className="space-y-2 text-sm">
+            {detail.invoices.map((i) => (
+              <li key={i.invoiceNo} className="flex justify-between gap-2 border-b border-stone-100 pb-2 last:border-0">
+                <span>
+                  <strong>{i.invoiceNo}</strong> — {i.vendor} ({i.process || "tanpa tahap"})
+                  <br />
+                  <span className="text-stone-500">
+                    {formatDate(i.date)} • {i.status === "lunas" ? "Lunas" : "Belum lunas"}
+                  </span>
+                </span>
+                <Money value={i.amount} className="font-bold" />
+              </li>
+            ))}
+          </ul>
+          <details className="mt-3 rounded-xl border border-stone-200 bg-stone-50 p-3">
+            <summary className="cursor-pointer text-sm font-semibold">+ Catat invoice vendor</summary>
+            <form action={async (fd) => { await addInvoice(fd); }} className="mt-3 grid gap-3 sm:grid-cols-2">
+              <input type="hidden" name="poId" value={detail.id} />
+              <div>
+                <label className={labelCls}>Nomor invoice *</label>
+                <input name="invoiceNo" required className={inputCls} placeholder="INV-..." />
+              </div>
+              <div>
+                <label className={labelCls}>Vendor *</label>
+                <select name="vendorId" className={inputCls}>
+                  {vendors.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className={labelCls}>Tahap terkait</label>
+                <select name="stageId" className={inputCls}>
+                  <option value="">— tanpa tahap —</option>
+                  {detail.stages.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.seq}. {s.process} — {s.vendor}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className={labelCls}>Tanggal</label>
+                <input name="date" type="date" className={inputCls} />
+              </div>
+              <div>
+                <label className={labelCls}>Jumlah (Rp) *</label>
+                <input name="amount" type="number" min="1" required className={inputCls} />
+              </div>
+              <div>
+                <label className={labelCls}>Catatan</label>
+                <input name="note" className={inputCls} />
+              </div>
+              <div className="sm:col-span-2">
+                <button type="submit" className={btnPrimary} disabled={!hasDb}>
+                  Simpan invoice
+                </button>
+              </div>
+            </form>
+          </details>
+        </Card>
+      </div>
+
+      {/* Register HPP */}
+      <Card className="mt-4">
+        <h2 className="mb-1 text-lg font-bold">Register HPP — {detail.id}</h2>
+        <p className="mb-3 text-sm text-stone-500">
+          Bahan dihitung dari qty terpakai x rata-rata saat dipakai. Proses dari invoice vendor tahap itu. Ongkir dan biaya lain dipisah dan
+          opsional.
+        </p>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-stone-200 text-left text-xs text-stone-500 uppercase">
+                <th className="py-2 pr-2">Baris</th>
+                <th className="py-2 pr-2">Perhitungan</th>
+                <th className="py-2 text-right">Jumlah</th>
+              </tr>
+            </thead>
+            <tbody>
+              {detail.hpp.materialRows.map((r, i) => (
+                <tr key={i} className="border-b border-stone-100">
+                  <td className="py-2 pr-2 font-semibold">Bahan — {r.label}</td>
+                  <td className="py-2 pr-2">
+                    {r.qty.toLocaleString("id-ID")} {r.unit} x {r.unitCost.toLocaleString("id-ID")}
+                  </td>
+                  <td className="py-2 text-right">
+                    <Money value={r.amount} />
+                  </td>
+                </tr>
+              ))}
+              {detail.hpp.materialRows.length === 0 && (
+                <tr className="border-b border-stone-100">
+                  <td className="py-2 pr-2 font-semibold">Bahan</td>
+                  <td className="py-2 pr-2 text-stone-500">Belum ada pemakaian bahan</td>
+                  <td className="py-2 text-right">Rp 0</td>
+                </tr>
+              )}
+              {detail.hpp.processRows.map((r, i) => (
+                <tr key={i} className="border-b border-stone-100">
+                  <td className="py-2 pr-2 font-semibold">Proses — {r.label}</td>
+                  <td className="py-2 pr-2 text-stone-500">
+                    Invoice {r.invoiceNo} ({r.status === "lunas" ? "lunas" : "belum lunas"})
+                  </td>
+                  <td className="py-2 text-right">
+                    <Money value={r.amount} />
+                  </td>
+                </tr>
+              ))}
+              <tr className="border-b border-stone-100">
+                <td className="py-2 pr-2 font-semibold">Ongkir</td>
+                <td className="py-2 pr-2 text-stone-500">Kolom sendiri, opsional</td>
+                <td className="py-2 text-right">
+                  <Money value={detail.shippingCost} />
+                </td>
+              </tr>
+              <tr className="border-b border-stone-100">
+                <td className="py-2 pr-2 font-semibold">Biaya lain</td>
+                <td className="py-2 pr-2 text-stone-500">Kolom sendiri, opsional</td>
+                <td className="py-2 text-right">
+                  <Money value={detail.otherCost} />
+                </td>
+              </tr>
+              <tr className="border-t-2 border-stone-900 font-bold">
+                <td className="py-2 pr-2">Total HPP</td>
+                <td className="py-2 pr-2">{detail.qty.toLocaleString("id-ID")} box</td>
+                <td className="py-2 text-right">
+                  <Money value={detail.hpp.total} />
+                </td>
+              </tr>
+              <tr className="font-bold">
+                <td className="py-2 pr-2">HPP per box</td>
+                <td className="py-2 pr-2">Total / jumlah box</td>
+                <td className="py-2 text-right">
+                  <Money value={detail.hpp.perBox} />
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <form action={async (fd) => { await saveHpp(fd); }} className="mt-4 flex flex-wrap items-end gap-3">
+          <input type="hidden" name="poId" value={detail.id} />
+          <div>
+            <label className={labelCls}>Ongkir (Rp)</label>
+            <input name="shippingCost" type="number" min="0" defaultValue={detail.shippingCost} className={inputCls} />
+          </div>
+          <div>
+            <label className={labelCls}>Biaya lain (Rp)</label>
+            <input name="otherCost" type="number" min="0" defaultValue={detail.otherCost} className={inputCls} />
+          </div>
+          <div>
+            <label className={labelCls}>Catatan</label>
+            <input name="note" defaultValue={detail.hppNote} className={inputCls} />
+          </div>
+          <button type="submit" className={btnPrimary} disabled={!hasDb}>
+            Simpan ongkir &amp; biaya lain
+          </button>
+        </form>
+        <Link href="/hpp" className={btnGhost + " mt-4 inline-block"}>
+          Lihat semua Register HPP →
+        </Link>
+      </Card>
+    </div>
+  );
+}

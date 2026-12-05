@@ -1,0 +1,634 @@
+import { eq, asc } from "drizzle-orm";
+import { db } from "@/db";
+import * as schema from "@/db/schema";
+import * as seed from "./seed-data";
+import { PROCESSES, VENDOR_PROCESS_MAP, vendorName, isStarred, uniqueVendors } from "./vendors";
+import { daysBetween, daysSince } from "./format";
+import { computeHpp, type HppResult } from "./hpp";
+
+export const STAGE_LABEL: Record<seed.StageStatus, string> = {
+  dikirim: "Dikirim",
+  diterima: "Diterima vendor",
+  dikerjakan: "Sedang dikerjakan",
+  selesai: "Selesai",
+  lanjut: "Dikirim ke tahap berikutnya",
+};
+
+export const STAGE_STYLE: Record<seed.StageStatus, string> = {
+  dikirim: "bg-sky-100 text-sky-900",
+  diterima: "bg-amber-100 text-amber-900",
+  dikerjakan: "bg-violet-100 text-violet-900",
+  selesai: "bg-emerald-100 text-emerald-900",
+  lanjut: "bg-emerald-700 text-white",
+};
+
+export const PO_STATUS_LABEL: Record<seed.PoStatus, string> = {
+  berjalan: "Berjalan",
+  selesai: "Selesai",
+  terkirim: "Terkirim",
+};
+
+export type StageView = {
+  id: number;
+  poId: string;
+  seq: number;
+  process: string;
+  vendor: string;
+  status: seed.StageStatus;
+  dateIn: string;
+  dateOut: string;
+  days: number | null;
+  daysRunning: number | null;
+  qtyIn: number;
+  qtyDone: number;
+  qtyReject: number;
+  note: string;
+  vendorNote: string;
+};
+
+export type PoView = {
+  id: string;
+  kledoNo: string;
+  customer: string;
+  product: string;
+  qty: number;
+  unit: string;
+  poDate: string;
+  dueDate: string;
+  shipDate: string;
+  status: seed.PoStatus;
+  notes: string;
+  currentStage: string;
+  currentVendor: string;
+  totalDays: number | null;
+  totalReject: number;
+  stageCount: number;
+  doneCount: number;
+};
+
+export type PoDetail = PoView & {
+  stages: StageView[];
+  usages: { material: string; unit: string; vendor: string; qty: number; unitCost: number; amount: number; note: string }[];
+  invoices: { invoiceNo: string; vendor: string; stageSeq: number; process: string; date: string; amount: number; status: string; note: string }[];
+  hpp: HppResult;
+  shippingCost: number;
+  otherCost: number;
+  hppNote: string;
+};
+
+export type VendorView = {
+  id: number;
+  name: string;
+  processes: { name: string; starred: boolean }[];
+  active: boolean;
+  queue: { poId: string; product: string; process: string; status: seed.StageStatus; dateIn: string; daysRunning: number | null }[];
+  history: { poId: string; product: string; process: string; dateIn: string; dateOut: string; days: number | null; qtyDone: number; qtyReject: number }[];
+  avgDaysByProcess: { process: string; avgDays: number; count: number }[];
+};
+
+export type MaterialView = {
+  sku: string;
+  name: string;
+  unit: string;
+  qtyOnHand: number;
+  avgCost: number;
+  totalValue: number;
+};
+
+export type MovementView = {
+  materialSku: string;
+  material: string;
+  type: "masuk" | "pakai";
+  qty: number;
+  unitCost: number;
+  avgBefore: number;
+  avgAfter: number;
+  qtyBefore: number;
+  qtyAfter: number;
+  poId: string;
+  date: string;
+  note: string;
+};
+
+export type ConsignmentView = {
+  material: string;
+  unit: string;
+  vendor: string;
+  qtyTitip: number;
+  qtyTerpakai: number;
+  sisa: number;
+  date: string;
+  note: string;
+};
+
+function stageView(s: seed.StageSeed, id: number): StageView {
+  return {
+    id,
+    poId: s.poId,
+    seq: s.seq,
+    process: s.process,
+    vendor: s.vendor,
+    status: s.status,
+    dateIn: s.dateIn,
+    dateOut: s.dateOut,
+    days: daysBetween(s.dateIn, s.dateOut),
+    daysRunning: s.dateOut ? null : daysSince(s.dateIn),
+    qtyIn: s.qtyIn,
+    qtyDone: s.qtyDone,
+    qtyReject: s.qtyReject,
+    note: s.note,
+    vendorNote: s.vendorNote,
+  };
+}
+
+function poView(p: seed.PoSeed, stages: seed.StageSeed[]): PoView {
+  const open = stages.find((s) => s.status === "dikerjakan" || s.status === "diterima" || s.status === "dikirim");
+  const firstIn = stages.map((s) => s.dateIn).filter(Boolean).sort()[0] ?? "";
+  const end = p.shipDate || stages.map((s) => s.dateOut).filter(Boolean).sort().pop() || "";
+  return {
+    id: p.id,
+    kledoNo: p.kledoNo,
+    customer: p.customer,
+    product: p.product,
+    qty: p.qty,
+    unit: p.unit,
+    poDate: p.poDate,
+    dueDate: p.dueDate,
+    shipDate: p.shipDate,
+    status: p.status,
+    notes: p.notes,
+    currentStage: open ? open.process : stages.length ? "Selesai" : "Belum ada tahap",
+    currentVendor: open ? open.vendor : "",
+    totalDays: daysBetween(firstIn, end),
+    totalReject: stages.reduce((s, x) => s + x.qtyReject, 0),
+    stageCount: stages.length,
+    doneCount: stages.filter((s) => s.status === "selesai" || s.status === "lanjut").length,
+  };
+}
+
+function buildDetail(p: seed.PoSeed): PoDetail {
+  const stages = seed.STAGES.filter((s) => s.poId === p.id).sort((a, b) => a.seq - b.seq);
+  const usages = seed.USAGES.filter((u) => u.poId === p.id).map((u) => {
+    const m = seed.MATERIALS.find((x) => x.sku === u.materialSku);
+    return {
+      material: m?.name ?? u.materialSku,
+      unit: m?.unit ?? "",
+      vendor: u.vendor,
+      qty: u.qty,
+      unitCost: u.unitCost,
+      amount: u.qty * u.unitCost,
+      note: u.note,
+    };
+  });
+  const invoices = seed.INVOICES.filter((i) => i.poId === p.id).map((i) => {
+    const st = stages.find((s) => s.seq === i.stageSeq);
+    return {
+      invoiceNo: i.invoiceNo,
+      vendor: i.vendor,
+      stageSeq: i.stageSeq,
+      process: st?.process ?? "",
+      date: i.date,
+      amount: i.amount,
+      status: i.status,
+      note: i.note,
+    };
+  });
+  const hppRow = seed.HPP.find((h) => h.poId === p.id) ?? { shippingCost: 0, otherCost: 0, note: "" };
+  const hpp = computeHpp({
+    qty: p.qty,
+    usages: usages.map((u) => ({ materialName: u.material, unit: u.unit, qty: u.qty, unitCost: u.unitCost })),
+    invoices: invoices.map((i) => ({ label: `${i.process} — ${i.vendor}`, amount: i.amount, invoiceNo: i.invoiceNo, status: i.status })),
+    shippingCost: hppRow.shippingCost,
+    otherCost: hppRow.otherCost,
+  });
+  return {
+    ...poView(p, stages),
+    stages: stages.map((s, i) => stageView(s, i + 1)),
+    usages,
+    invoices,
+    hpp,
+    shippingCost: hppRow.shippingCost,
+    otherCost: hppRow.otherCost,
+    hppNote: hppRow.note,
+  };
+}
+
+/* ------------------------- Seed (fallback) ------------------------- */
+
+function seedPos(): PoView[] {
+  return seed.POS.map((p) => poView(p, seed.STAGES.filter((s) => s.poId === p.id)));
+}
+
+function seedVendors(): VendorView[] {
+  return uniqueVendors().map((name, i) => {
+    const processes = VENDOR_PROCESS_MAP.filter(([, list]) => list.some((v) => vendorName(v) === name)).map(
+      ([p, list]) => ({ name: p, starred: list.some((v) => vendorName(v) === name && isStarred(v)) }),
+    );
+    const all = seed.STAGES.filter((s) => s.vendor === name);
+    const queue = all
+      .filter((s) => s.status === "dikerjakan" || s.status === "diterima" || s.status === "dikirim")
+      .map((s) => {
+        const po = seed.POS.find((p) => p.id === s.poId);
+        return { poId: s.poId, product: po?.product ?? "", process: s.process, status: s.status, dateIn: s.dateIn, daysRunning: daysSince(s.dateIn) };
+      });
+    const history = all
+      .filter((s) => s.status === "selesai" || s.status === "lanjut")
+      .map((s) => {
+        const po = seed.POS.find((p) => p.id === s.poId);
+        return { poId: s.poId, product: po?.product ?? "", process: s.process, dateIn: s.dateIn, dateOut: s.dateOut, days: daysBetween(s.dateIn, s.dateOut), qtyDone: s.qtyDone, qtyReject: s.qtyReject };
+      });
+    const byProcess = new Map<string, number[]>();
+    for (const h of history) {
+      if (h.days === null) continue;
+      const arr = byProcess.get(h.process) ?? [];
+      arr.push(h.days);
+      byProcess.set(h.process, arr);
+    }
+    const avgDaysByProcess = [...byProcess.entries()].map(([process, days]) => ({
+      process,
+      avgDays: Math.round((days.reduce((a, b) => a + b, 0) / days.length) * 10) / 10,
+      count: days.length,
+    }));
+    return { id: i + 1, name, processes, active: true, queue, history, avgDaysByProcess };
+  });
+}
+
+/* ------------------------- Loader publik ------------------------- */
+
+export async function loadPos(): Promise<PoView[]> {
+  if (db) {
+    try {
+      const rows = await db.select().from(schema.pos).orderBy(asc(schema.pos.poDate));
+      const stages = await db.select().from(schema.poStages);
+      const procs = await db.select().from(schema.processes);
+      const vends = await db.select().from(schema.vendors);
+      const pName = (id: number) => procs.find((p) => p.id === id)?.name ?? "";
+      const vName = (id: number) => vends.find((v) => v.id === id)?.name ?? "";
+      return rows.map((r) =>
+        poView(
+          {
+            id: r.id,
+            kledoNo: r.kledoNo,
+            customer: r.customer,
+            product: r.product,
+            qty: r.qty,
+            unit: r.unit,
+            poDate: r.poDate,
+            dueDate: r.dueDate,
+            shipDate: r.shipDate,
+            status: r.status as seed.PoStatus,
+            notes: r.notes,
+          },
+          stages
+            .filter((s) => s.poId === r.id)
+            .map((s) => ({
+              poId: s.poId,
+              seq: s.seq,
+              process: pName(s.processId),
+              vendor: vName(s.vendorId),
+              status: s.status as seed.StageStatus,
+              dateIn: s.dateIn,
+              dateOut: s.dateOut,
+              qtyIn: s.qtyIn,
+              qtyDone: s.qtyDone,
+              qtyReject: s.qtyReject,
+              note: s.note,
+              vendorNote: s.vendorNote,
+            })),
+        ),
+      );
+    } catch {
+      // Database tidak bisa dijangkau — pakai data contoh.
+    }
+  }
+  return seedPos();
+}
+
+export async function loadPoDetail(id: string): Promise<PoDetail | null> {
+  if (db) {
+    try {
+      const rows = await db.select().from(schema.pos).where(eq(schema.pos.id, id)).limit(1);
+      if (rows.length === 0) return null;
+      const r = rows[0];
+      const stageRows = await db.select().from(schema.poStages).where(eq(schema.poStages.poId, id)).orderBy(asc(schema.poStages.seq));
+      const procs = await db.select().from(schema.processes);
+      const vends = await db.select().from(schema.vendors);
+      const mats = await db.select().from(schema.materials);
+      const pName = (pid: number) => procs.find((p) => p.id === pid)?.name ?? "";
+      const vName = (vid: number | null) => vends.find((v) => v.id === vid)?.name ?? "";
+      const mOf = (mid: number) => mats.find((m) => m.id === mid);
+      const stages: seed.StageSeed[] = stageRows.map((s) => ({
+        poId: s.poId,
+        seq: s.seq,
+        process: pName(s.processId),
+        vendor: vName(s.vendorId),
+        status: s.status as seed.StageStatus,
+        dateIn: s.dateIn,
+        dateOut: s.dateOut,
+        qtyIn: s.qtyIn,
+        qtyDone: s.qtyDone,
+        qtyReject: s.qtyReject,
+        note: s.note,
+        vendorNote: s.vendorNote,
+      }));
+      const usageRows = await db.select().from(schema.materialUsages).where(eq(schema.materialUsages.poId, id));
+      const invRows = await db.select().from(schema.vendorInvoices).where(eq(schema.vendorInvoices.poId, id));
+      const hppRows = await db.select().from(schema.hppRegisters).where(eq(schema.hppRegisters.poId, id)).limit(1);
+      const detail = buildDetailFromParts(
+        {
+          id: r.id,
+          kledoNo: r.kledoNo,
+          customer: r.customer,
+          product: r.product,
+          qty: r.qty,
+          unit: r.unit,
+          poDate: r.poDate,
+          dueDate: r.dueDate,
+          shipDate: r.shipDate,
+          status: r.status as seed.PoStatus,
+          notes: r.notes,
+        },
+        stages,
+        usageRows.map((u) => {
+          const m = mOf(u.materialId);
+          return { material: m?.name ?? "", unit: m?.unit ?? "", vendor: vName(u.vendorId), qty: u.qty, unitCost: u.unitCost, amount: u.totalCost, note: u.note };
+        }),
+        invRows.map((i) => {
+          const st = stageRows.find((s) => s.id === i.stageId);
+          return {
+            invoiceNo: i.invoiceNo,
+            vendor: vName(i.vendorId),
+            stageSeq: st?.seq ?? 0,
+            process: st ? pName(st.processId) : "",
+            date: i.date,
+            amount: i.amount,
+            status: i.status,
+            note: i.note,
+          };
+        }),
+        hppRows[0] ? { shippingCost: hppRows[0].shippingCost, otherCost: hppRows[0].otherCost, note: hppRows[0].note } : { shippingCost: 0, otherCost: 0, note: "" },
+        stageRows.map((s) => s.id),
+      );
+      return detail;
+    } catch {
+      // jatuh ke data contoh
+    }
+  }
+  const p = seed.POS.find((x) => x.id === id);
+  return p ? buildDetail(p) : null;
+}
+
+function buildDetailFromParts(
+  p: seed.PoSeed,
+  stages: seed.StageSeed[],
+  usages: PoDetail["usages"],
+  invoices: PoDetail["invoices"],
+  hppRow: { shippingCost: number; otherCost: number; note: string },
+  stageIds: number[],
+): PoDetail {
+  const hpp = computeHpp({
+    qty: p.qty,
+    usages: usages.map((u) => ({ materialName: u.material, unit: u.unit, qty: u.qty, unitCost: u.unitCost })),
+    invoices: invoices.map((i) => ({ label: `${i.process} — ${i.vendor}`, amount: i.amount, invoiceNo: i.invoiceNo, status: i.status })),
+    shippingCost: hppRow.shippingCost,
+    otherCost: hppRow.otherCost,
+  });
+  return {
+    ...poView(p, stages),
+    stages: stages.map((s, i) => stageView(s, stageIds[i] ?? i + 1)),
+    usages,
+    invoices,
+    hpp,
+    shippingCost: hppRow.shippingCost,
+    otherCost: hppRow.otherCost,
+    hppNote: hppRow.note,
+  };
+}
+
+export async function loadVendors(): Promise<VendorView[]> {
+  if (db) {
+    try {
+      const vends = await db.select().from(schema.vendors).orderBy(asc(schema.vendors.name));
+      const procs = await db.select().from(schema.processes);
+      const links = await db.select().from(schema.vendorProcesses);
+      const stages = await db.select().from(schema.poStages);
+      const pos = await db.select().from(schema.pos);
+      const pName = (id: number) => procs.find((p) => p.id === id)?.name ?? "";
+      return vends.map((v, i) => {
+        const processes = links
+          .filter((l) => l.vendorId === v.id)
+          .map((l) => ({ name: pName(l.processId), starred: l.starred }));
+        const mine = stages.filter((s) => s.vendorId === v.id);
+        const queue = mine
+          .filter((s) => ["dikerjakan", "diterima", "dikirim"].includes(s.status))
+          .map((s) => ({
+            poId: s.poId,
+            product: pos.find((p) => p.id === s.poId)?.product ?? "",
+            process: pName(s.processId),
+            status: s.status as seed.StageStatus,
+            dateIn: s.dateIn,
+            daysRunning: daysSince(s.dateIn),
+          }));
+        const history = mine
+          .filter((s) => ["selesai", "lanjut"].includes(s.status))
+          .map((s) => ({
+            poId: s.poId,
+            product: pos.find((p) => p.id === s.poId)?.product ?? "",
+            process: pName(s.processId),
+            dateIn: s.dateIn,
+            dateOut: s.dateOut,
+            days: daysBetween(s.dateIn, s.dateOut),
+            qtyDone: s.qtyDone,
+            qtyReject: s.qtyReject,
+          }));
+        const byProcess = new Map<string, number[]>();
+        for (const h of history) {
+          if (h.days === null) continue;
+          const arr = byProcess.get(h.process) ?? [];
+          arr.push(h.days);
+          byProcess.set(h.process, arr);
+        }
+        return {
+          id: v.id,
+          name: v.name,
+          processes,
+          active: v.active,
+          queue,
+          history,
+          avgDaysByProcess: [...byProcess.entries()].map(([process, days]) => ({
+            process,
+            avgDays: Math.round((days.reduce((a, b) => a + b, 0) / days.length) * 10) / 10,
+            count: days.length,
+          })),
+        };
+      });
+    } catch {
+      // jatuh ke data contoh
+    }
+  }
+  return seedVendors();
+}
+
+export async function loadVendorById(id: number): Promise<VendorView | null> {
+  const all = await loadVendors();
+  return all.find((v) => v.id === id) ?? null;
+}
+
+export async function loadMaterials(): Promise<{
+  materials: MaterialView[];
+  movements: MovementView[];
+  consignments: ConsignmentView[];
+}> {
+  if (db) {
+    try {
+      const mats = await db.select().from(schema.materials).orderBy(asc(schema.materials.name));
+      const movs = await db.select().from(schema.materialMovements).orderBy(asc(schema.materialMovements.createdAt));
+      const cons = await db.select().from(schema.consignments);
+      const vends = await db.select().from(schema.vendors);
+      const vName = (id: number | null) => vends.find((v) => v.id === id)?.name ?? "";
+      const mName = (id: number) => mats.find((m) => m.id === id)?.name ?? "";
+      return {
+        materials: mats.map((m) => ({ sku: m.sku, name: m.name, unit: m.unit, qtyOnHand: m.qtyOnHand, avgCost: m.avgCost, totalValue: m.totalValue })),
+        movements: movs.map((m) => ({
+          materialSku: mats.find((x) => x.id === m.materialId)?.sku ?? "",
+          material: mName(m.materialId),
+          type: m.type as "masuk" | "pakai",
+          qty: m.qty,
+          unitCost: m.unitCost,
+          avgBefore: m.avgBefore,
+          avgAfter: m.avgAfter,
+          qtyBefore: m.qtyBefore,
+          qtyAfter: m.qtyAfter,
+          poId: m.poId ?? "",
+          date: m.createdAt.toISOString().slice(0, 10),
+          note: m.note,
+        })),
+        consignments: cons.map((c) => {
+          const m = mats.find((x) => x.id === c.materialId);
+          return { material: m?.name ?? "", unit: m?.unit ?? "", vendor: vName(c.vendorId), qtyTitip: c.qtyTitip, qtyTerpakai: c.qtyTerpakai, sisa: c.qtyTitip - c.qtyTerpakai, date: c.date, note: c.note };
+        }),
+      };
+    } catch {
+      // jatuh ke data contoh
+    }
+  }
+  return {
+    materials: seed.MATERIALS.map((m) => ({ sku: m.sku, name: m.name, unit: m.unit, qtyOnHand: m.qtyOnHand, avgCost: m.avgCost, totalValue: m.totalValue })),
+    movements: seed.MOVEMENTS.map((m) => ({
+      materialSku: m.materialSku,
+      material: seed.MATERIALS.find((x) => x.sku === m.materialSku)?.name ?? m.materialSku,
+      type: m.type,
+      qty: m.qty,
+      unitCost: m.unitCost,
+      avgBefore: m.avgBefore,
+      avgAfter: m.avgAfter,
+      qtyBefore: m.qtyBefore,
+      qtyAfter: m.qtyAfter,
+      poId: m.poId,
+      date: m.date,
+      note: m.note,
+    })),
+    consignments: seed.CONSIGNMENTS.map((c) => ({
+      material: seed.MATERIALS.find((x) => x.sku === c.materialSku)?.name ?? c.materialSku,
+      unit: seed.MATERIALS.find((x) => x.sku === c.materialSku)?.unit ?? "",
+      vendor: c.vendor,
+      qtyTitip: c.qtyTitip,
+      qtyTerpakai: c.qtyTerpakai,
+      sisa: c.qtyTitip - c.qtyTerpakai,
+      date: c.date,
+      note: c.note,
+    })),
+  };
+}
+
+export async function loadInvoices(): Promise<
+  { id: number; invoiceNo: string; vendor: string; poId: string; product: string; process: string; date: string; amount: number; status: string; note: string }[]
+> {
+  const pos = await loadPos();
+  const productOf = (id: string) => pos.find((p) => p.id === id)?.product ?? "";
+  if (db) {
+    try {
+      const rows = await db.select().from(schema.vendorInvoices).orderBy(asc(schema.vendorInvoices.date));
+      const vends = await db.select().from(schema.vendors);
+      const stages = await db.select().from(schema.poStages);
+      const procs = await db.select().from(schema.processes);
+      return rows.map((r) => {
+        const st = stages.find((s) => s.id === r.stageId);
+        return {
+          id: r.id,
+          invoiceNo: r.invoiceNo,
+          vendor: vends.find((v) => v.id === r.vendorId)?.name ?? "",
+          poId: r.poId,
+          product: productOf(r.poId),
+          process: st ? (procs.find((p) => p.id === st.processId)?.name ?? "") : "",
+          date: r.date,
+          amount: r.amount,
+          status: r.status,
+          note: r.note,
+        };
+      });
+    } catch {
+      // jatuh ke data contoh
+    }
+  }
+  return seed.INVOICES.map((i, idx) => {
+    const st = seed.STAGES.find((s) => s.poId === i.poId && s.seq === i.stageSeq);
+    return { id: idx + 1, invoiceNo: i.invoiceNo, vendor: i.vendor, poId: i.poId, product: productOf(i.poId), process: st?.process ?? "", date: i.date, amount: i.amount, status: i.status, note: i.note };
+  });
+}
+
+export async function loadHppList(): Promise<{ po: PoView; hpp: HppResult }[]> {
+  const pos = await loadPos();
+  const out: { po: PoView; hpp: HppResult }[] = [];
+  for (const p of pos) {
+    const d = await loadPoDetail(p.id);
+    if (d) out.push({ po: p, hpp: d.hpp });
+  }
+  return out;
+}
+
+export async function loadProcesses(): Promise<{ id: number; name: string; active: boolean; vendorCount: number }[]> {
+  if (db) {
+    try {
+      const procs = await db.select().from(schema.processes).orderBy(asc(schema.processes.name));
+      const links = await db.select().from(schema.vendorProcesses);
+      return procs.map((p) => ({ id: p.id, name: p.name, active: p.active, vendorCount: links.filter((l) => l.processId === p.id).length }));
+    } catch {
+      // jatuh ke data contoh
+    }
+  }
+  return PROCESSES.map((name, i) => ({
+    id: i + 1,
+    name,
+    active: true,
+    vendorCount: VENDOR_PROCESS_MAP.find(([p]) => p === name)?.[1].length ?? 0,
+  }));
+}
+
+export async function loadSettings(): Promise<Record<string, string>> {
+  if (db) {
+    try {
+      const rows = await db.select().from(schema.settings);
+      const out: Record<string, string> = { ...seed.SETTINGS };
+      for (const r of rows) out[r.key] = r.value;
+      return out;
+    } catch {
+      // jatuh ke data contoh
+    }
+  }
+  return { ...seed.SETTINGS };
+}
+
+/** Rekomendasi vendor untuk satu proses: urut rata-rata tercepat, lalu antrean paling sedikit. */
+export function recommendVendors(vendors: VendorView[], processName: string): VendorView[] {
+  const able = vendors.filter((v) => v.active && v.processes.some((p) => p.name === processName));
+  const avgOf = (v: VendorView) => v.avgDaysByProcess.find((a) => a.process === processName)?.avgDays;
+  return [...able].sort((a, b) => {
+    const aa = avgOf(a);
+    const bb = avgOf(b);
+    if (aa !== undefined && bb !== undefined && aa !== bb) return aa - bb;
+    if (aa !== undefined && bb === undefined) return -1;
+    if (aa === undefined && bb !== undefined) return 1;
+    return a.queue.length - b.queue.length;
+  });
+}

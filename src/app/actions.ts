@@ -1,0 +1,434 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { eq, and, asc } from "drizzle-orm";
+import { db } from "@/db";
+import * as schema from "@/db/schema";
+import { applyReceipt, applyUsage } from "@/lib/average";
+import { todayIso } from "@/lib/format";
+
+export type ActionResult = { ok: boolean; error?: string };
+
+function noDb(): ActionResult {
+  return { ok: false, error: "Database belum terhubung — isi DATABASE_URL di .env.local dulu, lalu migrasi + seed." };
+}
+
+function num(v: FormDataEntryValue | null, fallback = 0): number {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+function str(v: FormDataEntryValue | null): string {
+  return typeof v === "string" ? v.trim() : "";
+}
+
+function revalidateAll(poId?: string) {
+  revalidatePath("/");
+  revalidatePath("/po");
+  revalidatePath("/vendor");
+  revalidatePath("/bahan");
+  revalidatePath("/invoice");
+  revalidatePath("/hpp");
+  revalidatePath("/laporan");
+  revalidatePath("/master");
+  if (poId) revalidatePath(`/po/${poId}`);
+}
+
+/* ------------------------- PO & tahap ------------------------- */
+
+export async function addPo(formData: FormData): Promise<ActionResult> {
+  if (!db) return noDb();
+  const kledoNo = str(formData.get("kledoNo"));
+  const customer = str(formData.get("customer"));
+  const product = str(formData.get("product"));
+  const qty = num(formData.get("qty"));
+  const poDate = str(formData.get("poDate")) || todayIso();
+  const dueDate = str(formData.get("dueDate"));
+  if (!customer || !product || qty <= 0) return { ok: false, error: "Pelanggan, produk, dan jumlah wajib diisi." };
+  const count = (await db.select().from(schema.pos)).length;
+  const id = `PO-${new Date().getFullYear()}-${String(count + 1).padStart(3, "0")}`;
+  try {
+    await db.insert(schema.pos).values({
+      id,
+      kledoNo: kledoNo || id,
+      customer,
+      product,
+      qty,
+      unit: str(formData.get("unit")) || "box",
+      poDate,
+      dueDate,
+      status: "berjalan",
+      notes: str(formData.get("notes")),
+      isExample: false,
+    });
+    await db.insert(schema.hppRegisters).values({ poId: id, shippingCost: 0, otherCost: 0 });
+    revalidateAll(id);
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Gagal menyimpan PO" };
+  }
+}
+
+export async function addStage(formData: FormData): Promise<ActionResult> {
+  if (!db) return noDb();
+  const poId = str(formData.get("poId"));
+  const processId = num(formData.get("processId"));
+  const vendorId = num(formData.get("vendorId"));
+  if (!poId || !processId || !vendorId) return { ok: false, error: "PO, proses, dan vendor wajib dipilih." };
+  try {
+    const existing = await db.select().from(schema.poStages).where(eq(schema.poStages.poId, poId));
+    const seq = existing.reduce((m, s) => Math.max(m, s.seq), 0) + 1;
+    await db.insert(schema.poStages).values({ poId, seq, processId, vendorId, status: "dikirim", dateIn: todayIso(), qtyIn: 0 });
+    revalidateAll(poId);
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Gagal menambah tahap" };
+  }
+}
+
+export async function updateStage(formData: FormData): Promise<ActionResult> {
+  if (!db) return noDb();
+  const stageId = num(formData.get("stageId"));
+  const poId = str(formData.get("poId"));
+  const status = str(formData.get("status"));
+  const dateOut = str(formData.get("dateOut"));
+  const qtyDone = num(formData.get("qtyDone"));
+  const qtyReject = num(formData.get("qtyReject"));
+  if (!stageId || !poId || !status) return { ok: false, error: "Data tahap tidak lengkap." };
+  try {
+    await db
+      .update(schema.poStages)
+      .set({
+        status,
+        dateOut: (status === "selesai" || status === "lanjut") && !dateOut ? todayIso() : dateOut,
+        qtyDone,
+        qtyReject,
+        note: str(formData.get("note")),
+        vendorNote: str(formData.get("vendorNote")),
+        updatedAt: new Date(),
+      })
+      .where(eq(schema.poStages.id, stageId));
+    await db.insert(schema.activityLog).values({
+      poId,
+      actor: "Koordinator",
+      action: `Tahap ${stageId} diubah ke status ${status}`,
+      note: str(formData.get("note")),
+    });
+    // Kalau semua tahap sudah selesai / lanjut, PO ikut selesai.
+    const stages = await db.select().from(schema.poStages).where(eq(schema.poStages.poId, poId));
+    if (stages.length > 0 && stages.every((s) => s.status === "selesai" || s.status === "lanjut")) {
+      await db.update(schema.pos).set({ status: "selesai" }).where(eq(schema.pos.id, poId));
+    }
+    revalidateAll(poId);
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Gagal menyimpan tahap" };
+  }
+}
+
+export async function markPoShipped(formData: FormData): Promise<ActionResult> {
+  if (!db) return noDb();
+  const poId = str(formData.get("poId"));
+  const shipDate = str(formData.get("shipDate")) || todayIso();
+  if (!poId) return { ok: false, error: "PO tidak ditemukan." };
+  try {
+    await db.update(schema.pos).set({ status: "terkirim", shipDate }).where(eq(schema.pos.id, poId));
+    revalidateAll(poId);
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Gagal menandai terkirim" };
+  }
+}
+
+/* ------------------------- Bahan (sistem average) ------------------------- */
+
+/** Bahan masuk: rata-rata tertimbang dihitung di src/lib/average.ts. */
+export async function receiveMaterial(formData: FormData): Promise<ActionResult> {
+  if (!db) return noDb();
+  const sku = str(formData.get("sku"));
+  const qty = num(formData.get("qty"));
+  const unitCost = num(formData.get("unitCost"));
+  const note = str(formData.get("note"));
+  if (!sku || qty <= 0 || unitCost < 0) return { ok: false, error: "SKU, jumlah, dan harga per satuan wajib diisi." };
+  try {
+    const rows = await db.select().from(schema.materials).where(eq(schema.materials.sku, sku)).limit(1);
+    if (rows.length === 0) return { ok: false, error: `Bahan ${sku} tidak ditemukan di Data Master.` };
+    const m = rows[0];
+    const r = applyReceipt({ qty: m.qtyOnHand, avgCost: m.avgCost, totalValue: m.totalValue }, qty, unitCost);
+    await db.update(schema.materials).set({ qtyOnHand: r.qty, avgCost: r.avgCost, totalValue: r.totalValue }).where(eq(schema.materials.id, m.id));
+    await db.insert(schema.materialMovements).values({
+      materialId: m.id,
+      type: "masuk",
+      qty,
+      unitCost,
+      avgBefore: r.avgBefore,
+      avgAfter: r.avgAfter,
+      qtyBefore: r.qtyBefore,
+      qtyAfter: r.qtyAfter,
+      note,
+    });
+    revalidatePath("/bahan");
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Gagal mencatat bahan masuk" };
+  }
+}
+
+/**
+ * Bahan dipakai untuk satu PO: stok berkurang, avg_cost TIDAK berubah.
+ * Biaya dicatat sebagai snapshot (qty x avg saat itu) untuk Register HPP,
+ * dan titipan di vendor itu ikut berkurang.
+ */
+export async function useMaterial(formData: FormData): Promise<ActionResult> {
+  if (!db) return noDb();
+  const poId = str(formData.get("poId"));
+  const sku = str(formData.get("sku"));
+  const vendorId = num(formData.get("vendorId"));
+  const qty = num(formData.get("qty"));
+  const note = str(formData.get("note"));
+  if (!poId || !sku || qty <= 0) return { ok: false, error: "PO, bahan, dan jumlah pakai wajib diisi." };
+  try {
+    const rows = await db.select().from(schema.materials).where(eq(schema.materials.sku, sku)).limit(1);
+    if (rows.length === 0) return { ok: false, error: `Bahan ${sku} tidak ditemukan.` };
+    const m = rows[0];
+    let r;
+    try {
+      r = applyUsage({ qty: m.qtyOnHand, avgCost: m.avgCost, totalValue: m.totalValue }, qty);
+    } catch (e) {
+      return { ok: false, error: e instanceof Error ? e.message : "Stok tidak cukup" };
+    }
+    await db.update(schema.materials).set({ qtyOnHand: r.qty, avgCost: r.avgCost, totalValue: r.totalValue }).where(eq(schema.materials.id, m.id));
+    await db.insert(schema.materialMovements).values({
+      materialId: m.id,
+      type: "pakai",
+      qty,
+      unitCost: m.avgCost,
+      avgBefore: r.avgBefore,
+      avgAfter: r.avgAfter,
+      qtyBefore: r.qtyBefore,
+      qtyAfter: r.qtyAfter,
+      poId,
+      vendorId: vendorId || null,
+      note,
+    });
+    await db.insert(schema.materialUsages).values({
+      poId,
+      materialId: m.id,
+      vendorId: vendorId || null,
+      qty,
+      unitCost: m.avgCost,
+      totalCost: qty * m.avgCost,
+      note,
+    });
+    if (vendorId) {
+      const cons = await db
+        .select()
+        .from(schema.consignments)
+        .where(and(eq(schema.consignments.materialId, m.id), eq(schema.consignments.vendorId, vendorId)))
+        .orderBy(asc(schema.consignments.id));
+      let remaining = qty;
+      for (const c of cons) {
+        if (remaining <= 0) break;
+        const sisa = c.qtyTitip - c.qtyTerpakai;
+        if (sisa <= 0) continue;
+        const take = Math.min(sisa, remaining);
+        await db.update(schema.consignments).set({ qtyTerpakai: c.qtyTerpakai + take }).where(eq(schema.consignments.id, c.id));
+        remaining -= take;
+      }
+    }
+    revalidateAll(poId);
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Gagal mencatat pemakaian bahan" };
+  }
+}
+
+/** Titip bahan ke vendor. Titipan bukan pembelian baru — stok tidak berubah. */
+export async function addConsignment(formData: FormData): Promise<ActionResult> {
+  if (!db) return noDb();
+  const sku = str(formData.get("sku"));
+  const vendorId = num(formData.get("vendorId"));
+  const qty = num(formData.get("qty"));
+  const date = str(formData.get("date")) || todayIso();
+  if (!sku || !vendorId || qty <= 0) return { ok: false, error: "Bahan, vendor, dan jumlah titip wajib diisi." };
+  try {
+    const rows = await db.select().from(schema.materials).where(eq(schema.materials.sku, sku)).limit(1);
+    if (rows.length === 0) return { ok: false, error: `Bahan ${sku} tidak ditemukan.` };
+    await db.insert(schema.consignments).values({ materialId: rows[0].id, vendorId, qtyTitip: qty, qtyTerpakai: 0, date, note: str(formData.get("note")) });
+    revalidatePath("/bahan");
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Gagal mencatat titipan" };
+  }
+}
+
+/* ------------------------- Invoice & HPP ------------------------- */
+
+export async function addInvoice(formData: FormData): Promise<ActionResult> {
+  if (!db) return noDb();
+  const invoiceNo = str(formData.get("invoiceNo"));
+  const vendorId = num(formData.get("vendorId"));
+  const poId = str(formData.get("poId"));
+  const stageId = num(formData.get("stageId"));
+  const date = str(formData.get("date")) || todayIso();
+  const amount = num(formData.get("amount"));
+  if (!invoiceNo || !vendorId || !poId || amount <= 0) return { ok: false, error: "Nomor invoice, vendor, PO, dan jumlah wajib diisi." };
+  try {
+    await db.insert(schema.vendorInvoices).values({
+      invoiceNo,
+      vendorId,
+      poId,
+      stageId: stageId || null,
+      date,
+      amount,
+      status: "belum",
+      note: str(formData.get("note")),
+    });
+    revalidateAll(poId);
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Gagal menyimpan invoice" };
+  }
+}
+
+export async function setInvoiceStatus(formData: FormData): Promise<ActionResult> {
+  if (!db) return noDb();
+  const id = num(formData.get("id"));
+  const status = str(formData.get("status"));
+  const poId = str(formData.get("poId"));
+  if (!id || (status !== "lunas" && status !== "belum")) return { ok: false, error: "Data tidak lengkap." };
+  try {
+    await db.update(schema.vendorInvoices).set({ status }).where(eq(schema.vendorInvoices.id, id));
+    revalidateAll(poId);
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Gagal mengubah status invoice" };
+  }
+}
+
+export async function saveHpp(formData: FormData): Promise<ActionResult> {
+  if (!db) return noDb();
+  const poId = str(formData.get("poId"));
+  const shippingCost = num(formData.get("shippingCost"));
+  const otherCost = num(formData.get("otherCost"));
+  if (!poId) return { ok: false, error: "PO tidak ditemukan." };
+  try {
+    const existing = await db.select().from(schema.hppRegisters).where(eq(schema.hppRegisters.poId, poId)).limit(1);
+    if (existing.length > 0) {
+      await db
+        .update(schema.hppRegisters)
+        .set({ shippingCost, otherCost, note: str(formData.get("note")), updatedAt: new Date() })
+        .where(eq(schema.hppRegisters.poId, poId));
+    } else {
+      await db.insert(schema.hppRegisters).values({ poId, shippingCost, otherCost, note: str(formData.get("note")) });
+    }
+    revalidateAll(poId);
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Gagal menyimpan Register HPP" };
+  }
+}
+
+/* ------------------------- Data Master ------------------------- */
+
+export async function addVendor(formData: FormData): Promise<ActionResult> {
+  if (!db) return noDb();
+  const name = str(formData.get("name"));
+  if (!name) return { ok: false, error: "Nama vendor wajib diisi." };
+  try {
+    await db.insert(schema.vendors).values({ name, contact: str(formData.get("contact")) });
+    revalidatePath("/master");
+    revalidatePath("/vendor");
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Gagal menambah vendor (mungkin nama sudah ada)" };
+  }
+}
+
+export async function toggleVendor(formData: FormData): Promise<ActionResult> {
+  if (!db) return noDb();
+  const id = num(formData.get("id"));
+  const active = str(formData.get("active")) === "true";
+  try {
+    await db.update(schema.vendors).set({ active }).where(eq(schema.vendors.id, id));
+    revalidatePath("/master");
+    revalidatePath("/vendor");
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Gagal mengubah vendor" };
+  }
+}
+
+export async function addProcess(formData: FormData): Promise<ActionResult> {
+  if (!db) return noDb();
+  const name = str(formData.get("name"));
+  if (!name) return { ok: false, error: "Nama proses wajib diisi." };
+  try {
+    await db.insert(schema.processes).values({ name });
+    revalidatePath("/master");
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Gagal menambah proses (mungkin nama sudah ada)" };
+  }
+}
+
+export async function linkVendorProcess(formData: FormData): Promise<ActionResult> {
+  if (!db) return noDb();
+  const vendorId = num(formData.get("vendorId"));
+  const processId = num(formData.get("processId"));
+  const starred = str(formData.get("starred")) === "true";
+  if (!vendorId || !processId) return { ok: false, error: "Vendor dan proses wajib dipilih." };
+  try {
+    const existing = await db
+      .select()
+      .from(schema.vendorProcesses)
+      .where(and(eq(schema.vendorProcesses.vendorId, vendorId), eq(schema.vendorProcesses.processId, processId)))
+      .limit(1);
+    if (existing.length > 0) {
+      await db.update(schema.vendorProcesses).set({ starred }).where(eq(schema.vendorProcesses.id, existing[0].id));
+    } else {
+      await db.insert(schema.vendorProcesses).values({ vendorId, processId, starred });
+    }
+    revalidatePath("/master");
+    revalidatePath("/vendor");
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Gagal menghubungkan vendor dan proses" };
+  }
+}
+
+export async function addMaterial(formData: FormData): Promise<ActionResult> {
+  if (!db) return noDb();
+  const sku = str(formData.get("sku")).toUpperCase();
+  const name = str(formData.get("name"));
+  const unit = str(formData.get("unit")) || "lembar";
+  if (!sku || !name) return { ok: false, error: "SKU dan nama bahan wajib diisi." };
+  try {
+    await db.insert(schema.materials).values({ sku, name, unit, qtyOnHand: 0, avgCost: 0, totalValue: 0 });
+    revalidatePath("/bahan");
+    revalidatePath("/master");
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Gagal menambah bahan (mungkin SKU sudah ada)" };
+  }
+}
+
+/* ------------------------- Pengaturan Kledo ------------------------- */
+
+/** Hanya menyimpan subdomain + status. Token API TIDAK pernah disimpan di sini. */
+export async function saveKledoSettings(formData: FormData): Promise<ActionResult> {
+  if (!db) return noDb();
+  const subdomain = str(formData.get("subdomain"));
+  try {
+    const rows = await db.select().from(schema.settings).where(eq(schema.settings.key, "kledo_subdomain")).limit(1);
+    if (rows.length > 0) {
+      await db.update(schema.settings).set({ value: subdomain, updatedAt: new Date() }).where(eq(schema.settings.key, "kledo_subdomain"));
+    } else {
+      await db.insert(schema.settings).values({ key: "kledo_subdomain", value: subdomain });
+    }
+    revalidatePath("/pengaturan");
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Gagal menyimpan pengaturan" };
+  }
+}
