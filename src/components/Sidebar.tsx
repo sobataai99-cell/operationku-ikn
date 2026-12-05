@@ -4,7 +4,9 @@ import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-const NAV = [
+type NavItem = { href: string; label: string; icon: string; children?: { href: string; label: string }[] };
+
+const NAV: NavItem[] = [
   { href: "/", label: "Dashboard", icon: "▦" },
   { href: "/po", label: "Pesanan (PO)", icon: "▤" },
   { href: "/vendor", label: "Vendor", icon: "◈" },
@@ -12,7 +14,16 @@ const NAV = [
   { href: "/invoice", label: "Invoice Vendor", icon: "₍₎" },
   { href: "/hpp", label: "Register HPP", icon: "∑" },
   { href: "/laporan", label: "Laporan", icon: "▦" },
-  { href: "/master", label: "Data Master", icon: "⚙" },
+  {
+    href: "/master",
+    label: "Data Master",
+    icon: "⚙",
+    children: [
+      { href: "/master/vendor", label: "Vendor" },
+      { href: "/master/proses", label: "Jenis Proses" },
+      { href: "/master/hubungan", label: "Hubungan Vendor–Proses" },
+    ],
+  },
   { href: "/pengaturan", label: "Pengaturan", icon: "⚿" },
 ];
 
@@ -25,6 +36,7 @@ export default function Sidebar() {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
+  const [masterOpen, setMasterOpen] = useState(true);
 
   const nav = (
     <div className="flex h-full flex-col">
@@ -50,19 +62,63 @@ export default function Sidebar() {
         </div>
       )}
       <nav className="flex-1 overflow-y-auto px-3 pb-4" aria-label="Menu utama">
-        {NAV.map((n) => (
-          <Link
-            key={n.href}
-            href={n.href}
-            onClick={() => setMobileOpen(false)}
-            className={`mt-1 flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition ${
-              isActive(pathname, n.href) ? "bg-blue-800 text-white shadow-[0_2px_8px_rgba(0,0,0,0.35)]" : "text-blue-100 hover:bg-blue-900/60 hover:text-white"
-            }`}
-          >
-            <span className="flex h-6 w-6 shrink-0 items-center justify-center text-base">{n.icon}</span>
-            {!collapsed && <span className="min-w-0 flex-1 truncate">{n.label}</span>}
-          </Link>
-        ))}
+        {NAV.map((n) => {
+          const active = isActive(pathname, n.href);
+          const linkCls = `mt-1 flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition ${
+            active ? "bg-blue-800 text-white shadow-[0_2px_8px_rgba(0,0,0,0.35)]" : "text-blue-100 hover:bg-blue-900/60 hover:text-white"
+          }`;
+          if (!n.children) {
+            return (
+              <Link key={n.href} href={n.href} onClick={() => setMobileOpen(false)} className={linkCls}>
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center text-base">{n.icon}</span>
+                {!collapsed && <span className="min-w-0 flex-1 truncate">{n.label}</span>}
+              </Link>
+            );
+          }
+          const childActive = n.children.some((c) => pathname === c.href);
+          return (
+            <div key={n.href}>
+              <div className="mt-1 flex items-center gap-3 rounded-xl px-3 py-2.5">
+                <Link
+                  href={n.href}
+                  onClick={() => setMobileOpen(false)}
+                  className={`flex min-w-0 flex-1 items-center gap-3 text-sm font-semibold ${
+                    active && !childActive ? "text-white" : "text-blue-100 hover:text-white"
+                  }`}
+                >
+                  <span className="flex h-6 w-6 shrink-0 items-center justify-center text-base">{n.icon}</span>
+                  {!collapsed && <span className="min-w-0 flex-1 truncate">{n.label}</span>}
+                </Link>
+                {!collapsed && (
+                  <button
+                    type="button"
+                    aria-label={masterOpen ? "Ciutkan sub-menu Data Master" : "Buka sub-menu Data Master"}
+                    onClick={() => setMasterOpen(!masterOpen)}
+                    className="shrink-0 rounded-lg px-2 py-1 text-xs font-bold text-blue-100 hover:bg-blue-900/60 hover:text-white"
+                  >
+                    {masterOpen ? "▾" : "▸"}
+                  </button>
+                )}
+              </div>
+              {!collapsed && masterOpen && (
+                <div className="ml-6 border-l border-blue-800/60 pl-2">
+                  {n.children.map((c) => (
+                    <Link
+                      key={c.href}
+                      href={c.href}
+                      onClick={() => setMobileOpen(false)}
+                      className={`mt-1 block rounded-lg px-3 py-2 text-sm font-semibold transition ${
+                        pathname === c.href ? "bg-blue-800 text-white shadow-[0_2px_8px_rgba(0,0,0,0.35)]" : "text-blue-100 hover:bg-blue-900/60 hover:text-white"
+                      }`}
+                    >
+                      {c.label}
+                    </Link>
+                  ))}
+                </div>
+              )}
+            </div>
+          );
+        })}
       </nav>
       <div className="hidden border-t border-blue-900/60 p-3 lg:block">
         <button
