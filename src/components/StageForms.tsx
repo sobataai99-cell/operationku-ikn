@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { addStage } from "@/app/actions";
+import { addStageAction } from "@/app/actions";
 import { btnPrimary, inputCls, labelCls } from "@/components/ui";
 
 export type ProcessOption = { id: number; name: string };
@@ -25,7 +25,7 @@ export function AddStageForm({
   const [processId, setProcessId] = useState<number>(processes[0]?.id ?? 0);
   const vendors = links.filter((l) => l.processId === processId);
   return (
-    <form action={async (fd) => { await addStage(fd); }} className="mt-3 grid gap-3 sm:grid-cols-3">
+    <form action={addStageAction} className="mt-3 grid gap-3 sm:grid-cols-3">
       <input type="hidden" name="poId" value={poId} />
       <div>
         <label className={labelCls} htmlFor="processId">Proses</label>

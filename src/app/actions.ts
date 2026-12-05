@@ -69,6 +69,15 @@ export async function addPo(formData: FormData): Promise<ActionResult> {
   }
 }
 
+/**
+ * Pembungkus untuk komponen klien (StageForms): form di komponen klien
+ * hanya menerima Server Action yang mengembalikan void. Hasil {ok,error}
+ * tetap dicatat di server, tapi tidak ditampilkan ke pengguna untuk saat ini.
+ */
+export async function addStageAction(formData: FormData): Promise<void> {
+  await addStage(formData);
+}
+
 export async function addStage(formData: FormData): Promise<ActionResult> {
   if (!db) return noDb();
   const poId = str(formData.get("poId"));

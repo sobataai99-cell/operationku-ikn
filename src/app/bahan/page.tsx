@@ -73,7 +73,7 @@ export default async function BahanPage() {
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
           <h2 className="mb-3 text-lg font-bold">Bahan masuk (pembelian)</h2>
-          <form action={async (fd) => { await receiveMaterial(fd); }} className="grid gap-3">
+          <form action={async (fd) => { "use server"; await receiveMaterial(fd); }} className="grid gap-3">
             <div>
               <label className={labelCls}>Bahan</label>
               <select name="sku" className={inputCls}>
@@ -152,7 +152,7 @@ export default async function BahanPage() {
 
           <h2 className="mt-6 mb-3 text-lg font-bold">Titip bahan ke vendor</h2>
           <p className="mb-3 text-sm text-stone-500">Titipan bukan pembelian baru — stok tidak berubah, hanya pindah tempat ke vendor.</p>
-          <form action={async (fd) => { await addConsignment(fd); }} className="grid gap-3">
+          <form action={async (fd) => { "use server"; await addConsignment(fd); }} className="grid gap-3">
             <div>
               <label className={labelCls}>Bahan</label>
               <select name="sku" className={inputCls}>
@@ -194,7 +194,7 @@ export default async function BahanPage() {
 
           <details className="mt-6 rounded-xl border border-stone-200 bg-stone-50 p-3">
             <summary className="cursor-pointer text-sm font-semibold">+ Tambah bahan baru (SKU baru)</summary>
-            <form action={async (fd) => { await addMaterial(fd); }} className="mt-3 grid gap-3">
+            <form action={async (fd) => { "use server"; await addMaterial(fd); }} className="mt-3 grid gap-3">
               <div>
                 <label className={labelCls}>SKU *</label>
                 <input name="sku" required className={inputCls} placeholder="mis. DUPLEK-250" />

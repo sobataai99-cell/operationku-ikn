@@ -37,7 +37,7 @@ export default async function PengaturanPage() {
               masuk ke OperationKu tanpa input ulang. Token API tidak dikirim lewat chat dan tidak disimpan di aplikasi ini — saat waktunya,
               token dimasukkan lewat form aman di server.
             </p>
-            <form action={async (fd) => { await saveKledoSettings(fd); }} className="mt-3 flex flex-wrap items-end gap-2">
+            <form action={async (fd) => { "use server"; await saveKledoSettings(fd); }} className="mt-3 flex flex-wrap items-end gap-2">
               <div>
                 <label className={labelCls} htmlFor="subdomain">Subdomain Kledo IKN</label>
                 <input

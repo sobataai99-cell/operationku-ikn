@@ -25,7 +25,7 @@ export default async function MasterPage() {
                   <br />
                   <span className="text-stone-500">{v.processes.map((p) => p.name).join(", ") || "Belum ada proses"}</span>
                 </span>
-                <form action={async (fd) => { await toggleVendor(fd); }}>
+                <form action={async (fd) => { "use server"; await toggleVendor(fd); }}>
                   <input type="hidden" name="id" value={v.id} />
                   <input type="hidden" name="active" value={String(!v.active)} />
                   <button type="submit" className={btnGhost + " !px-3 !py-1 text-xs"} disabled={!hasDb}>
@@ -37,7 +37,7 @@ export default async function MasterPage() {
           </ul>
           <details className="mt-4 rounded-xl border border-stone-200 bg-stone-50 p-3">
             <summary className="cursor-pointer text-sm font-semibold">+ Tambah vendor baru</summary>
-            <form action={async (fd) => { await addVendor(fd); }} className="mt-3 grid gap-3">
+            <form action={async (fd) => { "use server"; await addVendor(fd); }} className="mt-3 grid gap-3">
               <div>
                 <label className={labelCls}>Nama vendor *</label>
                 <input name="name" required className={inputCls} placeholder="mis. Dasa Baru" />
@@ -65,7 +65,7 @@ export default async function MasterPage() {
           </ul>
           <details className="mt-4 rounded-xl border border-stone-200 bg-stone-50 p-3">
             <summary className="cursor-pointer text-sm font-semibold">+ Tambah jenis proses</summary>
-            <form action={async (fd) => { await addProcess(fd); }} className="mt-3 grid gap-3">
+            <form action={async (fd) => { "use server"; await addProcess(fd); }} className="mt-3 grid gap-3">
               <div>
                 <label className={labelCls}>Nama proses *</label>
                 <input name="name" required className={inputCls} placeholder="mis. Emboss" />
@@ -80,7 +80,7 @@ export default async function MasterPage() {
           <p className="mb-3 text-sm text-stone-500">
             Satu vendor bisa mengerjakan beberapa proses. Centang bintang 5 untuk vendor unggulan pada proses itu.
           </p>
-          <form action={async (fd) => { await linkVendorProcess(fd); }} className="grid gap-3">
+          <form action={async (fd) => { "use server"; await linkVendorProcess(fd); }} className="grid gap-3">
             <div>
               <label className={labelCls}>Vendor</label>
               <select name="vendorId" className={inputCls}>

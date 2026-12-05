@@ -68,7 +68,7 @@ export default async function PoDetailPage({ params }: { params: Promise<{ id: s
 
                 <details className="mt-2 rounded-xl border border-stone-200 bg-stone-50 p-3">
                   <summary className="cursor-pointer text-sm font-semibold">Update tahap ini</summary>
-                  <form action={async (fd) => { await updateStage(fd); }} className="mt-3 grid gap-3 sm:grid-cols-2">
+                  <form action={async (fd) => { "use server"; await updateStage(fd); }} className="mt-3 grid gap-3 sm:grid-cols-2">
                     <input type="hidden" name="stageId" value={s.id} />
                     <input type="hidden" name="poId" value={detail.id} />
                     <div>
@@ -127,7 +127,7 @@ export default async function PoDetailPage({ params }: { params: Promise<{ id: s
         </details>
 
         {detail.status !== "terkirim" && (
-          <form action={async (fd) => { await markPoShipped(fd); }} className="mt-4 flex flex-wrap items-end gap-2">
+          <form action={async (fd) => { "use server"; await markPoShipped(fd); }} className="mt-4 flex flex-wrap items-end gap-2">
             <input type="hidden" name="poId" value={detail.id} />
             <div>
               <label className={labelCls}>Tanggal kirim ke pelanggan</label>
@@ -159,7 +159,7 @@ export default async function PoDetailPage({ params }: { params: Promise<{ id: s
           </ul>
           <details className="mt-3 rounded-xl border border-stone-200 bg-stone-50 p-3">
             <summary className="cursor-pointer text-sm font-semibold">+ Catat pemakaian bahan</summary>
-            <form action={async (fd) => { await useMaterial(fd); }} className="mt-3 grid gap-3">
+            <form action={async (fd) => { "use server"; await useMaterial(fd); }} className="mt-3 grid gap-3">
               <input type="hidden" name="poId" value={detail.id} />
               <div>
                 <label className={labelCls}>Bahan</label>
@@ -217,7 +217,7 @@ export default async function PoDetailPage({ params }: { params: Promise<{ id: s
           </ul>
           <details className="mt-3 rounded-xl border border-stone-200 bg-stone-50 p-3">
             <summary className="cursor-pointer text-sm font-semibold">+ Catat invoice vendor</summary>
-            <form action={async (fd) => { await addInvoice(fd); }} className="mt-3 grid gap-3 sm:grid-cols-2">
+            <form action={async (fd) => { "use server"; await addInvoice(fd); }} className="mt-3 grid gap-3 sm:grid-cols-2">
               <input type="hidden" name="poId" value={detail.id} />
               <div>
                 <label className={labelCls}>Nomor invoice *</label>
@@ -343,7 +343,7 @@ export default async function PoDetailPage({ params }: { params: Promise<{ id: s
             </tbody>
           </table>
         </div>
-        <form action={async (fd) => { await saveHpp(fd); }} className="mt-4 flex flex-wrap items-end gap-3">
+        <form action={async (fd) => { "use server"; await saveHpp(fd); }} className="mt-4 flex flex-wrap items-end gap-3">
           <input type="hidden" name="poId" value={detail.id} />
           <div>
             <label className={labelCls}>Ongkir (Rp)</label>

@@ -68,7 +68,7 @@ export default async function PoListPage({
           Ini jalan terakhir. Kalau sinkron Kledo sudah tersambung (lihat Pengaturan), PO masuk otomatis dan formulir ini tidak perlu dipakai.
           {!hasDb && " Database belum terhubung, jadi penambahan belum bisa tersimpan."}
         </p>
-        <form action={async (fd) => { await addPo(fd); }} className="mt-4 grid gap-3 sm:grid-cols-2">
+        <form action={async (fd) => { "use server"; await addPo(fd); }} className="mt-4 grid gap-3 sm:grid-cols-2">
           <div>
             <label className={labelCls} htmlFor="kledoNo">Nomor PO Kledo</label>
             <input id="kledoNo" name="kledoNo" className={inputCls} placeholder="mis. SO-2026-130" />

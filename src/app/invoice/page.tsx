@@ -68,7 +68,7 @@ export default async function InvoicePage() {
                   </td>
                   <td className="py-2">
                     {i.status !== "lunas" && (
-                      <form action={async (fd) => { await setInvoiceStatus(fd); }}>
+                      <form action={async (fd) => { "use server"; await setInvoiceStatus(fd); }}>
                         <input type="hidden" name="id" value={i.id} />
                         <input type="hidden" name="status" value="lunas" />
                         <input type="hidden" name="poId" value={i.poId} />

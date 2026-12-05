@@ -1,7 +1,9 @@
 # Deploy Checklist — OperationKu IKN
 
-Status awal (2026-12-05): kode selesai dibangun lokal, `npm run build`
-berhasil. Repo GitHub dan proyek Neon sudah dibuat agen utama.
+Status (2026-12-05, 17:43 WIB): **LIVE di https://operationku-ikn.vercel.app** —
+deployment produksi pertama dpl_AoV23kpvkQHgZKo82brkrWFa7Zba READY, terverifikasi
+(dashboard 2 PO berjalan, Duplek 350gr 500 lembar @ Rp150 = Rp75.000,
+HPP PO-2026-001 Rp1.950.000, semua menu HTTP 200).
 
 ## Sudah selesai
 
@@ -12,23 +14,24 @@ berhasil. Repo GitHub dan proyek Neon sudah dibuat agen utama.
 - [x] `npm run build` berhasil, `tsc` bersih
 - [x] Logika average diuji (`npm run db:verify`)
 
+## Sudah selesai (lanjutan, 2026-12-05)
+
+- [x] DATABASE_URL (pooled) di `.env.local` (tidak di-commit).
+- [x] Migrasi diterapkan manual lewat HTTP driver + jurnal drizzle
+      (drizzle-kit migrate keluar kode 0 tanpa membuat tabel); 14 tabel
+      terverifikasi ada.
+- [x] Seed terverifikasi: 19 proses, 34 vendor, 66 hubungan, 3 bahan,
+      3 PO, 12 tahap, 7 invoice; Duplek 350gr stok 500 @ Rp150.
+- [x] Push snapshot ke GitHub: 43 file, commit 81ac316; favicon.ico
+      (14,7 KB) lewat browser, commit 34a63d3 — repo lengkap 44 file.
+- [x] Repo operationku-ikn ditambahkan ke instalasi aplikasi GitHub
+      Vercel (kini 2 repo terpilih bersama lamarin-inpack).
+- [x] Proyek Vercel `operationku-ikn` (prj_niP8jVZUDklgdfevAStDEgcwFwMO),
+      DATABASE_URL sebagai env sensitive production + preview,
+      deployment pertama READY, alias operationku-ikn.vercel.app.
+
 ## Masih harus dilakukan agen utama
 
-- [ ] Ambil DATABASE_URL (pooled) dari tab konsol Neon yang dibiarkan
-      terbuka, isi ke `.env.local` (ganti placeholder). Jangan commit.
-- [ ] `npx drizzle-kit migrate` — lalu **periksa tabel benar-benar ada**
-      di Neon (migrate bisa keluar kode 0 tanpa membuat tabel dengan
-      driver HTTP). Kalau belum ada, terapkan migrasi manual lewat
-      HTTP driver + baris jurnal drizzle.
-- [ ] `npm run db:seed` — periksa jumlah baris: 19 proses, 34 vendor,
-      66 hubungan proses-vendor, 3 bahan, 3 PO, 12 tahap, 7 invoice.
-      Periksa Duplek 350gr: stok 500 lembar, rata-rata Rp150.
-- [ ] Push snapshot ke GitHub (hanya file teks UTF-8; `favicon.ico`
-      terpisah lewat browser). Riwayat Git lokal tidak ikut ter-push.
-- [ ] Buat proyek Vercel `operationku-ikn`, set `DATABASE_URL` sebagai
-      env production + preview, deploy, verifikasi
-      https://operationku-ikn.vercel.app (dashboard, /po, /vendor,
-      /bahan, /hpp).
 - [ ] Minta dari IKN: contoh file export Kledo, subdomain Kledo,
       contoh 1 PO nyata + konversi bahan — untuk sinkron API Kledo.
 
