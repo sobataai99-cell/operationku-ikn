@@ -29,9 +29,11 @@ export default function Sidebar() {
   const nav = (
     <div className="flex h-full flex-col">
       <div className="flex items-center gap-3 px-4 pt-5 pb-4">
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-400 text-lg font-black text-stone-900">
-          O
-        </div>
+        <img
+          src="/logo-operationku.png"
+          alt="Logo OperationKu"
+          className="h-10 w-10 shrink-0 rounded-xl bg-white object-contain p-1"
+        />
         {!collapsed && (
           <div className="min-w-0">
             <p className="truncate text-base font-bold tracking-tight text-white">OperationKu</p>
@@ -85,6 +87,7 @@ export default function Sidebar() {
         >
           ☰
         </button>
+        <img src="/logo-operationku.png" alt="Logo OperationKu" className="h-8 w-8 shrink-0 rounded-lg bg-white object-contain p-0.5" />
         <div className="min-w-0 flex-1">
           <p className="truncate text-base font-bold tracking-tight text-stone-900">OperationKu</p>
           <p className="truncate text-xs text-stone-500">IKN — Percetakan Box</p>
