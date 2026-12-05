@@ -48,7 +48,7 @@ export default async function PoDetailPage({ params }: { params: Promise<{ id: s
           {detail.stages.map((s) => (
             <li key={s.id} className="flex gap-3">
               <div className="flex flex-col items-center">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-700 text-sm font-bold text-white">{s.seq}</span>
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-800 text-sm font-bold text-white">{s.seq}</span>
                 <span className="w-px flex-1 bg-slate-200" />
               </div>
               <div className="min-w-0 flex-1 pb-2">

@@ -15,9 +15,9 @@ export const STAGE_LABEL: Record<seed.StageStatus, string> = {
 };
 
 export const STAGE_STYLE: Record<seed.StageStatus, string> = {
-  dikirim: "bg-sky-100 text-sky-900",
+  dikirim: "bg-sky-200 text-sky-950",
   diterima: "bg-amber-100 text-amber-900",
-  dikerjakan: "bg-violet-100 text-violet-900",
+  dikerjakan: "bg-violet-200 text-violet-950",
   selesai: "bg-emerald-100 text-emerald-900",
   lanjut: "bg-emerald-700 text-white",
 };

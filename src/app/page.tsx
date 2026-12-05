@@ -60,7 +60,7 @@ export default async function DashboardPage() {
               <li key={p.id} className="py-3 first:pt-0 last:pb-0">
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <Link href={`/po/${p.id}`} className="font-bold text-blue-700 hover:underline">
+                    <Link href={`/po/${p.id}`} className="font-bold text-blue-800 hover:underline">
                       {p.id} — {p.product}
                     </Link>
                     <p className="text-sm text-slate-500">
@@ -79,7 +79,7 @@ export default async function DashboardPage() {
               </li>
             ))}
           </ul>
-          <Link href="/po" className="mt-4 inline-block text-sm font-semibold text-blue-700 underline">
+          <Link href="/po" className="mt-4 inline-block text-sm font-semibold text-blue-800 underline">
             Lihat semua pesanan →
           </Link>
         </Card>
@@ -113,7 +113,7 @@ export default async function DashboardPage() {
               {tersibuk.queue.map((q, i) => (
                 <li key={i} className="flex justify-between gap-2 border-b border-slate-100 pb-2 last:border-0">
                   <span>
-                    <Link href={`/po/${q.poId}`} className="font-semibold text-blue-700 hover:underline">
+                    <Link href={`/po/${q.poId}`} className="font-semibold text-blue-800 hover:underline">
                       {q.poId}
                     </Link>{" "}
                     — {q.product} ({q.process})
@@ -156,7 +156,7 @@ export default async function DashboardPage() {
             </tbody>
           </table>
         </div>
-        <Link href="/bahan" className="mt-3 inline-block text-sm font-semibold text-blue-700 underline">
+        <Link href="/bahan" className="mt-3 inline-block text-sm font-semibold text-blue-800 underline">
           Buka Bahan &amp; Titipan →
         </Link>
       </Card>

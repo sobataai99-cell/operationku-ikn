@@ -26,7 +26,7 @@ export default async function VendorListPage() {
             return (
               <li key={v.id} className="flex justify-between gap-2 border-b border-slate-100 pb-1 last:border-0">
                 <span>
-                  {i + 1}. <Link href={`/vendor/${v.id}`} className="font-semibold text-blue-700 hover:underline">{v.name}</Link>
+                  {i + 1}. <Link href={`/vendor/${v.id}`} className="font-semibold text-blue-800 hover:underline">{v.name}</Link>
                   {v.processes.find((p) => p.name === "Cetak")?.starred ? " ★" : ""}
                 </span>
                 <span className="text-slate-500">
@@ -41,7 +41,7 @@ export default async function VendorListPage() {
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {active.map((v) => (
           <Card key={v.id} className="!p-4">
-            <Link href={`/vendor/${v.id}`} className="text-base font-bold text-blue-700 hover:underline">
+            <Link href={`/vendor/${v.id}`} className="text-base font-bold text-blue-800 hover:underline">
               {v.name}
             </Link>
             <p className="mt-1 text-sm text-slate-600">

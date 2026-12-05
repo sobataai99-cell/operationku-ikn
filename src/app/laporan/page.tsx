@@ -18,7 +18,7 @@ export default async function LaporanPage() {
     <div>
       <PageTitle title="Laporan" sub="Lama pengerjaan per PO, kemampuan vendor, jumlah reject, dan ringkasan HPP." />
       <p className="mb-4">
-        <Link href="/laporan/csv" className="rounded-xl bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800">
+        <Link href="/laporan/csv" className="rounded-xl bg-blue-800 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-900">
           Unduh laporan PO (CSV)
         </Link>
       </p>
@@ -43,7 +43,7 @@ export default async function LaporanPage() {
               {pos.map((p) => (
                 <tr key={p.id} className="border-b border-slate-100 last:border-0">
                   <td className="py-2 pr-2">
-                    <Link href={`/po/${p.id}`} className="font-semibold text-blue-700 hover:underline">
+                    <Link href={`/po/${p.id}`} className="font-semibold text-blue-800 hover:underline">
                       {p.id}
                     </Link>
                   </td>
@@ -69,7 +69,7 @@ export default async function LaporanPage() {
               .filter((v) => v.avgDaysByProcess.length > 0)
               .map((v) => (
                 <li key={v.id} className="border-b border-slate-100 pb-2 last:border-0">
-                  <Link href={`/vendor/${v.id}`} className="font-semibold text-blue-700 hover:underline">
+                  <Link href={`/vendor/${v.id}`} className="font-semibold text-blue-800 hover:underline">
                     {v.name}
                   </Link>{" "}
                   — {v.avgDaysByProcess.map((a) => `${a.process}: ${a.avgDays} hari (${a.count}x)`).join(" • ")}
@@ -99,7 +99,7 @@ export default async function LaporanPage() {
           <ul className="mt-2 space-y-1 text-sm">
             {hppList.map(({ po, hpp }) => (
               <li key={po.id} className="flex justify-between border-b border-slate-100 pb-1 last:border-0">
-                <Link href={`/po/${po.id}`} className="font-semibold text-blue-700 hover:underline">
+                <Link href={`/po/${po.id}`} className="font-semibold text-blue-800 hover:underline">
                   {po.id} — {po.product}
                 </Link>
                 <span>

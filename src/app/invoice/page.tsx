@@ -51,7 +51,7 @@ export default async function InvoicePage() {
                   <td className="py-2 pr-2 font-semibold">{i.invoiceNo}</td>
                   <td className="py-2 pr-2">{i.vendor}</td>
                   <td className="py-2 pr-2">
-                    <Link href={`/po/${i.poId}`} className="font-semibold text-blue-700 hover:underline">
+                    <Link href={`/po/${i.poId}`} className="font-semibold text-blue-800 hover:underline">
                       {i.poId}
                     </Link>{" "}
                     <span className="text-slate-500">{i.product}</span>

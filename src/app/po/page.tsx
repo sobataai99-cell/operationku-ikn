@@ -41,7 +41,7 @@ export default async function PoListPage({
           <Card key={p.id} className="!p-4">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
-                <Link href={`/po/${p.id}`} className="text-base font-bold text-blue-700 hover:underline">
+                <Link href={`/po/${p.id}`} className="text-base font-bold text-blue-800 hover:underline">
                   {p.id} — {p.product}
                 </Link>
                 <p className="text-sm text-slate-500">

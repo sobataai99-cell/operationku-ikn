@@ -1,15 +1,15 @@
 @import "tailwindcss";
 
 @theme {
-  --color-ivory: #e8edf5;
-  --color-cream: #dfe6f2;
-  --color-charcoal: #0f1e3d;
-  --color-muted: #5b6b8c;
-  --color-line: #c9d4e6;
+  --color-ivory: #dbe3ef;
+  --color-cream: #cdd8ea;
+  --color-charcoal: #0a0f38;
+  --color-muted: #4a5a7d;
+  --color-line: #b8c6de;
 }
 
 body {
-  background: #e8edf5;
-  color: #0f1e3d;
+  background: #dbe3ef;
+  color: #0a0f38;
   font-family: var(--font-geist-sans, system-ui, -apple-system, "Segoe UI", sans-serif);
 }

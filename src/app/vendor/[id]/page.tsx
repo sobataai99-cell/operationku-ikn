@@ -33,7 +33,7 @@ export default async function VendorDetailPage({ params }: { params: Promise<{ i
             {vendor.queue.map((q, i) => (
               <li key={i} className="flex justify-between gap-2 border-b border-slate-100 pb-2 last:border-0">
                 <span>
-                  <Link href={`/po/${q.poId}`} className="font-semibold text-blue-700 hover:underline">
+                  <Link href={`/po/${q.poId}`} className="font-semibold text-blue-800 hover:underline">
                     {q.poId}
                   </Link>{" "}
                   — {q.product} ({q.process}) • {STAGE_LABEL[q.status]}
@@ -87,7 +87,7 @@ export default async function VendorDetailPage({ params }: { params: Promise<{ i
               {vendor.history.map((h, i) => (
                 <tr key={i} className="border-b border-slate-100 last:border-0">
                   <td className="py-2 pr-2">
-                    <Link href={`/po/${h.poId}`} className="font-semibold text-blue-700 hover:underline">
+                    <Link href={`/po/${h.poId}`} className="font-semibold text-blue-800 hover:underline">
                       {h.poId}
                     </Link>
                   </td>
