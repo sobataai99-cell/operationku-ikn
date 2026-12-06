@@ -123,7 +123,7 @@ export default function Sidebar() {
       {!collapsed && (
         <div className="border-t border-blue-900/60 px-4 py-3">
           <p className="mb-1.5 text-[11px] font-semibold tracking-wide text-blue-200">by</p>
-          <div className="mx-auto w-44 rounded-2xl bg-white p-2.5">
+          <div className="mx-auto w-[117px] rounded-2xl bg-white p-2.5">
             <img src="/logo-rancang-alur.png" alt="Rancang Alur" className="h-auto w-full" />
           </div>
         </div>
