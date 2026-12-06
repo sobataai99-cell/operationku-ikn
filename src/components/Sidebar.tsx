@@ -121,10 +121,11 @@ export default function Sidebar() {
         })}
       </nav>
       {!collapsed && (
-        <div className="border-t border-blue-900/60 px-4 py-3 text-center">
-          <p className="text-[11px] font-semibold tracking-wide text-blue-200">by</p>
-          <img src="/logo-rancang-alur.png" alt="Rancang Alur" className="mx-auto mt-1 h-9 w-auto rounded-lg object-contain" />
-          <p className="mt-1 text-xs font-bold tracking-wide text-white">Rancang Alur</p>
+        <div className="border-t border-blue-900/60 px-4 py-3">
+          <p className="mb-1.5 text-[11px] font-semibold tracking-wide text-blue-200">by</p>
+          <div className="mx-auto w-44 rounded-2xl bg-white p-2.5">
+            <img src="/logo-rancang-alur.png" alt="Rancang Alur" className="h-auto w-full" />
+          </div>
         </div>
       )}
       <div className="hidden border-t border-blue-900/60 p-3 lg:block">
