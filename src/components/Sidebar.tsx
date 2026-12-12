@@ -19,6 +19,7 @@ const NAV: NavItem[] = [
     label: "Data Master",
     icon: "⚙",
     children: [
+      { href: "/master", label: "Ringkasan" },
       { href: "/master/vendor", label: "Vendor" },
       { href: "/master/proses", label: "Jenis Proses" },
       { href: "/master/hubungan", label: "Hubungan Vendor–Proses" },
@@ -36,7 +37,14 @@ export default function Sidebar() {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
-  const [masterOpen, setMasterOpen] = useState(true);
+  // Menu berpanah: seluruh baris = tombol buka/tutup. Default: menu yang
+  // memuat halaman aktif terbuka; klik manual menang sampai pindah halaman.
+  const [openOverride, setOpenOverride] = useState<Record<string, boolean>>({});
+  const [lastPathname, setLastPathname] = useState(pathname);
+  if (pathname !== lastPathname) {
+    setLastPathname(pathname);
+    setOpenOverride({});
+  }
 
   const nav = (
     <div className="flex h-full flex-col">
@@ -76,31 +84,30 @@ export default function Sidebar() {
             );
           }
           const childActive = n.children.some((c) => pathname === c.href);
+          const expanded = openOverride[n.href] ?? childActive;
+          if (collapsed) {
+            return (
+              <Link key={n.href} href={n.href} onClick={() => setMobileOpen(false)} className={linkCls}>
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center text-base">{n.icon}</span>
+              </Link>
+            );
+          }
           return (
             <div key={n.href}>
-              <div className="mt-1 flex items-center gap-3 rounded-xl px-3 py-2.5">
-                <Link
-                  href={n.href}
-                  onClick={() => setMobileOpen(false)}
-                  className={`flex min-w-0 flex-1 items-center gap-3 text-sm font-semibold ${
-                    active && !childActive ? "text-white" : "text-blue-100 hover:text-white"
-                  }`}
-                >
-                  <span className="flex h-6 w-6 shrink-0 items-center justify-center text-base">{n.icon}</span>
-                  {!collapsed && <span className="min-w-0 flex-1 truncate">{n.label}</span>}
-                </Link>
-                {!collapsed && (
-                  <button
-                    type="button"
-                    aria-label={masterOpen ? "Ciutkan sub-menu Data Master" : "Buka sub-menu Data Master"}
-                    onClick={() => setMasterOpen(!masterOpen)}
-                    className="shrink-0 rounded-lg px-2 py-1 text-xs font-bold text-blue-100 hover:bg-blue-900/60 hover:text-white"
-                  >
-                    {masterOpen ? "▾" : "▸"}
-                  </button>
-                )}
-              </div>
-              {!collapsed && masterOpen && (
+              <button
+                type="button"
+                aria-expanded={expanded}
+                aria-label={expanded ? `Tutup sub-menu ${n.label}` : `Buka sub-menu ${n.label}`}
+                onClick={() => setOpenOverride((prev) => ({ ...prev, [n.href]: !expanded }))}
+                className={`mt-1 flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-semibold transition hover:bg-blue-900/60 ${
+                  active ? "text-white" : "text-blue-100 hover:text-white"
+                }`}
+              >
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center text-base">{n.icon}</span>
+                <span className="min-w-0 flex-1 truncate">{n.label}</span>
+                <span className="shrink-0 px-1 text-xs font-bold">{expanded ? "▾" : "▸"}</span>
+              </button>
+              {expanded && (
                 <div className="ml-6 border-l border-blue-800/60 pl-2">
                   {n.children.map((c) => (
                     <Link
