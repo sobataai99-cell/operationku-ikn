@@ -30,6 +30,31 @@ HPP PO-2026-001 Rp1.950.000, semua menu HTTP 200).
       DATABASE_URL sebagai env sensitive production + preview,
       deployment pertama READY, alias operationku-ikn.vercel.app.
 
+## Sidebar: Pengaturan berpanah + simbol menu (2026-12-14)
+
+- [x] Aturan tetap Pengaturan = menu + sub-menu: Pengaturan menjadi menu
+      berpanah (▸ tertutup / ▾ terbuka, seluruh baris tombol toggle, klik
+      saat terbuka menutup termasuk menu aktif, pindah halaman me-reset
+      toggle); halaman /pengaturan menjadi sub-menu pertama "Ringkasan".
+      OperationKu belum punya login/role sungguhan (peran masih teks statis
+      "Koordinator Produksi"), jadi tidak ada visibilitas per role yang
+      berubah.
+- [x] Aturan tetap simbol menu: glyph unicode lama (▦ ▤ ◈ ▧ ₍₎ ∑ ⚙ ⚿)
+      diganti SVG inline gaya Lucide (lucide-react belum jadi dependensi):
+      Dashboard=LayoutDashboard, Pesanan (PO)=ClipboardList,
+      Vendor=Factory, Bahan & Titipan=Package, Invoice Vendor=Receipt,
+      Register HPP=Calculator, Laporan=BarChart3, Data Master=Database
+      (Ringkasan=LayoutDashboard, Vendor=Factory, Jenis Proses=Workflow,
+      Hubungan Vendor–Proses=Network), Pengaturan=Settings
+      (Ringkasan=SlidersHorizontal). Keadaan ciut: simbol tampil jelas +
+      title/aria-label nama menu. Struktur Data Master > Jenis Proses
+      tidak diubah.
+- [x] Verifikasi lokal: tsc bersih, npm run build bersih, uji HTTP sidebar
+      (Pengaturan tertutup default di halaman non-pengaturan, terbuka
+      default di /pengaturan, simbol tampil, glyph lama hilang, regresi
+      semua menu 200). SHA commit push ini dicatat di sync record
+      operationku-ikn.muse-github-snapshot-sync.json.
+
 ## Masih harus dilakukan agen utama
 
 - [ ] Minta dari IKN: contoh file export Kledo, subdomain Kledo,
