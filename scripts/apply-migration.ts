@@ -3,7 +3,9 @@
  * `npx drizzle-kit migrate` dengan driver HTTP @neondatabase/serverless
  * keluar kode 0 tapi TIDAK membuat tabel. Jadi migrasi diterapkan manual
  * lewat HTTP driver, lalu dicatat di tabel jurnal drizzle.
- * Cara pakai: npx tsx --env-file=.env.local scripts/apply-migration.ts
+ * Cara pakai: npx tsx --env-file=.env.local scripts/apply-migration.ts [nama-file.sql]
+ * Tanpa argumen = migrasi pertama (0000). Contoh tahap login:
+ *   npx tsx --env-file=.env.local scripts/apply-migration.ts 0001_login_hak_akses.sql
  */
 import { readFileSync, existsSync } from "node:fs";
 import { createHash } from "node:crypto";
@@ -13,7 +15,7 @@ import { config } from "dotenv";
 config({ path: ".env.local" });
 
 const MIGRATION_DIR = "drizzle";
-const MIGRATION_FILE = "0000_sharp_lionheart.sql";
+const MIGRATION_FILE = process.argv[2] ?? "0000_sharp_lionheart.sql";
 
 async function main() {
   const url = process.env.DATABASE_URL;

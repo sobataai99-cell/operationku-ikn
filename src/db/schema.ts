@@ -1,4 +1,4 @@
-import { integer, pgTable, serial, text, timestamp, boolean } from "drizzle-orm/pg-core";
+import { integer, pgTable, serial, text, timestamp, boolean, unique } from "drizzle-orm/pg-core";
 
 /**
  * OperationKu — skema Postgres (Neon, region Singapore).
@@ -197,5 +197,55 @@ export const activityLog = pgTable("activity_log", {
   actor: text("actor").notNull().default("Koordinator"),
   action: text("action").notNull(),
   note: text("note").notNull().default(""),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+/* ── Login & hak akses per SDM (tahap 1 swimlane, pola ERP) ─────────────
+ * Satu perusahaan = satu database, jadi tanpa company_id.
+ * Level hak akses: none | lihat | kelola | approve | penuh.
+ * Modul = menu OperationKu (lihat src/lib/rbac.ts MODULES). */
+
+export const roles = pgTable("roles", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull().unique(), // mis. "Admin", "Purchasing"
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const permissions = pgTable(
+  "permissions",
+  {
+    id: serial("id").primaryKey(),
+    roleId: integer("role_id")
+      .notNull()
+      .references(() => roles.id),
+    module: text("module").notNull(), // nama modul, mis. "Pesanan (PO)"
+    level: text("level", {
+      enum: ["none", "lihat", "kelola", "approve", "penuh"],
+    })
+      .notNull()
+      .default("none"),
+  },
+  (t) => [unique("permissions_role_module_unique").on(t.roleId, t.module)],
+);
+
+export const users = pgTable("users", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  username: text("username").notNull().unique(), // huruf kecil, mis. "okta"
+  /** Hash bcrypt dari kata sandi (tidak pernah simpan kata sandi mentah). */
+  passwordHash: text("password_hash").notNull(),
+  /** Nama role — harus ada di tabel roles. */
+  role: text("role").notNull(),
+  active: boolean("active").notNull().default(true),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const sessions = pgTable("sessions", {
+  /** Token acak (cookie httpOnly "operationku-session"). */
+  id: text("id").primaryKey(),
+  userId: integer("user_id")
+    .notNull()
+    .references(() => users.id),
+  expiresAt: timestamp("expires_at").notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });

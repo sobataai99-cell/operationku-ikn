@@ -3,6 +3,8 @@
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { logoutAction } from "@/app/actions-auth";
+import type { Level } from "@/lib/rbac";
 
 // Simbol menu (aturan tetap 2026-12-14): tiap menu bersimbol yang mewakili
 // maknanya, bukan ubin huruf singkatan / glyph tak jelas — saat menu diciutkan
@@ -22,6 +24,10 @@ type IconName =
   | "network"
   | "settings"
   | "sliders-horizontal"
+  | "users"
+  | "shield-check"
+  | "key-round"
+  | "log-out"
   | "menu"
   | "x"
   | "chevrons-left"
@@ -134,6 +140,33 @@ const ICON_PATHS: Record<IconName, ReactNode> = {
       <line x1="16" x2="16" y1="18" y2="22" />
     </>
   ),
+  users: (
+    <>
+      <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+      <circle cx="9" cy="7" r="4" />
+      <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+      <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+    </>
+  ),
+  "shield-check": (
+    <>
+      <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
+      <path d="m9 12 2 2 4-4" />
+    </>
+  ),
+  "key-round": (
+    <>
+      <path d="M2 18v3c0 .6.4 1 1 1h4v-3h3v-3h2l1.4-1.4a6.5 6.5 0 1 0-4-4Z" />
+      <circle cx="16.5" cy="7.5" r=".5" />
+    </>
+  ),
+  "log-out": (
+    <>
+      <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+      <polyline points="16 17 21 12 16 7" />
+      <line x1="21" x2="9" y1="12" y2="12" />
+    </>
+  ),
   menu: (
     <>
       <line x1="4" x2="20" y1="6" y2="6" />
@@ -180,20 +213,22 @@ function MenuIcon({ name, className = "h-5 w-5" }: { name: IconName; className?:
 }
 
 type NavChild = { href: string; label: string; icon: IconName };
-type NavItem = { href: string; label: string; icon: IconName; children?: NavChild[] };
+/** module = nama modul di matriks hak akses; menu level "none" tidak tampil. */
+type NavItem = { href: string; label: string; icon: IconName; module: string; children?: NavChild[] };
 
 const NAV: NavItem[] = [
-  { href: "/", label: "Dashboard", icon: "layout-dashboard" },
-  { href: "/po", label: "Pesanan (PO)", icon: "clipboard-list" },
-  { href: "/vendor", label: "Vendor", icon: "factory" },
-  { href: "/bahan", label: "Bahan & Titipan", icon: "package" },
-  { href: "/invoice", label: "Invoice Vendor", icon: "receipt" },
-  { href: "/hpp", label: "Register HPP", icon: "calculator" },
-  { href: "/laporan", label: "Laporan", icon: "bar-chart-3" },
+  { href: "/", label: "Dashboard", icon: "layout-dashboard", module: "Dashboard" },
+  { href: "/po", label: "Pesanan (PO)", icon: "clipboard-list", module: "Pesanan (PO)" },
+  { href: "/vendor", label: "Vendor", icon: "factory", module: "Vendor" },
+  { href: "/bahan", label: "Bahan & Titipan", icon: "package", module: "Bahan" },
+  { href: "/invoice", label: "Invoice Vendor", icon: "receipt", module: "Invoice" },
+  { href: "/hpp", label: "Register HPP", icon: "calculator", module: "HPP" },
+  { href: "/laporan", label: "Laporan", icon: "bar-chart-3", module: "Laporan" },
   {
     href: "/master",
     label: "Data Master",
     icon: "database",
+    module: "Data Master",
     children: [
       { href: "/master", label: "Ringkasan", icon: "layout-dashboard" },
       { href: "/master/vendor", label: "Vendor", icon: "factory" },
@@ -204,11 +239,19 @@ const NAV: NavItem[] = [
   {
     // Pengaturan = menu berpanah + sub-menu (aturan tetap 2026-12-14), bukan
     // label bagian yang selalu terbuka. Halaman landing /pengaturan menjadi
-    // item pertama sub-menu berlabel "Ringkasan".
+    // item pertama sub-menu berlabel "Ringkasan". Menu ini hanya tampil bila
+    // level Pengaturan bukan "none"; ganti kata sandi sendiri tetap bisa
+    // lewat area nama pengguna di bawah.
     href: "/pengaturan",
     label: "Pengaturan",
     icon: "settings",
-    children: [{ href: "/pengaturan", label: "Ringkasan", icon: "sliders-horizontal" }],
+    module: "Pengaturan",
+    children: [
+      { href: "/pengaturan", label: "Ringkasan", icon: "sliders-horizontal" },
+      { href: "/pengaturan/pengguna", label: "Pengguna", icon: "users" },
+      { href: "/pengaturan/hak-akses", label: "Hak Akses", icon: "shield-check" },
+      { href: "/pengaturan/keamanan", label: "Keamanan", icon: "key-round" },
+    ],
   },
 ];
 
@@ -217,7 +260,15 @@ function isActive(pathname: string, href: string): boolean {
   return pathname === href || pathname.startsWith(href + "/");
 }
 
-export default function Sidebar() {
+export default function Sidebar({
+  userName,
+  userRole,
+  levels,
+}: {
+  userName: string;
+  userRole: string;
+  levels: Record<string, Level>;
+}) {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
@@ -245,16 +296,59 @@ export default function Sidebar() {
           </div>
         )}
       </div>
-      {!collapsed && (
+      {!collapsed ? (
         <div className="px-4 pb-3">
-          <p className="rounded-xl border border-blue-800/60 bg-blue-950/70 px-3 py-2 text-xs font-semibold text-blue-100">
-            Masuk sebagai: Koordinator Produksi
-          </p>
+          <div className="rounded-xl border border-blue-800/60 bg-blue-950/70 px-3 py-2">
+            <p className="truncate text-xs font-semibold text-blue-100">
+              Masuk sebagai: {userName}
+            </p>
+            <p className="truncate text-[11px] text-blue-200/80">{userRole}</p>
+            <div className="mt-2 flex gap-2">
+              <Link
+                href="/pengaturan/keamanan"
+                onClick={() => setMobileOpen(false)}
+                className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-blue-900/70 px-2 py-1.5 text-[11px] font-semibold text-blue-100 hover:bg-blue-800 hover:text-white"
+              >
+                <MenuIcon name="key-round" className="h-3.5 w-3.5" />
+                Kata sandi
+              </Link>
+              <form action={logoutAction} className="flex-1">
+                <button
+                  type="submit"
+                  className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-blue-900/70 px-2 py-1.5 text-[11px] font-semibold text-blue-100 hover:bg-blue-800 hover:text-white"
+                >
+                  <MenuIcon name="log-out" className="h-3.5 w-3.5" />
+                  Keluar
+                </button>
+              </form>
+            </div>
+          </div>
           <p className="mt-1.5 text-[11px] leading-snug text-blue-200/80">Internal saja. Vendor tidak punya akses.</p>
+        </div>
+      ) : (
+        <div className="flex flex-col items-center gap-1 px-2 pb-3">
+          <Link
+            href="/pengaturan/keamanan"
+            title={`${userName} (${userRole}) — ganti kata sandi`}
+            aria-label="Ganti kata sandi"
+            className="flex h-10 w-10 items-center justify-center rounded-xl text-blue-100 hover:bg-blue-900/60 hover:text-white"
+          >
+            <MenuIcon name="key-round" />
+          </Link>
+          <form action={logoutAction}>
+            <button
+              type="submit"
+              title="Keluar"
+              aria-label="Keluar"
+              className="flex h-10 w-10 items-center justify-center rounded-xl text-blue-100 hover:bg-blue-900/60 hover:text-white"
+            >
+              <MenuIcon name="log-out" />
+            </button>
+          </form>
         </div>
       )}
       <nav className="flex-1 overflow-y-auto px-3 pb-4" aria-label="Menu utama">
-        {NAV.map((n) => {
+        {NAV.filter((n) => (levels[n.module] ?? "none") !== "none").map((n) => {
           const active = isActive(pathname, n.href);
           const linkCls = `mt-1 flex items-center gap-3 rounded-xl py-2.5 text-sm font-semibold transition ${
             collapsed ? "justify-center px-0" : "px-3"
@@ -376,7 +470,7 @@ export default function Sidebar() {
           <p className="truncate text-base font-bold tracking-tight text-slate-900">OperationKu</p>
           <p className="truncate text-xs text-slate-500">IKN — Percetakan Box</p>
         </div>
-        <span className="shrink-0 rounded-full bg-blue-800 px-3 py-1 text-xs font-semibold text-white">Koordinator</span>
+        <span className="shrink-0 rounded-full bg-blue-800 px-3 py-1 text-xs font-semibold text-white">{userRole}</span>
       </div>
 
       <aside className={`fixed inset-y-0 left-0 z-40 hidden bg-gradient-to-b from-[#0a0f38] to-[#141a52] transition-all lg:block ${collapsed ? "w-20" : "w-64"}`} aria-label="Sidebar">
@@ -400,13 +494,15 @@ export default function Sidebar() {
       <nav className="fixed inset-x-0 bottom-0 z-40 flex border-t border-slate-200 bg-white/95 backdrop-blur lg:hidden" aria-label="Navigasi cepat">
         {(
           [
-            { href: "/", label: "Dashboard", icon: "layout-dashboard" },
-            { href: "/po", label: "Pesanan", icon: "clipboard-list" },
-            { href: "/vendor", label: "Vendor", icon: "factory" },
-            { href: "/bahan", label: "Bahan", icon: "package" },
-            { href: "/hpp", label: "HPP", icon: "calculator" },
-          ] as { href: string; label: string; icon: IconName }[]
-        ).map((n) => (
+            { href: "/", label: "Dashboard", icon: "layout-dashboard", module: "Dashboard" },
+            { href: "/po", label: "Pesanan", icon: "clipboard-list", module: "Pesanan (PO)" },
+            { href: "/vendor", label: "Vendor", icon: "factory", module: "Vendor" },
+            { href: "/bahan", label: "Bahan", icon: "package", module: "Bahan" },
+            { href: "/hpp", label: "HPP", icon: "calculator", module: "HPP" },
+          ] as { href: string; label: string; icon: IconName; module: string }[]
+        )
+          .filter((n) => (levels[n.module] ?? "none") !== "none")
+          .map((n) => (
           <Link
             key={n.href}
             href={n.href}

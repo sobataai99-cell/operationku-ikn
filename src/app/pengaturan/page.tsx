@@ -1,10 +1,16 @@
 import Link from "next/link";
+import { connection } from "next/server";
+import { redirect } from "next/navigation";
 import { loadSettings } from "@/lib/data";
 import { saveKledoSettings } from "@/app/actions";
+import { moduleLevel } from "@/lib/rbac";
 import { Card, CardBody, CardHeader, PageTitle, btnPrimary, inputCls, labelCls } from "@/components/ui";
 import { hasDb } from "@/db";
 
 export default async function PengaturanPage() {
+  await connection();
+  // Menu Pengaturan hanya untuk role yang levelnya bukan "none".
+  if ((await moduleLevel("Pengaturan")) === "none") redirect("/");
   const settings = await loadSettings();
   const subdomain = settings.kledo_subdomain ?? "";
   const apiStatus = settings.kledo_api_status ?? "belum-disambung";
@@ -87,28 +93,36 @@ export default async function PengaturanPage() {
       </Card>
 
       <Card>
-        <CardHeader title="Siapa boleh apa" />
+        <CardHeader title="Siapa boleh apa" sub="Tiap orang masuk dengan akun sendiri; role-nya menentukan menu yang tampil." />
         <CardBody>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-slate-200 text-left text-xs text-slate-500 uppercase">
-                <th className="py-2 pr-2">Peran</th>
+                <th className="py-2 pr-2">Role</th>
                 <th className="py-2">Hak akses</th>
               </tr>
             </thead>
             <tbody>
               <tr className="border-b border-slate-100">
-                <td className="py-2 pr-2 font-semibold">Owner</td>
-                <td className="py-2">Melihat semua menu dan laporan, mengatur pengguna dan sambungan Kledo.</td>
+                <td className="py-2 pr-2 font-semibold">Admin</td>
+                <td className="py-2">Semua menu penuh, mengatur pengguna, hak akses, dan sambungan Kledo.</td>
               </tr>
               <tr className="border-b border-slate-100">
-                <td className="py-2 pr-2 font-semibold">Koordinator produksi / Admin</td>
-                <td className="py-2">Meng-update tahap produksi, bahan titipan, invoice vendor, dan Register HPP.</td>
+                <td className="py-2 pr-2 font-semibold">Purchasing (Okta)</td>
+                <td className="py-2">Buat/catat PO, kesiapan bahan, titipan bahan.</td>
               </tr>
               <tr className="border-b border-slate-100">
-                <td className="py-2 pr-2 font-semibold">Penonton internal</td>
-                <td className="py-2">Melihat dashboard, PO, dan laporan tanpa bisa mengubah data.</td>
+                <td className="py-2 pr-2 font-semibold">Koordinator Vendor (Basith, Humam)</td>
+                <td className="py-2">Distribusi SPK ke vendor, menentukan tahapan pengerjaan, data master vendor–proses.</td>
+              </tr>
+              <tr className="border-b border-slate-100">
+                <td className="py-2 pr-2 font-semibold">Admin SPK &amp; Tagih (Nella) · Finance</td>
+                <td className="py-2">SPK, invoice vendor, Register HPP, laporan.</td>
+              </tr>
+              <tr className="border-b border-slate-100">
+                <td className="py-2 pr-2 font-semibold">Desain (Dhani) · Sales · Produksi Internal</td>
+                <td className="py-2">Melihat dashboard dan progres PO sesuai pekerjaannya.</td>
               </tr>
               <tr>
                 <td className="py-2 pr-2 font-semibold">Vendor</td>
@@ -116,6 +130,14 @@ export default async function PengaturanPage() {
               </tr>
             </tbody>
           </table>
+        </div>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Link href="/pengaturan/pengguna" className="rounded-lg bg-blue-800 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-900">
+            Kelola pengguna →
+          </Link>
+          <Link href="/pengaturan/hak-akses" className="rounded-lg bg-blue-800 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-900">
+            Matriks hak akses →
+          </Link>
         </div>
         </CardBody>
       </Card>
