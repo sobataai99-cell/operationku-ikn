@@ -351,10 +351,10 @@ export default function Sidebar() {
       {!collapsed && (
         <div className="border-t border-blue-900/60 px-4 pt-2 pb-4 text-center">
           <p className="text-[11px] font-semibold leading-tight tracking-wide text-blue-200">by</p>
-          <div className="mx-auto mt-1 w-[140px] rounded-xl bg-white p-1.5">
+          <div className="mx-auto mt-1 w-[70px] rounded-xl bg-white p-1">
             <img src="/logo-rancang-alur.png" alt="Rancang Alur" className="h-auto w-full" />
           </div>
-          <p className="mt-1.5 text-[11px] font-medium leading-tight text-blue-200">Rancang Sistem Sesuai Alurmu</p>
+          <p className="mt-1.5 text-[10px] font-medium leading-tight text-blue-200">Rancang Sistem Sesuai Alurmu</p>
         </div>
       )}
     </div>
