@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { loadPos } from "@/lib/data";
 import { addPo } from "@/app/actions";
-import { Card, PageTitle, PoStatusBadge, btnPrimary, inputCls, labelCls } from "@/components/ui";
+import { Card, CardBody, Field, PageTitle, PoStatusBadge, btnPrimary, filterBarCls, inputCls, labelCls, resetBtnCls, stickyTopCls } from "@/components/ui";
+import { AutoSearchInput, AutoSelect } from "@/components/AutoFilter";
 import { formatDate } from "@/lib/format";
 import { hasDb } from "@/db";
 
@@ -21,24 +22,29 @@ export default async function PoListPage({
 
   return (
     <div>
-      <PageTitle title="Pesanan (PO)" sub="Semua PO dari Kledo: nomor PO, pelanggan, produk, jumlah, posisi terakhir, dan status." />
+      <div className={stickyTopCls}>
+        <PageTitle title="Pesanan (PO)" sub="Semua PO dari Kledo: nomor PO, pelanggan, produk, jumlah, posisi terakhir, dan status." />
 
-      <form method="get" className="mb-4 flex flex-wrap gap-2">
-        <input name="q" defaultValue={params.q ?? ""} placeholder="Cari nomor PO, pelanggan, produk…" className={`${inputCls} max-w-xs`} />
-        <select name="status" defaultValue={params.status ?? ""} className={`${inputCls} w-auto`}>
-          <option value="">Semua status</option>
-          <option value="berjalan">Berjalan</option>
-          <option value="selesai">Selesai</option>
-          <option value="terkirim">Terkirim</option>
-        </select>
-        <button type="submit" className={btnPrimary}>
-          Cari
-        </button>
-      </form>
+        <form method="get" className={filterBarCls}>
+          <Field label="Cari">
+            <AutoSearchInput name="q" defaultValue={params.q ?? ""} placeholder="Cari nomor PO, pelanggan, produk…" className={inputCls} />
+          </Field>
+          <Field label="Status">
+            <AutoSelect name="status" defaultValue={params.status ?? ""} className={inputCls}>
+              <option value="">Semua status</option>
+              <option value="berjalan">Berjalan</option>
+              <option value="selesai">Selesai</option>
+              <option value="terkirim">Terkirim</option>
+            </AutoSelect>
+          </Field>
+          <a href="/po" className={resetBtnCls}>Reset</a>
+        </form>
+      </div>
 
-      <div className="space-y-3">
+      <div className="mt-2 space-y-3">
         {filtered.map((p) => (
-          <Card key={p.id} className="!p-4">
+          <Card key={p.id}>
+            <CardBody>
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
                 <Link href={`/po/${p.id}`} className="text-base font-bold text-blue-800 hover:underline">
@@ -57,12 +63,13 @@ export default async function PoListPage({
               </div>
               <PoStatusBadge status={p.status} />
             </div>
+            </CardBody>
           </Card>
         ))}
         {filtered.length === 0 && <p className="text-sm text-slate-500">Tidak ada PO yang cocok.</p>}
       </div>
 
-      <details className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <details className="mt-6 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
         <summary className="cursor-pointer text-base font-bold">+ Tambah PO manual (input minimal)</summary>
         <p className="mt-2 text-sm text-slate-500">
           Ini jalan terakhir. Kalau sinkron Kledo sudah tersambung (lihat Pengaturan), PO masuk otomatis dan formulir ini tidak perlu dipakai.

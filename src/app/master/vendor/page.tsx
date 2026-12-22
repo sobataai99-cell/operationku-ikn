@@ -1,7 +1,7 @@
-import Link from "next/link";
 import { loadProcesses, loadVendors } from "@/lib/data";
 import { addVendor, toggleVendor } from "@/app/actions";
-import { Card, PageTitle, btnGhost, btnPrimary, inputCls, labelCls } from "@/components/ui";
+import { Card, CardBody, CardHeader, Field, PageTitle, btnGhost, btnPrimary, filterBarCls, inputCls, labelCls, resetBtnCls, stickyTopCls } from "@/components/ui";
+import { AutoSearchInput, AutoSelect } from "@/components/AutoFilter";
 import { hasDb } from "@/db";
 
 export default async function VendorMasterPage({
@@ -26,51 +26,40 @@ export default async function VendorMasterPage({
 
   return (
     <div>
-      <PageTitle
-        title="Vendor"
-        sub="Data Master › Vendor. Daftar semua vendor beserta proses yang bisa dikerjakan dan status aktifnya."
-      />
+      <div className={stickyTopCls}>
+        <PageTitle
+          title="Vendor"
+          sub="Data Master › Vendor. Daftar semua vendor beserta proses yang bisa dikerjakan dan status aktifnya."
+        />
 
-      <Card className="mb-4">
-        <form method="get" className="grid gap-3 sm:grid-cols-4">
-          <div>
-            <label className={labelCls}>Cari nama vendor</label>
-            <input name="q" defaultValue={sp.q ?? ""} className={inputCls} placeholder="mis. Dasa" />
-          </div>
-          <div>
-            <label className={labelCls}>Proses yang dikerjakan</label>
-            <select name="proses" defaultValue={sp.proses ?? ""} className={inputCls}>
+        <form method="get" className={filterBarCls}>
+          <Field label="Cari">
+            <AutoSearchInput name="q" defaultValue={sp.q ?? ""} className={inputCls} placeholder="mis. Dasa" />
+          </Field>
+          <Field label="Proses">
+            <AutoSelect name="proses" defaultValue={sp.proses ?? ""} className={inputCls}>
               <option value="">Semua proses</option>
               {processes.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name}
                 </option>
               ))}
-            </select>
-          </div>
-          <div>
-            <label className={labelCls}>Status</label>
-            <select name="status" defaultValue={status} className={inputCls}>
+            </AutoSelect>
+          </Field>
+          <Field label="Status">
+            <AutoSelect name="status" defaultValue={status} className={inputCls}>
               <option value="semua">Semua</option>
               <option value="aktif">Aktif</option>
               <option value="nonaktif">Nonaktif</option>
-            </select>
-          </div>
-          <div className="flex items-end gap-2">
-            <button type="submit" className={btnPrimary}>
-              Terapkan filter
-            </button>
-            <Link href="/master/vendor" className={btnGhost}>
-              Reset
-            </Link>
-          </div>
+            </AutoSelect>
+          </Field>
+          <a href="/master/vendor" className={resetBtnCls}>Reset</a>
         </form>
-        <p className="mt-3 text-sm text-slate-500">
-          Menampilkan {filtered.length} dari {vendors.length} vendor.
-        </p>
-      </Card>
+      </div>
 
-      <Card>
+      <Card className="mt-2">
+        <CardHeader title="Daftar vendor" sub={`Menampilkan ${filtered.length} dari ${vendors.length} vendor`} />
+        <CardBody>
         <ul className="space-y-2 text-sm">
           {filtered.length === 0 && <li className="text-slate-500">Tidak ada vendor yang cocok dengan filter.</li>}
           {filtered.map((v) => (
@@ -108,6 +97,7 @@ export default async function VendorMasterPage({
             </button>
           </form>
         </details>
+        </CardBody>
       </Card>
       <p className="mt-4 text-sm text-slate-500">
         Vendor yang dinonaktifkan tidak hilang dari histori PO lama — hanya tidak muncul sebagai pilihan di form tahap baru.

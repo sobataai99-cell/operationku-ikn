@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { loadPos, loadVendors, loadMaterials, loadInvoices } from "@/lib/data";
-import { Card, PageTitle, PoStatusBadge, StatCard } from "@/components/ui";
+import { Card, CardBody, CardHeader, PageTitle, PoStatusBadge, StatCard, stickyStatsCls, stickyTopCls } from "@/components/ui";
 import { formatDate, rupiah, todayIso } from "@/lib/format";
 
 export default async function DashboardPage() {
@@ -22,9 +22,10 @@ export default async function DashboardPage() {
 
   return (
     <div>
-      <PageTitle title="Dashboard" sub="Ringkasan pagi hari koordinator produksi IKN. Semua angka dihitung dari data di database." />
+      <div className={stickyTopCls}>
+        <PageTitle title="Dashboard" sub="Ringkasan pagi hari koordinator produksi IKN. Semua angka dihitung dari data di database." />
 
-      <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className={`${stickyStatsCls} lg:grid-cols-4`}>
         <StatCard
           tone="blue"
           label="PO sedang berjalan"
@@ -49,11 +50,13 @@ export default async function DashboardPage() {
           value={belumLunas.length}
           sub={rupiah(totalBelumLunas)}
         />
+        </div>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="mt-4 grid gap-4 lg:grid-cols-2">
         <Card>
-          <h2 className="mb-3 text-lg font-bold">PO sedang berjalan</h2>
+          <CardHeader title="PO sedang berjalan" />
+          <CardBody>
           {berjalan.length === 0 && <p className="text-sm text-slate-500">Tidak ada PO berjalan.</p>}
           <ul className="divide-y divide-slate-100">
             {berjalan.map((p) => (
@@ -82,10 +85,12 @@ export default async function DashboardPage() {
           <Link href="/po" className="mt-4 inline-block text-sm font-semibold text-blue-800 underline">
             Lihat semua pesanan →
           </Link>
+          </CardBody>
         </Card>
 
         <Card>
-          <h2 className="mb-3 text-lg font-bold">Perlu perhatian</h2>
+          <CardHeader title="Perlu perhatian" />
+          <CardBody>
           <ul className="space-y-2 text-sm">
             {terlambat.map((p) => (
               <li key={p.id} className="rounded-xl bg-red-50 px-3 py-2 text-red-900">
@@ -107,7 +112,7 @@ export default async function DashboardPage() {
             )}
           </ul>
 
-          <h2 className="mt-6 mb-3 text-lg font-bold">Antrean vendor tersibuk</h2>
+          <h3 className="mt-5 mb-2 text-sm font-bold">Antrean vendor tersibuk</h3>
           {tersibuk && tersibuk.queue.length > 0 ? (
             <ul className="space-y-2 text-sm">
               {tersibuk.queue.map((q, i) => (
@@ -125,11 +130,13 @@ export default async function DashboardPage() {
           ) : (
             <p className="text-sm text-slate-500">Tidak ada antrean di vendor tersibuk.</p>
           )}
+          </CardBody>
         </Card>
       </div>
 
       <Card className="mt-4">
-        <h2 className="mb-2 text-lg font-bold">Stok bahan (rata-rata tertimbang)</h2>
+        <CardHeader title="Stok bahan (rata-rata tertimbang)" />
+        <CardBody>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
@@ -159,6 +166,7 @@ export default async function DashboardPage() {
         <Link href="/bahan" className="mt-3 inline-block text-sm font-semibold text-blue-800 underline">
           Buka Bahan &amp; Titipan →
         </Link>
+        </CardBody>
       </Card>
     </div>
   );

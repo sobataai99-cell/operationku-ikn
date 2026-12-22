@@ -1,6 +1,7 @@
 import { loadMaterials, loadVendors } from "@/lib/data";
 import { addConsignment, addMaterial, receiveMaterial } from "@/app/actions";
-import { Card, Money, PageTitle, btnPrimary, inputCls, labelCls } from "@/components/ui";
+import { Card, CardBody, CardHeader, Money, PageTitle, btnPrimary, inputCls, labelCls } from "@/components/ui";
+import { MasterSearch } from "@/components/MasterSearch";
 import { formatDate } from "@/lib/format";
 import { hasDb } from "@/db";
 
@@ -16,7 +17,8 @@ export default async function BahanPage() {
       />
 
       <Card className="mb-4">
-        <h2 className="mb-3 text-lg font-bold">Stok bahan — harga rata-rata tertimbang (average) per SKU</h2>
+        <CardHeader title="Stok bahan — harga rata-rata tertimbang (average) per SKU" />
+        <CardBody>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
@@ -67,11 +69,13 @@ export default async function BahanPage() {
             rata-rata saat bahan itu dipakai.
           </p>
         </div>
+        </CardBody>
       </Card>
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
-          <h2 className="mb-3 text-lg font-bold">Bahan masuk (pembelian)</h2>
+          <CardHeader title="Bahan masuk (pembelian)" />
+          <CardBody>
           <form action={async (fd) => { "use server"; await receiveMaterial(fd); }} className="grid gap-3">
             <div>
               <label className={labelCls}>Bahan</label>
@@ -102,7 +106,7 @@ export default async function BahanPage() {
             </button>
           </form>
 
-          <h2 className="mt-6 mb-3 text-lg font-bold">Riwayat masuk / pakai</h2>
+          <h3 className="mt-5 mb-2 text-sm font-bold">Riwayat masuk / pakai</h3>
           <ul className="space-y-2 text-sm">
             {movements.map((m, i) => (
               <li key={i} className="border-b border-slate-100 pb-2 last:border-0">
@@ -120,10 +124,12 @@ export default async function BahanPage() {
             ))}
           </ul>
           {duplek.length > 0 && <p className="mt-2 text-xs text-slate-500">Riwayat Duplek 350gr di atas adalah bukti contoh average: 100 → 150.</p>}
+          </CardBody>
         </Card>
 
         <Card>
-          <h2 className="mb-3 text-lg font-bold">Titipan bahan di vendor</h2>
+          <CardHeader title="Titipan bahan di vendor" />
+          <CardBody>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
@@ -149,7 +155,7 @@ export default async function BahanPage() {
             </table>
           </div>
 
-          <h2 className="mt-6 mb-3 text-lg font-bold">Titip bahan ke vendor</h2>
+          <h3 className="mt-5 mb-2 text-sm font-bold">Titip bahan ke vendor</h3>
           <p className="mb-3 text-sm text-slate-500">Titipan bukan pembelian baru — stok tidak berubah, hanya pindah tempat ke vendor.</p>
           <form action={async (fd) => { "use server"; await addConsignment(fd); }} className="grid gap-3">
             <div>
@@ -164,13 +170,12 @@ export default async function BahanPage() {
             </div>
             <div>
               <label className={labelCls}>Vendor penerima</label>
-              <select name="vendorId" className={inputCls}>
-                {vendors.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {v.name}
-                  </option>
-                ))}
-              </select>
+              <MasterSearch
+                name="vendorId"
+                options={vendors.map((v) => ({ id: String(v.id), label: v.name }))}
+                placeholder="Ketik nama vendor…"
+                required
+              />
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
@@ -211,6 +216,7 @@ export default async function BahanPage() {
               </button>
             </form>
           </details>
+          </CardBody>
         </Card>
       </div>
     </div>

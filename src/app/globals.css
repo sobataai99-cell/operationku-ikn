@@ -1,15 +1,26 @@
 @import "tailwindcss";
 
 @theme {
+  /* Tema "ERP Blue" — sama dengan standar ERP 4 Pilar. */
   --color-ivory: #dbe3ef;
-  --color-cream: #cdd8ea;
-  --color-charcoal: #0a0f38;
-  --color-muted: #4a5a7d;
-  --color-line: #b8c6de;
+  --color-cream: #cfdae9;
+  --color-charcoal: #0f1930;
+  --color-muted: #64748b;
+  --color-line: #c3cfe3;
 }
 
 body {
-  background: #dbe3ef;
-  color: #0a0f38;
+  background: #e8eef7;
+  color: #0f1930;
   font-family: var(--font-geist-sans, system-ui, -apple-system, "Segoe UI", sans-serif);
 }
+
+::selection {
+  background: #1e40af;
+  color: #ffffff;
+}
+
+/* Placeholder dropdown abu-abu: tulisan penuntun "Pilih …" tidak ikut
+   menjadi pilihan di droplist (opsi placeholder hidden+disabled). */
+select:has(> option[value=""]:checked) { color: #94a3b8; }
+select option { color: #0f1930; }

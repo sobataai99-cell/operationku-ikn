@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { loadVendors, recommendVendors } from "@/lib/data";
-import { Card, PageTitle } from "@/components/ui";
+import { Card, CardBody, CardHeader, PageTitle } from "@/components/ui";
 
 export default async function VendorListPage() {
   const vendors = await loadVendors();
@@ -16,10 +16,11 @@ export default async function VendorListPage() {
       />
 
       <Card className="mb-4">
-        <h2 className="mb-2 text-lg font-bold">Saran rekomendasi — proses Cetak</h2>
-        <p className="mb-3 text-sm text-slate-500">
-          Diurutkan dari rata-rata tercepat, lalu antrean paling sedikit. Saran ini hanya membantu memilih; keputusan tetap di koordinator.
-        </p>
+        <CardHeader
+          title="Saran rekomendasi — proses Cetak"
+          sub="Diurutkan dari rata-rata tercepat, lalu antrean paling sedikit. Saran ini hanya membantu memilih; keputusan tetap di koordinator."
+        />
+        <CardBody>
         <ol className="space-y-1 text-sm">
           {cetakRec.map((v, i) => {
             const avg = v.avgDaysByProcess.find((a) => a.process === "Cetak");
@@ -36,11 +37,13 @@ export default async function VendorListPage() {
             );
           })}
         </ol>
+        </CardBody>
       </Card>
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {active.map((v) => (
-          <Card key={v.id} className="!p-4">
+          <Card key={v.id}>
+            <CardBody>
             <Link href={`/vendor/${v.id}`} className="text-base font-bold text-blue-800 hover:underline">
               {v.name}
             </Link>
@@ -56,6 +59,7 @@ export default async function VendorListPage() {
                 {v.avgDaysByProcess.map((a) => `${a.process}: ${a.avgDays} hari`).join(" • ")}
               </p>
             )}
+            </CardBody>
           </Card>
         ))}
       </div>

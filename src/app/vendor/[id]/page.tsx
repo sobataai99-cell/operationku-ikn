@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { loadVendorById, loadVendors, recommendVendors, STAGE_LABEL } from "@/lib/data";
-import { Card, PageTitle } from "@/components/ui";
+import { Card, CardBody, CardHeader, PageTitle } from "@/components/ui";
 import { formatDate } from "@/lib/format";
 
 export default async function VendorDetailPage({ params }: { params: Promise<{ id: string }> }) {
@@ -27,7 +27,8 @@ export default async function VendorDetailPage({ params }: { params: Promise<{ i
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
-          <h2 className="mb-3 text-lg font-bold">Antrean sekarang ({vendor.queue.length})</h2>
+          <CardHeader title={`Antrean sekarang (${vendor.queue.length})`} />
+          <CardBody>
           {vendor.queue.length === 0 && <p className="text-sm text-slate-500">Tidak ada pekerjaan yang sedang berjalan di vendor ini.</p>}
           <ul className="space-y-2 text-sm">
             {vendor.queue.map((q, i) => (
@@ -44,10 +45,12 @@ export default async function VendorDetailPage({ params }: { params: Promise<{ i
               </li>
             ))}
           </ul>
+          </CardBody>
         </Card>
 
         <Card>
-          <h2 className="mb-3 text-lg font-bold">Rata-rata kemampuan (dari histori nyata)</h2>
+          <CardHeader title="Rata-rata kemampuan (dari histori nyata)" />
+          <CardBody>
           {ranks.length === 0 && <p className="text-sm text-slate-500">Belum ada pekerjaan selesai yang tercatat untuk vendor ini.</p>}
           <ul className="space-y-2 text-sm">
             {ranks.map((r) => (
@@ -63,11 +66,13 @@ export default async function VendorDetailPage({ params }: { params: Promise<{ i
             Semakin banyak PO selesai tercatat, semakin bisa diandalkan angka ini. Inilah database kemampuan vendor: bukan penilaian sekali,
             melainkan catatan nyata dari pekerjaan yang benar-benar pernah lewat.
           </p>
+          </CardBody>
         </Card>
       </div>
 
       <Card className="mt-4">
-        <h2 className="mb-3 text-lg font-bold">Histori pekerjaan selesai ({vendor.history.length})</h2>
+        <CardHeader title={`Histori pekerjaan selesai (${vendor.history.length})`} />
+        <CardBody>
         {vendor.history.length === 0 && <p className="text-sm text-slate-500">Belum ada histori.</p>}
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
@@ -103,6 +108,7 @@ export default async function VendorDetailPage({ params }: { params: Promise<{ i
             </tbody>
           </table>
         </div>
+        </CardBody>
       </Card>
     </div>
   );

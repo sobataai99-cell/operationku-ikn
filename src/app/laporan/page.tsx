@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { loadHppList, loadPos, loadVendors } from "@/lib/data";
-import { Card, Money, PageTitle } from "@/components/ui";
+import { Card, CardBody, CardHeader, Money, PageTitle } from "@/components/ui";
 import { formatDate } from "@/lib/format";
 
 export default async function LaporanPage() {
@@ -24,7 +24,8 @@ export default async function LaporanPage() {
       </p>
 
       <Card className="mb-4">
-        <h2 className="mb-3 text-lg font-bold">Lama pengerjaan per PO</h2>
+        <CardHeader title="Lama pengerjaan per PO" />
+        <CardBody>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
@@ -59,11 +60,13 @@ export default async function LaporanPage() {
             </tbody>
           </table>
         </div>
+        </CardBody>
       </Card>
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
-          <h2 className="mb-3 text-lg font-bold">Kemampuan vendor</h2>
+          <CardHeader title="Kemampuan vendor" />
+          <CardBody>
           <ul className="space-y-2 text-sm">
             {vendors
               .filter((v) => v.avgDaysByProcess.length > 0)
@@ -77,10 +80,12 @@ export default async function LaporanPage() {
               ))}
           </ul>
           <p className="mt-3 text-xs text-slate-500">Rata-rata dihitung dari pekerjaan selesai yang benar-benar tercatat.</p>
+          </CardBody>
         </Card>
 
         <Card>
-          <h2 className="mb-3 text-lg font-bold">Reject &amp; ringkasan HPP</h2>
+          <CardHeader title="Reject & ringkasan HPP" />
+          <CardBody>
           <p className="text-sm">
             Total reject semua PO: <strong>{totalReject}</strong>
           </p>
@@ -108,6 +113,7 @@ export default async function LaporanPage() {
               </li>
             ))}
           </ul>
+          </CardBody>
         </Card>
       </div>
     </div>

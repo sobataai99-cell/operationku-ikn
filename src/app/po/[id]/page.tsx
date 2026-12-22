@@ -2,7 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { loadPoDetail, loadProcesses, loadVendors, loadMaterials, STAGE_LABEL } from "@/lib/data";
 import { addInvoice, markPoShipped, saveHpp, updateStage, useMaterial } from "@/app/actions";
-import { Card, Money, PageTitle, PoStatusBadge, StageBadge, btnGhost, btnPrimary, inputCls, labelCls } from "@/components/ui";
+import { Card, CardBody, CardHeader, Money, PageTitle, PoStatusBadge, StageBadge, btnGhost, btnPrimary, inputCls, labelCls } from "@/components/ui";
+import { MasterSearch } from "@/components/MasterSearch";
 import { AddStageForm } from "@/components/StageForms";
 import { formatDate } from "@/lib/format";
 import { hasDb } from "@/db";
@@ -43,7 +44,8 @@ export default async function PoDetailPage({ params }: { params: Promise<{ id: s
 
       {/* Garis riwayat tahap */}
       <Card className="mb-4">
-        <h2 className="mb-3 text-lg font-bold">Garis riwayat — vendor yang dilalui</h2>
+        <CardHeader title="Garis riwayat — vendor yang dilalui" />
+        <CardBody>
         <ol className="space-y-4">
           {detail.stages.map((s) => (
             <li key={s.id} className="flex gap-3">
@@ -142,12 +144,14 @@ export default async function PoDetailPage({ params }: { params: Promise<{ id: s
             </button>
           </form>
         )}
+        </CardBody>
       </Card>
 
       <div className="grid gap-4 lg:grid-cols-2">
         {/* Bahan yang dipakai */}
         <Card>
-          <h2 className="mb-3 text-lg font-bold">Bahan yang dipakai (sistem average)</h2>
+          <CardHeader title="Bahan yang dipakai (sistem average)" />
+          <CardBody>
           {detail.usages.length === 0 && <p className="text-sm text-slate-500">Belum ada bahan yang dicatat untuk PO ini.</p>}
           <ul className="space-y-2 text-sm">
             {detail.usages.map((u, i) => (
@@ -177,14 +181,11 @@ export default async function PoDetailPage({ params }: { params: Promise<{ id: s
               </div>
               <div>
                 <label className={labelCls}>Vendor tempat bahan dititipkan</label>
-                <select name="vendorId" className={inputCls}>
-                  <option value="">— tidak dari titipan —</option>
-                  {vendors.map((v) => (
-                    <option key={v.id} value={v.id}>
-                      {v.name}
-                    </option>
-                  ))}
-                </select>
+                <MasterSearch
+                  name="vendorId"
+                  options={vendors.map((v) => ({ id: String(v.id), label: v.name }))}
+                  placeholder="Ketik nama vendor… (kosongkan bila tidak dari titipan)"
+                />
               </div>
               <div>
                 <label className={labelCls}>Jumlah dipakai</label>
@@ -199,11 +200,13 @@ export default async function PoDetailPage({ params }: { params: Promise<{ id: s
               </button>
             </form>
           </details>
+          </CardBody>
         </Card>
 
         {/* Invoice tahap ini */}
         <Card>
-          <h2 className="mb-3 text-lg font-bold">Invoice vendor PO ini</h2>
+          <CardHeader title="Invoice vendor PO ini" />
+          <CardBody>
           {detail.invoices.length === 0 && <p className="text-sm text-slate-500">Belum ada invoice untuk PO ini.</p>}
           <ul className="space-y-2 text-sm">
             {detail.invoices.map((i) => (
@@ -229,13 +232,12 @@ export default async function PoDetailPage({ params }: { params: Promise<{ id: s
               </div>
               <div>
                 <label className={labelCls}>Vendor *</label>
-                <select name="vendorId" className={inputCls}>
-                  {vendors.map((v) => (
-                    <option key={v.id} value={v.id}>
-                      {v.name}
-                    </option>
-                  ))}
-                </select>
+                <MasterSearch
+                  name="vendorId"
+                  options={vendors.map((v) => ({ id: String(v.id), label: v.name }))}
+                  placeholder="Ketik nama vendor…"
+                  required
+                />
               </div>
               <div>
                 <label className={labelCls}>Tahap terkait</label>
@@ -267,12 +269,14 @@ export default async function PoDetailPage({ params }: { params: Promise<{ id: s
               </div>
             </form>
           </details>
+          </CardBody>
         </Card>
       </div>
 
       {/* Register HPP */}
       <Card className="mt-4">
-        <h2 className="mb-1 text-lg font-bold">Register HPP — {detail.id}</h2>
+        <CardHeader title={`Register HPP — ${detail.id}`} />
+        <CardBody>
         <p className="mb-3 text-sm text-slate-500">
           Bahan dihitung dari qty terpakai x rata-rata saat dipakai. Proses dari invoice vendor tahap itu. Ongkir dan biaya lain dipisah dan
           opsional.
@@ -368,6 +372,7 @@ export default async function PoDetailPage({ params }: { params: Promise<{ id: s
         <Link href="/hpp" className={btnGhost + " mt-4 inline-block"}>
           Lihat semua Register HPP →
         </Link>
+        </CardBody>
       </Card>
     </div>
   );

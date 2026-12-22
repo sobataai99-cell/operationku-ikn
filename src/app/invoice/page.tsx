@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { loadInvoices } from "@/lib/data";
 import { setInvoiceStatus } from "@/app/actions";
-import { Card, Money, PageTitle, btnGhost } from "@/components/ui";
-import { formatDate } from "@/lib/format";
+import { Card, CardBody, CardHeader, Money, PageTitle, StatCard, btnGhost } from "@/components/ui";
+import { formatDate, rupiah } from "@/lib/format";
 import { hasDb } from "@/db";
 
 export default async function InvoicePage() {
@@ -16,21 +16,13 @@ export default async function InvoicePage() {
       <PageTitle title="Invoice Vendor" sub="Tagihan dari tiap vendor, terhubung ke PO dan tahap yang dikerjakannya. Satu tahap boleh punya lebih dari satu invoice." />
 
       <div className="mb-4 grid grid-cols-2 gap-3">
-        <Card>
-          <p className="text-xs font-semibold text-slate-500 uppercase">Belum lunas</p>
-          <p className="mt-1 text-2xl font-bold">
-            {belum.length} invoice • <Money value={totalBelum} />
-          </p>
-        </Card>
-        <Card>
-          <p className="text-xs font-semibold text-slate-500 uppercase">Sudah lunas</p>
-          <p className="mt-1 text-2xl font-bold">
-            <Money value={totalLunas} />
-          </p>
-        </Card>
+        <StatCard tone="red" label="Belum lunas" value={`${belum.length} invoice`} sub={rupiah(totalBelum)} />
+        <StatCard tone="green" label="Sudah lunas" value={rupiah(totalLunas)} />
       </div>
 
       <Card>
+        <CardHeader title="Daftar invoice vendor" />
+        <CardBody>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
@@ -86,6 +78,7 @@ export default async function InvoicePage() {
         <p className="mt-3 text-sm text-slate-500">
           Invoice baru dicatat dari halaman Detail PO (supaya langsung terhubung ke tahapnya), atau dari menu Invoice setelah PO dipilih.
         </p>
+        </CardBody>
       </Card>
     </div>
   );

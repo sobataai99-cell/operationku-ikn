@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { loadProcesses, loadVendors } from "@/lib/data";
 import { addProcess } from "@/app/actions";
-import { Card, PageTitle, btnGhost, btnPrimary, inputCls, labelCls } from "@/components/ui";
+import { Card, CardBody, CardHeader, Field, PageTitle, btnPrimary, filterBarCls, inputCls, labelCls, resetBtnCls, stickyTopCls } from "@/components/ui";
+import { AutoSearchInput } from "@/components/AutoFilter";
 import { hasDb } from "@/db";
 
 export default async function ProsesMasterPage({
@@ -20,37 +21,34 @@ export default async function ProsesMasterPage({
 
   return (
     <div>
-      <PageTitle
-        title="Jenis proses"
-        sub="Data Master › Jenis proses. Daftar proses produksi beserta jumlah vendor untuk tiap proses. Klik satu proses untuk melihat vendornya."
-      />
+      <div className={stickyTopCls}>
+        <PageTitle
+          title="Jenis proses"
+          sub="Data Master › Jenis proses. Daftar proses produksi beserta jumlah vendor untuk tiap proses. Klik satu proses untuk melihat vendornya."
+        />
 
-      <Card className="mb-4">
-        <form method="get" className="flex flex-wrap items-end gap-3">
-          <div className="min-w-48 flex-1">
-            <label className={labelCls}>Cari nama proses</label>
-            <input name="q" defaultValue={sp.q ?? ""} className={inputCls} placeholder="mis. Laminating" />
-          </div>
-          <button type="submit" className={btnPrimary}>
-            Cari
-          </button>
-          <Link href="/master/proses" className={btnGhost}>
-            Reset
-          </Link>
+        <form method="get" className={filterBarCls}>
+          <Field label="Cari">
+            <AutoSearchInput name="q" defaultValue={sp.q ?? ""} className={inputCls} placeholder="mis. Laminating" />
+          </Field>
+          <a href="/master/proses" className={resetBtnCls}>Reset</a>
         </form>
-        <p className="mt-3 text-sm text-slate-500">
-          Menampilkan {filtered.length} dari {processes.length} jenis proses.
-        </p>
-      </Card>
+      </div>
+
+      <p className="mt-2 mb-3 text-sm text-slate-500">
+        Menampilkan {filtered.length} dari {processes.length} jenis proses.
+      </p>
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
+          <CardHeader title="Daftar jenis proses" />
+          <CardBody>
           <ul className="space-y-1 text-sm">
             {filtered.length === 0 && <li className="text-slate-500">Tidak ada proses yang cocok.</li>}
             {filtered.map((p) => (
               <li key={p.id} className="flex items-center justify-between gap-2 border-b border-slate-100 pb-1 last:border-0">
                 <Link
-                  href={`/master/proses?proses=${p.id}`}
+                  href={`/master/proses?proses=${p.id}${sp.q ? `&q=${encodeURIComponent(sp.q)}` : ""}`}
                   className={`font-semibold ${selected?.id === p.id ? "text-blue-800 underline" : "text-slate-900 hover:text-blue-800"}`}
                 >
                   {p.name}
@@ -73,12 +71,12 @@ export default async function ProsesMasterPage({
               </button>
             </form>
           </details>
+          </CardBody>
         </Card>
 
         <Card>
-          <h2 className="mb-3 text-lg font-bold">
-            {selected ? `Vendor untuk: ${selected.name}` : "Vendor per proses"}
-          </h2>
+          <CardHeader title={selected ? `Vendor untuk: ${selected.name}` : "Vendor per proses"} />
+          <CardBody>
           {!selected && <p className="text-sm text-slate-500">Klik nama proses di daftar sebelah kiri untuk melihat vendor yang bisa mengerjakannya.</p>}
           {selected && vendorsForSelected.length === 0 && <p className="text-sm text-slate-500">Belum ada vendor untuk proses ini.</p>}
           {selected && (
@@ -99,6 +97,7 @@ export default async function ProsesMasterPage({
               })}
             </ul>
           )}
+          </CardBody>
         </Card>
       </div>
     </div>

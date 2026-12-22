@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { loadProcesses, loadVendors } from "@/lib/data";
-import { Card, PageTitle } from "@/components/ui";
+import { Card, CardBody, PageTitle } from "@/components/ui";
 
 export default async function MasterPage() {
   const [vendors, processes] = await Promise.all([loadVendors(), loadProcesses()]);
@@ -38,10 +38,12 @@ export default async function MasterPage() {
         {cards.map((c) => (
           <Link key={c.href} href={c.href}>
             <Card className="h-full transition hover:border-blue-800 hover:shadow-md">
+              <CardBody className="h-full">
               <h2 className="text-lg font-bold text-blue-800">{c.title}</h2>
               <p className="mt-2 text-sm leading-relaxed text-slate-600">{c.desc}</p>
               <p className="mt-3 text-xs font-semibold text-slate-500">{c.meta}</p>
               <p className="mt-3 text-sm font-semibold text-blue-800">Buka →</p>
+              </CardBody>
             </Card>
           </Link>
         ))}

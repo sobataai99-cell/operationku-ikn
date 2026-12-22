@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { loadSettings } from "@/lib/data";
 import { saveKledoSettings } from "@/app/actions";
-import { Card, PageTitle, btnPrimary, inputCls, labelCls } from "@/components/ui";
+import { Card, CardBody, CardHeader, PageTitle, btnPrimary, inputCls, labelCls } from "@/components/ui";
 import { hasDb } from "@/db";
 
 export default async function PengaturanPage() {
@@ -17,7 +17,8 @@ export default async function PengaturanPage() {
       />
 
       <Card className="mb-4">
-        <h2 className="mb-3 text-lg font-bold">Sambungan ke Kledo — tiga lapis</h2>
+        <CardHeader title="Sambungan ke Kledo — tiga lapis" />
+        <CardBody>
         <p className="mb-3 text-sm text-slate-600">
           Tujuannya satu: tim produksi tidak mengetik ulang data yang sudah ada di Kledo. Urutannya dari yang paling otomatis ke yang paling
           sederhana.
@@ -82,10 +83,12 @@ export default async function PengaturanPage() {
           export, dan contoh satu PO nyata. Nama kolom persis di Kledo dan apakah paket Kledo mereka sudah termasuk API baru bisa dipastikan
           setelah ketiganya tersedia.
         </p>
+        </CardBody>
       </Card>
 
       <Card>
-        <h2 className="mb-3 text-lg font-bold">Siapa boleh apa</h2>
+        <CardHeader title="Siapa boleh apa" />
+        <CardBody>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
@@ -114,6 +117,7 @@ export default async function PengaturanPage() {
             </tbody>
           </table>
         </div>
+        </CardBody>
       </Card>
     </div>
   );

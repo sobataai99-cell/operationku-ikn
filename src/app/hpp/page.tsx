@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { loadHppList } from "@/lib/data";
-import { Card, Money, PageTitle } from "@/components/ui";
+import { Card, CardBody, Money, PageTitle } from "@/components/ui";
 
 export default async function HppPage() {
   const list = await loadHppList();
@@ -12,7 +12,8 @@ export default async function HppPage() {
       />
       <div className="space-y-3">
         {list.map(({ po, hpp }) => (
-          <Card key={po.id} className="!p-4">
+          <Card key={po.id}>
+            <CardBody>
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
                 <Link href={`/po/${po.id}`} className="text-base font-bold text-blue-800 hover:underline">
@@ -28,7 +29,7 @@ export default async function HppPage() {
               </div>
               <div className="text-right">
                 <p className="text-xs font-semibold text-slate-500 uppercase">Total HPP</p>
-                <p className="text-xl font-bold">
+                <p className="text-[clamp(1rem,5vw,1.25rem)] leading-tight font-bold">
                   <Money value={hpp.total} />
                 </p>
                 <p className="text-sm text-slate-500">
@@ -36,6 +37,7 @@ export default async function HppPage() {
                 </p>
               </div>
             </div>
+            </CardBody>
           </Card>
         ))}
         {list.length === 0 && <p className="text-sm text-slate-500">Belum ada PO.</p>}
