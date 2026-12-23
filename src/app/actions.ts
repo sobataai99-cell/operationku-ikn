@@ -6,6 +6,7 @@ import { db } from "@/db";
 import * as schema from "@/db/schema";
 import { applyReceipt, applyUsage } from "@/lib/average";
 import { todayIso } from "@/lib/format";
+import { can, moduleLevel } from "@/lib/rbac";
 
 export type ActionResult = { ok: boolean; error?: string };
 
@@ -38,6 +39,9 @@ function revalidateAll(poId?: string) {
 
 export async function addPo(formData: FormData): Promise<ActionResult> {
   if (!db) return noDb();
+  if (!can(await moduleLevel("Pesanan (PO)"), "kelola")) {
+    return { ok: false, error: "Hak aksesmu tidak bisa menambah PO." };
+  }
   const kledoNo = str(formData.get("kledoNo"));
   const customer = str(formData.get("customer"));
   const product = str(formData.get("product"));

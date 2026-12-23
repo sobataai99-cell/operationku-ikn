@@ -1,0 +1,129 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { db } from "@/db";
+import * as schema from "@/db/schema";
+import { can, moduleLevel } from "@/lib/rbac";
+import { parsePoFile, type ParsedPoRow } from "@/lib/po-import";
+import { todayIso } from "@/lib/format";
+
+/**
+ * Aksi halaman Pesanan (PO): pratinjau + impor templat (Amir 2026-12-23).
+ * Hanya level Pesanan (PO) ≥ kelola. File tidak disimpan; parsing di server.
+ */
+
+export type PoImportPreviewRow = ParsedPoRow & { state: "siap" | "sudah-ada" | "bermasalah" };
+export type PoImportPreview = {
+  ok: boolean;
+  error?: string;
+  total: number;
+  siap: number;
+  sudahAda: number;
+  bermasalah: number;
+  rows: PoImportPreviewRow[]; // maks 10 baris pertama untuk pratinjau
+};
+export type PoImportResult = {
+  ok: boolean;
+  error?: string;
+  masuk: number;
+  dilewati: number;
+  gagal: number;
+  gagalDetail: string[];
+};
+
+async function bolehKelolaPo(): Promise<boolean> {
+  return can(await moduleLevel("Pesanan (PO)"), "kelola");
+}
+
+async function readUpload(formData: FormData): Promise<{ rows: ParsedPoRow[]; error?: string }> {
+  const file = formData.get("file");
+  if (!(file instanceof File) || file.size === 0) return { rows: [], error: "Pilih file templat dulu (.xlsx atau .csv)." };
+  if (!/\.(xlsx|csv)$/i.test(file.name)) return { rows: [], error: "File harus .xlsx atau .csv dari templat resmi." };
+  const buffer = Buffer.from(await file.arrayBuffer());
+  return parsePoFile(buffer, file.name);
+}
+
+async function existingKeys(): Promise<Set<string>> {
+  const keys = new Set<string>();
+  if (!db) return keys;
+  const all = await db.select({ id: schema.pos.id, kledoNo: schema.pos.kledoNo }).from(schema.pos);
+  for (const p of all) {
+    keys.add(p.id.toLowerCase());
+    if (p.kledoNo) keys.add(p.kledoNo.toLowerCase());
+  }
+  return keys;
+}
+
+function annotate(rows: ParsedPoRow[], existing: Set<string>): PoImportPreviewRow[] {
+  const seenInFile = new Set<string>();
+  return rows.map((r) => {
+    if (r.problem) return { ...r, state: "bermasalah" as const };
+    const key = r.id.toLowerCase();
+    if (existing.has(key) || seenInFile.has(key)) {
+      return { ...r, state: "sudah-ada" as const, problem: "Nomor PO sudah ada — dilewati" };
+    }
+    seenInFile.add(key);
+    return { ...r, state: "siap" as const };
+  });
+}
+
+export async function previewPoImport(formData: FormData): Promise<PoImportPreview> {
+  const empty = { total: 0, siap: 0, sudahAda: 0, bermasalah: 0, rows: [] };
+  if (!db) return { ok: false, error: "Database belum terhubung.", ...empty };
+  if (!(await bolehKelolaPo())) return { ok: false, error: "Hak aksesmu tidak bisa mengimpor PO.", ...empty };
+  const { rows, error } = await readUpload(formData);
+  if (error) return { ok: false, error, ...empty };
+  const annotated = annotate(rows, await existingKeys());
+  return {
+    ok: true,
+    total: annotated.length,
+    siap: annotated.filter((r) => r.state === "siap").length,
+    sudahAda: annotated.filter((r) => r.state === "sudah-ada").length,
+    bermasalah: annotated.filter((r) => r.state === "bermasalah").length,
+    rows: annotated.slice(0, 10),
+  };
+}
+
+export async function importPos(formData: FormData): Promise<PoImportResult> {
+  const base = { masuk: 0, dilewati: 0, gagal: 0, gagalDetail: [] as string[] };
+  if (!db) return { ok: false, error: "Database belum terhubung.", ...base };
+  if (!(await bolehKelolaPo())) return { ok: false, error: "Hak aksesmu tidak bisa mengimpor PO.", ...base };
+  const { rows, error } = await readUpload(formData);
+  if (error) return { ok: false, error, ...base };
+  const annotated = annotate(rows, await existingKeys());
+  const result: PoImportResult = { ok: true, ...base, gagalDetail: [] };
+  for (const r of annotated) {
+    if (r.state === "sudah-ada") {
+      result.dilewati++;
+      continue;
+    }
+    if (r.state === "bermasalah") {
+      result.gagal++;
+      result.gagalDetail.push(`Baris ${r.line}: ${r.problem}`);
+      continue;
+    }
+    try {
+      await db.insert(schema.pos).values({
+        id: r.id,
+        kledoNo: r.kledoNo || r.id,
+        customer: r.customer,
+        product: r.product,
+        qty: r.qty,
+        unit: r.unit,
+        poDate: r.poDate || todayIso(),
+        dueDate: r.dueDate,
+        status: "berjalan",
+        notes: r.notes,
+        isExample: false,
+      });
+      await db.insert(schema.hppRegisters).values({ poId: r.id, shippingCost: 0, otherCost: 0 });
+      result.masuk++;
+    } catch (e) {
+      result.gagal++;
+      result.gagalDetail.push(`Baris ${r.line} (${r.id}): ${e instanceof Error ? e.message : "gagal disimpan"}`);
+    }
+  }
+  revalidatePath("/");
+  revalidatePath("/po");
+  return result;
+}
