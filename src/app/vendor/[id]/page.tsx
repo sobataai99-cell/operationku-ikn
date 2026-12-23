@@ -23,6 +23,9 @@ export default async function VendorDetailPage({ params }: { params: Promise<{ i
         ← Kembali ke Vendor
       </Link>
       <PageTitle title={vendor.name} sub={vendor.processes.map((p) => p.name + (p.starred ? " ★" : "")).join(" • ") || "Belum ada proses"} />
+      <p className="-mt-1 mb-4 text-sm text-slate-600">
+        Alamat: {vendor.address || "—"} • Nama PIC: {vendor.picName || "—"} • No PIC: {vendor.picPhone || "—"}
+      </p>
       {!vendor.active && <p className="mb-4 rounded-xl bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900">Vendor ini nonaktif — tidak dipakai untuk PO baru, histori tetap tersimpan.</p>}
 
       <div className="grid gap-4 lg:grid-cols-2">

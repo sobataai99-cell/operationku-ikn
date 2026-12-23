@@ -14,13 +14,15 @@ export function MultiCheckDropdown({
   name,
   options,
   placeholder = "Pilih…",
+  defaultSelected = [],
 }: {
   name: string;
   options: { id: string; label: string }[];
   placeholder?: string;
+  defaultSelected?: string[];
 }) {
   const [open, setOpen] = useState(false);
-  const [selected, setSelected] = useState<string[]>([]);
+  const [selected, setSelected] = useState<string[]>(defaultSelected);
 
   function toggle(id: string, checked: boolean) {
     setSelected((prev) => (checked ? [...prev, id] : prev.filter((x) => x !== id)));

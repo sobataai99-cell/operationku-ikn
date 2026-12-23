@@ -50,13 +50,9 @@ export default async function VendorListPage() {
             <p className="mt-1 text-sm text-slate-600">
               {v.processes.map((p) => p.name + (p.starred ? " ★" : "")).join(" • ")}
             </p>
-            {(v.address || v.picName || v.picPhone) && (
-              <p className="mt-1 text-xs text-slate-500">
-                {[v.address, [v.picName, v.picPhone].filter(Boolean).join(" · ") && `PIC: ${[v.picName, v.picPhone].filter(Boolean).join(" · ")}`]
-                  .filter(Boolean)
-                  .join(" • ")}
-              </p>
-            )}
+            <p className="mt-1 text-xs text-slate-500">
+              Alamat: {v.address || "—"} • PIC: {v.picName || "—"} • No PIC: {v.picPhone || "—"}
+            </p>
             <p className="mt-2 text-sm text-slate-500">
               Antrean sekarang: <strong className="text-slate-900">{v.queue.length}</strong> • Selesai:{" "}
               <strong className="text-slate-900">{v.history.length}</strong>

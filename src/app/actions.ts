@@ -478,6 +478,63 @@ export async function addVendor(formData: FormData): Promise<ActionResult> {
   }
 }
 
+export async function updateVendor(formData: FormData): Promise<ActionResult> {
+  if (!db) return noDb();
+  const id = num(formData.get("id"));
+  const name = str(formData.get("name"));
+  if (!id) return { ok: false, error: "Vendor tidak ditemukan." };
+  if (!name) return { ok: false, error: "Nama vendor wajib diisi." };
+  // Edit vendor (Amir 2026-12-23): isian sama dengan form tambah; jenis
+  // pekerjaan diselaraskan — centang baru ditambah, yang dilepas dihapus,
+  // hubungan yang tetap dipertahankan termasuk tanda unggulannya.
+  const address = str(formData.get("address"));
+  const picName = str(formData.get("picName"));
+  const picPhone = str(formData.get("picPhone")) || str(formData.get("contact"));
+  const processIds = [
+    ...new Set(
+      formData
+        .getAll("processIds")
+        .map((v) => num(v))
+        .filter((pid) => pid > 0),
+    ),
+  ];
+  try {
+    await db
+      .update(schema.vendors)
+      .set({ name, contact: picPhone, address, picName, picPhone })
+      .where(eq(schema.vendors.id, id));
+    const valid = await db
+      .select({ id: schema.processes.id })
+      .from(schema.processes)
+      .where(eq(schema.processes.active, true));
+    const validIds = new Set(valid.map((p) => p.id));
+    const wanted = new Set(processIds.filter((pid) => validIds.has(pid)));
+    const existing = await db
+      .select()
+      .from(schema.vendorProcesses)
+      .where(eq(schema.vendorProcesses.vendorId, id));
+    for (const link of existing) {
+      if (!wanted.has(link.processId)) {
+        await db.delete(schema.vendorProcesses).where(eq(schema.vendorProcesses.id, link.id));
+      }
+    }
+    const existingIds = new Set(existing.map((l) => l.processId));
+    const rows = [...wanted]
+      .filter((pid) => !existingIds.has(pid))
+      .map((processId) => ({ vendorId: id, processId, starred: false }));
+    if (rows.length > 0) await db.insert(schema.vendorProcesses).values(rows);
+    revalidatePath("/master");
+    revalidatePath("/master/vendor");
+    revalidatePath("/master/proses");
+    revalidatePath("/master/hubungan");
+    revalidatePath("/vendor");
+    revalidatePath(`/vendor/${id}`);
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Gagal mengubah vendor (mungkin nama sudah ada)" };
+  }
+}
+
 export async function toggleVendor(formData: FormData): Promise<ActionResult> {
   if (!db) return noDb();
   const id = num(formData.get("id"));

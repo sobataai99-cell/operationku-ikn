@@ -1,11 +1,53 @@
-import { loadProcesses, loadVendors } from "@/lib/data";
-import { addVendor, toggleVendor } from "@/app/actions";
+import { loadProcesses, loadVendors, type VendorView } from "@/lib/data";
+import { addVendor, toggleVendor, updateVendor } from "@/app/actions";
 import { can, moduleLevel } from "@/lib/rbac";
-import { Card, CardBody, CardHeader, Field, PageTitle, btnGhost, filterBarCls, inputCls, resetBtnCls, stickyTopCls } from "@/components/ui";
+import { Card, Field, PageTitle, btnGhost, filterBarCls, inputCls, resetBtnCls, stickyTopCls } from "@/components/ui";
 import { AutoSearchInput, AutoSelect } from "@/components/AutoFilter";
 import { InputPopup } from "@/components/InputPopup";
 import { MultiCheckDropdown } from "@/components/MultiCheckDropdown";
 import { hasDb } from "@/db";
+
+/** Isian form vendor — sama untuk tambah dan ubah (Amir 2026-12-23). */
+function VendorFields({
+  processes,
+  vendor,
+}: {
+  processes: { id: number; name: string }[];
+  vendor?: VendorView;
+}) {
+  const selectedIds = vendor
+    ? processes
+        .filter((p) => vendor.processes.some((vp) => vp.name === p.name))
+        .map((p) => String(p.id))
+    : [];
+  return (
+    <>
+      {vendor && <input type="hidden" name="id" value={vendor.id} />}
+      <Field label="Nama vendor *">
+        <input name="name" required defaultValue={vendor?.name ?? ""} className={inputCls} placeholder="mis. Dasa Baru" />
+      </Field>
+      <Field label="Alamat">
+        <input name="address" defaultValue={vendor?.address ?? ""} className={inputCls} placeholder="mis. Jl. Raya Rungkut No. 10, Surabaya" />
+      </Field>
+      <Field label="Nama PIC">
+        <input name="picName" defaultValue={vendor?.picName ?? ""} className={inputCls} placeholder="mis. Pak Budi" />
+      </Field>
+      <Field label="No PIC (telepon PIC)">
+        <input name="picPhone" type="tel" defaultValue={vendor?.picPhone ?? ""} className={inputCls} placeholder="mis. 0812xxxxxxx" />
+      </Field>
+      <div className="sm:col-span-2">
+        <Field label="Jenis pekerjaan">
+          <MultiCheckDropdown
+            name="processIds"
+            options={processes.map((p) => ({ id: String(p.id), label: p.name }))}
+            placeholder="Pilih jenis pekerjaan (boleh lebih dari satu)…"
+            defaultSelected={selectedIds}
+          />
+        </Field>
+      </div>
+    </>
+  );
+}
 
 export default async function VendorMasterPage({
   searchParams,
@@ -21,7 +63,11 @@ export default async function VendorMasterPage({
   const status = sp.status ?? "semua";
 
   const filtered = vendors.filter((v) => {
-    if (q && !v.name.toLowerCase().includes(q)) return false;
+    if (
+      q &&
+      ![v.name, v.address, v.picName, v.picPhone].some((s) => s.toLowerCase().includes(q))
+    )
+      return false;
     if (prosesId && !v.processes.some((p) => p.name === prosesName)) return false;
     if (status === "aktif" && !v.active) return false;
     if (status === "nonaktif" && v.active) return false;
@@ -33,7 +79,7 @@ export default async function VendorMasterPage({
       <div className={stickyTopCls}>
         <PageTitle
           title="Vendor"
-          sub="Data Master › Vendor. Daftar semua vendor beserta proses yang bisa dikerjakan dan status aktifnya."
+          sub="Data Master › Vendor. Daftar semua vendor beserta alamat, PIC, jenis pekerjaan, dan status aktifnya."
           action={
             bolehKelola && hasDb ? (
               <InputPopup
@@ -43,27 +89,7 @@ export default async function VendorMasterPage({
                 submitLabel="Simpan vendor"
                 action={addVendor}
               >
-                <Field label="Nama vendor *">
-                  <input name="name" required className={inputCls} placeholder="mis. Dasa Baru" />
-                </Field>
-                <Field label="Alamat">
-                  <input name="address" className={inputCls} placeholder="mis. Jl. Raya Rungkut No. 10, Surabaya" />
-                </Field>
-                <Field label="Nama PIC">
-                  <input name="picName" className={inputCls} placeholder="mis. Pak Budi" />
-                </Field>
-                <Field label="No PIC (telepon PIC)">
-                  <input name="picPhone" type="tel" className={inputCls} placeholder="mis. 0812xxxxxxx" />
-                </Field>
-                <div className="sm:col-span-2">
-                  <Field label="Jenis pekerjaan">
-                    <MultiCheckDropdown
-                      name="processIds"
-                      options={processes.map((p) => ({ id: String(p.id), label: p.name }))}
-                      placeholder="Pilih jenis pekerjaan (boleh lebih dari satu)…"
-                    />
-                  </Field>
-                </div>
+                <VendorFields processes={processes} />
               </InputPopup>
             ) : undefined
           }
@@ -71,7 +97,7 @@ export default async function VendorMasterPage({
 
         <form method="get" className={filterBarCls}>
           <Field label="Cari">
-            <AutoSearchInput name="q" defaultValue={sp.q ?? ""} className={inputCls} placeholder="mis. Dasa" />
+            <AutoSearchInput name="q" defaultValue={sp.q ?? ""} className={inputCls} placeholder="mis. Dasa, alamat, PIC" />
           </Field>
           <Field label="Proses">
             <AutoSelect name="proses" defaultValue={sp.proses ?? ""} className={inputCls}>
@@ -95,41 +121,77 @@ export default async function VendorMasterPage({
       </div>
 
       <Card className="mt-2">
-        <CardHeader title="Daftar vendor" sub={`Menampilkan ${filtered.length} dari ${vendors.length} vendor`} />
-        <CardBody>
-        <ul className="space-y-2 text-sm">
-          {filtered.length === 0 && <li className="text-slate-500">Tidak ada vendor yang cocok dengan filter.</li>}
-          {filtered.map((v) => {
-            const pic = [v.picName, v.picPhone].filter(Boolean).join(" · ");
-            return (
-            <li key={v.id} className="flex items-center justify-between gap-2 border-b border-slate-100 pb-2 last:border-0">
-              <span>
-                <strong>{v.name}</strong>
-                {v.processes.some((p) => p.starred) ? " ★" : ""}
-                {!v.active && <span className="ml-2 rounded-full bg-slate-200 px-2 py-0.5 text-xs font-bold text-slate-600">Nonaktif</span>}
-                <br />
-                <span className="text-slate-500">{v.processes.map((p) => p.name).join(", ") || "Belum ada proses"}</span>
-                {(v.address || pic) && (
-                  <>
-                    <br />
-                    <span className="text-xs text-slate-500">
-                      {[v.address, pic && `PIC: ${pic}`].filter(Boolean).join(" • ")}
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[820px] text-left text-sm">
+            <thead>
+              <tr className="border-b border-slate-200 bg-slate-50 text-xs tracking-wide text-slate-500 uppercase">
+                <th className="px-3 py-2 font-semibold whitespace-nowrap">Nama Vendor</th>
+                <th className="px-3 py-2 font-semibold whitespace-nowrap">Alamat</th>
+                <th className="px-3 py-2 font-semibold whitespace-nowrap">Nama PIC</th>
+                <th className="px-3 py-2 font-semibold whitespace-nowrap">No PIC</th>
+                <th className="px-3 py-2 font-semibold whitespace-nowrap">Jenis Pekerjaan</th>
+                <th className="px-3 py-2 font-semibold whitespace-nowrap">Status</th>
+                <th className="px-3 py-2 font-semibold whitespace-nowrap">Aksi</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.map((v) => (
+                <tr key={v.id} className="border-b border-slate-100 align-top hover:bg-blue-50/60">
+                  <td className="px-3 py-2 font-semibold whitespace-nowrap text-slate-900">
+                    {v.name}
+                    {v.processes.some((p) => p.starred) ? " ★" : ""}
+                  </td>
+                  <td className="min-w-[160px] px-3 py-2 text-slate-700">{v.address || "—"}</td>
+                  <td className="px-3 py-2 whitespace-nowrap text-slate-700">{v.picName || "—"}</td>
+                  <td className="px-3 py-2 whitespace-nowrap text-slate-700">{v.picPhone || "—"}</td>
+                  <td className="min-w-[180px] px-3 py-2 text-slate-700">
+                    {v.processes.map((p) => p.name + (p.starred ? " ★" : "")).join(", ") || "—"}
+                  </td>
+                  <td className="px-3 py-2 whitespace-nowrap">
+                    {v.active ? (
+                      <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-800">Aktif</span>
+                    ) : (
+                      <span className="rounded-full bg-slate-200 px-2 py-0.5 text-xs font-bold text-slate-600">Nonaktif</span>
+                    )}
+                  </td>
+                  <td className="px-3 py-2 whitespace-nowrap">
+                    <span className="flex items-center gap-1.5">
+                      {bolehKelola && hasDb && (
+                        <InputPopup
+                          buttonLabel="Ubah"
+                          variant="small"
+                          title={`Ubah vendor — ${v.name}`}
+                          sub="Jenis pekerjaan yang dicentang jadi hubungan vendor–proses; yang dilepas centangnya dihapus."
+                          submitLabel="Simpan perubahan"
+                          action={updateVendor}
+                        >
+                          <VendorFields processes={processes} vendor={v} />
+                        </InputPopup>
+                      )}
+                      <form action={async (fd) => { "use server"; await toggleVendor(fd); }}>
+                        <input type="hidden" name="id" value={v.id} />
+                        <input type="hidden" name="active" value={String(!v.active)} />
+                        <button type="submit" className={btnGhost + " !px-3 !py-1 text-xs"} disabled={!hasDb}>
+                          {v.active ? "Nonaktifkan" : "Aktifkan"}
+                        </button>
+                      </form>
                     </span>
-                  </>
-                )}
-              </span>
-              <form action={async (fd) => { "use server"; await toggleVendor(fd); }}>
-                <input type="hidden" name="id" value={v.id} />
-                <input type="hidden" name="active" value={String(!v.active)} />
-                <button type="submit" className={btnGhost + " !px-3 !py-1 text-xs"} disabled={!hasDb}>
-                  {v.active ? "Nonaktifkan" : "Aktifkan"}
-                </button>
-              </form>
-            </li>
-            );
-          })}
-        </ul>
-        </CardBody>
+                  </td>
+                </tr>
+              ))}
+              {filtered.length === 0 && (
+                <tr>
+                  <td colSpan={7} className="px-3 py-6 text-center text-sm text-slate-500">
+                    Tidak ada vendor yang cocok dengan filter.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+        <p className="border-t border-slate-100 px-3 py-2 text-xs text-slate-500">
+          Menampilkan {filtered.length} dari {vendors.length} vendor
+        </p>
       </Card>
       <p className="mt-4 text-sm text-slate-500">
         Vendor yang dinonaktifkan tidak hilang dari histori PO lama — hanya tidak muncul sebagai pilihan di form tahap baru.
