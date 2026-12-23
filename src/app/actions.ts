@@ -7,6 +7,8 @@ import * as schema from "@/db/schema";
 import { applyReceipt, applyUsage } from "@/lib/average";
 import { todayIso } from "@/lib/format";
 import { can, moduleLevel } from "@/lib/rbac";
+import { getSessionUser } from "@/lib/auth";
+import { refreshPipelineStage } from "@/app/actions-pipeline";
 
 export type ActionResult = { ok: boolean; error?: string };
 
@@ -21,6 +23,11 @@ function num(v: FormDataEntryValue | null, fallback = 0): number {
 
 function str(v: FormDataEntryValue | null): string {
   return typeof v === "string" ? v.trim() : "";
+}
+
+async function roleAllowed(roles: string[]): Promise<boolean> {
+  const u = await getSessionUser();
+  return !!u && (u.role === "Admin" || roles.includes(u.role));
 }
 
 function revalidateAll(poId?: string) {
@@ -66,6 +73,12 @@ export async function addPo(formData: FormData): Promise<ActionResult> {
       isExample: false,
     });
     await db.insert(schema.hppRegisters).values({ poId: id, shippingCost: 0, otherCost: 0 });
+    const actor = await getSessionUser();
+    await db.insert(schema.poStageEvents).values({
+      poId: id, stage: 1, stageKey: "po",
+      event: "PO tercatat — masuk pipeline tahap Desain & SPK",
+      actorName: actor?.name ?? "", actorRole: actor?.role ?? "",
+    });
     revalidateAll(id);
     return { ok: true };
   } catch (e) {
@@ -84,14 +97,38 @@ export async function addStageAction(formData: FormData): Promise<void> {
 
 export async function addStage(formData: FormData): Promise<ActionResult> {
   if (!db) return noDb();
+  if (!(await roleAllowed(["Koordinator Vendor"]))) {
+    return { ok: false, error: "Tahapan pengerjaan hanya bisa ditentukan Basith/Humam (Koordinator Vendor) atau Admin." };
+  }
   const poId = str(formData.get("poId"));
   const processId = num(formData.get("processId"));
   const vendorId = num(formData.get("vendorId"));
   if (!poId || !processId || !vendorId) return { ok: false, error: "PO, proses, dan vendor wajib dipilih." };
   try {
+    const [poRows, procRows, vendRows] = await Promise.all([
+      db.select().from(schema.pos).where(eq(schema.pos.id, poId)).limit(1),
+      db.select().from(schema.processes).where(eq(schema.processes.id, processId)).limit(1),
+      db.select().from(schema.vendors).where(eq(schema.vendors.id, vendorId)).limit(1),
+    ]);
+    const po = poRows[0];
+    const processName = procRows[0]?.name ?? "";
+    if (po && processName.toLowerCase() === "cetak") {
+      if (!po.spkNo) return { ok: false, error: "Cetak belum bisa dimulai — SPK belum terbit (ACC desain + SPK Nella dulu)." };
+      if (po.materialStatus !== "siap" && po.materialStatus !== "dititipkan") {
+        return { ok: false, error: "Cetak belum bisa dimulai — bahan belum siap/dititipkan (Okta menyiapkan bahan dulu)." };
+      }
+    }
     const existing = await db.select().from(schema.poStages).where(eq(schema.poStages.poId, poId));
     const seq = existing.reduce((m, s) => Math.max(m, s.seq), 0) + 1;
     await db.insert(schema.poStages).values({ poId, seq, processId, vendorId, status: "dikirim", dateIn: todayIso(), qtyIn: 0 });
+    const actor = await getSessionUser();
+    await db.insert(schema.poStageEvents).values({
+      poId, stage: processName.toLowerCase() === "cetak" ? 4 : 5,
+      stageKey: processName.toLowerCase() === "cetak" ? "cetak" : "finishing",
+      event: `Tahap ${processName} ditambahkan — vendor ${vendRows[0]?.name ?? ""} (SPK didistribusikan)`,
+      actorName: actor?.name ?? "", actorRole: actor?.role ?? "",
+    });
+    await refreshPipelineStage(poId);
     revalidateAll(poId);
     return { ok: true };
   } catch (e) {
@@ -101,6 +138,9 @@ export async function addStage(formData: FormData): Promise<ActionResult> {
 
 export async function updateStage(formData: FormData): Promise<ActionResult> {
   if (!db) return noDb();
+  if (!(await roleAllowed(["Koordinator Vendor", "Admin Produksi"]))) {
+    return { ok: false, error: "Tahap vendor hanya bisa diupdate Basith/Humam, Fatma, atau Admin." };
+  }
   const stageId = num(formData.get("stageId"));
   const poId = str(formData.get("poId"));
   const status = str(formData.get("status"));
@@ -109,6 +149,21 @@ export async function updateStage(formData: FormData): Promise<ActionResult> {
   const qtyReject = num(formData.get("qtyReject"));
   if (!stageId || !poId || !status) return { ok: false, error: "Data tahap tidak lengkap." };
   try {
+    const [stageRows, poRows] = await Promise.all([
+      db.select().from(schema.poStages).where(eq(schema.poStages.id, stageId)).limit(1),
+      db.select().from(schema.pos).where(eq(schema.pos.id, poId)).limit(1),
+    ]);
+    const stageRow = stageRows[0];
+    const po = poRows[0];
+    if (stageRow && po && (status === "dikerjakan" || status === "selesai" || status === "lanjut")) {
+      const procRows = await db.select().from(schema.processes).where(eq(schema.processes.id, stageRow.processId)).limit(1);
+      if ((procRows[0]?.name ?? "").toLowerCase() === "cetak") {
+        if (!po.spkNo) return { ok: false, error: "Cetak belum bisa dimulai — SPK belum terbit." };
+        if (po.materialStatus !== "siap" && po.materialStatus !== "dititipkan") {
+          return { ok: false, error: "Cetak belum bisa dimulai — bahan belum siap/dititipkan." };
+        }
+      }
+    }
     await db
       .update(schema.poStages)
       .set({
@@ -121,17 +176,27 @@ export async function updateStage(formData: FormData): Promise<ActionResult> {
         updatedAt: new Date(),
       })
       .where(eq(schema.poStages.id, stageId));
+    const actor = await getSessionUser();
     await db.insert(schema.activityLog).values({
       poId,
-      actor: "Koordinator",
+      actor: actor ? `${actor.name} (${actor.role})` : "Koordinator",
       action: `Tahap ${stageId} diubah ke status ${status}`,
       note: str(formData.get("note")),
     });
-    // Kalau semua tahap sudah selesai / lanjut, PO ikut selesai.
-    const stages = await db.select().from(schema.poStages).where(eq(schema.poStages.poId, poId));
-    if (stages.length > 0 && stages.every((s) => s.status === "selesai" || s.status === "lanjut")) {
-      await db.update(schema.pos).set({ status: "selesai" }).where(eq(schema.pos.id, poId));
+    if (stageRow) {
+      const procRows = await db.select().from(schema.processes).where(eq(schema.processes.id, stageRow.processId)).limit(1);
+      const processName = procRows[0]?.name ?? "Proses";
+      await db.insert(schema.poStageEvents).values({
+        poId, stage: processName.toLowerCase() === "cetak" ? 4 : 5,
+        stageKey: processName.toLowerCase() === "cetak" ? "cetak" : "finishing",
+        event: `Tahap ${processName} → ${status}`,
+        fromValue: stageRow.status, toValue: status,
+        actorName: actor?.name ?? "", actorRole: actor?.role ?? "",
+        note: str(formData.get("note")),
+      });
     }
+    // Semua tahap vendor selesai = lanjut QC, bukan PO selesai (pipeline 9 tahap).
+    await refreshPipelineStage(poId);
     revalidateAll(poId);
     return { ok: true };
   } catch (e) {
@@ -141,11 +206,26 @@ export async function updateStage(formData: FormData): Promise<ActionResult> {
 
 export async function markPoShipped(formData: FormData): Promise<ActionResult> {
   if (!db) return noDb();
+  if (!(await roleAllowed(["Admin Produksi", "Koordinator Vendor"]))) {
+    return { ok: false, error: "Pengiriman hanya bisa dicatat Fatma, Basith/Humam, atau Admin." };
+  }
   const poId = str(formData.get("poId"));
   const shipDate = str(formData.get("shipDate")) || todayIso();
   if (!poId) return { ok: false, error: "PO tidak ditemukan." };
   try {
-    await db.update(schema.pos).set({ status: "terkirim", shipDate }).where(eq(schema.pos.id, poId));
+    const poRows = await db.select().from(schema.pos).where(eq(schema.pos.id, poId)).limit(1);
+    const po = poRows[0];
+    if (!po) return { ok: false, error: "PO tidak ditemukan." };
+    if (po.qcStatus !== "lolos") return { ok: false, error: "Belum bisa terkirim — QC belum lolos." };
+    if (!po.deliveryNoteNo) return { ok: false, error: "Belum bisa terkirim — surat jalan belum diterbitkan." };
+    const actor = await getSessionUser();
+    await db.update(schema.pos).set({ status: "terkirim", shipDate, packingStatus: "terkirim", shippedBy: actor?.name ?? "" }).where(eq(schema.pos.id, poId));
+    await db.insert(schema.poStageEvents).values({
+      poId, stage: 7, stageKey: "kirim",
+      event: `Terkirim ke pelanggan (surat jalan ${po.deliveryNoteNo})`,
+      actorName: actor?.name ?? "", actorRole: actor?.role ?? "",
+    });
+    await refreshPipelineStage(poId);
     revalidateAll(poId);
     return { ok: true };
   } catch (e) {
@@ -194,6 +274,9 @@ export async function receiveMaterial(formData: FormData): Promise<ActionResult>
  */
 export async function useMaterial(formData: FormData): Promise<ActionResult> {
   if (!db) return noDb();
+  if (!(await roleAllowed(["Purchasing", "Koordinator Vendor"]))) {
+    return { ok: false, error: "Pemakaian bahan hanya bisa dicatat Okta, Basith/Humam, atau Admin." };
+  }
   const poId = str(formData.get("poId"));
   const sku = str(formData.get("sku"));
   const vendorId = num(formData.get("vendorId"));
@@ -279,6 +362,9 @@ export async function addConsignment(formData: FormData): Promise<ActionResult> 
 
 export async function addInvoice(formData: FormData): Promise<ActionResult> {
   if (!db) return noDb();
+  if (!(await roleAllowed(["Finance", "Koordinator Vendor"]))) {
+    return { ok: false, error: "Invoice vendor hanya bisa dicatat Finance, Basith/Humam, atau Admin." };
+  }
   const invoiceNo = str(formData.get("invoiceNo"));
   const vendorId = num(formData.get("vendorId"));
   const poId = str(formData.get("poId"));
@@ -321,6 +407,9 @@ export async function setInvoiceStatus(formData: FormData): Promise<ActionResult
 
 export async function saveHpp(formData: FormData): Promise<ActionResult> {
   if (!db) return noDb();
+  if (!(await roleAllowed(["Finance"]))) {
+    return { ok: false, error: "Register HPP hanya bisa diubah Finance atau Admin." };
+  }
   const poId = str(formData.get("poId"));
   const shippingCost = num(formData.get("shippingCost"));
   const otherCost = num(formData.get("otherCost"));

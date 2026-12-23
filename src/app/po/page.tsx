@@ -6,6 +6,7 @@ import { formatDate } from "@/lib/format";
 import { hasDb } from "@/db";
 import { can, moduleLevel } from "@/lib/rbac";
 import { PoInputButtons } from "./PoPopups";
+import { PipelineMarker } from "@/components/PipelineMarker";
 
 /**
  * Daftar PO bentuk tabel (Amir 2026-12-23): default yang masih berjalan,
@@ -151,7 +152,7 @@ export default async function PoListPage({
                 <SortHeader label="Jumlah" sortKey="jumlah" className="text-right" />
                 <SortHeader label="Tanggal PO" sortKey="tanggal" />
                 <SortHeader label="Harus Selesai" sortKey="selesai" />
-                <th className="px-3 py-2 font-semibold whitespace-nowrap">Tahap / Posisi Terakhir</th>
+                <th className="px-3 py-2 font-semibold whitespace-nowrap">Pipeline 9 Tahap / Posisi</th>
                 <SortHeader label="Status" sortKey="status" />
               </tr>
             </thead>
@@ -171,10 +172,14 @@ export default async function PoListPage({
                   </td>
                   <td className="px-3 py-2 whitespace-nowrap text-slate-700">{formatDate(p.poDate)}</td>
                   <td className="px-3 py-2 whitespace-nowrap text-slate-700">{p.dueDate ? formatDate(p.dueDate) : "—"}</td>
-                  <td className="px-3 py-2 text-slate-600">
-                    {p.doneCount}/{p.stageCount} selesai • di <strong className="text-slate-800">{p.currentStage}</strong>
-                    {p.currentVendor ? ` (${p.currentVendor})` : ""}
-                    {p.totalReject > 0 ? ` • reject ${p.totalReject}` : ""}
+                  <td className="min-w-[220px] px-3 py-2 text-slate-600">
+                    <PipelineMarker stage={p.pipelineStage} holder={p.pipelineHolder} />
+                    <span className="mt-0.5 block text-xs">
+                      {p.doneCount}/{p.stageCount} tahap vendor selesai • di <strong className="text-slate-800">{p.currentStage}</strong>
+                      {p.currentVendor ? ` (${p.currentVendor})` : ""}
+                      {p.spkNo ? ` • ${p.spkNo}` : ""}
+                      {p.totalReject > 0 ? ` • reject ${p.totalReject}` : ""}
+                    </span>
                   </td>
                   <td className="px-3 py-2 whitespace-nowrap">
                     <PoStatusBadge status={p.status} />

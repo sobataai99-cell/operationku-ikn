@@ -5,6 +5,7 @@ import * as seed from "./seed-data";
 import { PROCESSES, VENDOR_PROCESS_MAP, vendorName, isStarred, uniqueVendors } from "./vendors";
 import { daysBetween, daysSince } from "./format";
 import { computeHpp, type HppResult } from "./hpp";
+import { computePipelineStage, pipelineHolder, EMPTY_PIPELINE, type PipelineFields } from "./pipeline";
 
 export const STAGE_LABEL: Record<seed.StageStatus, string> = {
   dikirim: "Dikirim",
@@ -64,9 +65,63 @@ export type PoView = {
   totalReject: number;
   stageCount: number;
   doneCount: number;
+  pipelineStage: number;
+  pipelineHolder: string;
+  spkNo: string;
+  materialStatus: string;
+  qcOfficerName: string;
+  qcStatus: string;
+  packingStatus: string;
+  deliveryNoteNo: string;
+  invoiceStatus: string;
+};
+
+export type PipelineDetail = PipelineFields & {
+  designAccCustomerAt: string;
+  designAccCustomerBy: string;
+  designAccPrintAt: string;
+  designAccPrintBy: string;
+  spkIssuedAt: string;
+  spkIssuedBy: string;
+  materialNote: string;
+  qcOfficerUsername: string;
+  qcOfficerName: string;
+  deliveryNoteNo: string;
+  qcPassQty: number;
+  qcRejectQty: number;
+  qcReason: string;
+  qcAt: string;
+  qcBy: string;
+  qcRejectDecision: string;
+  packingNote: string;
+  deliveryNoteAt: string;
+  shippedBy: string;
+  receivedBy: string;
+  receiverName: string;
+  hppValidatedBy: string;
+  customerInvoiceNo: string;
+  invoiceIssuedAt: string;
+  paidAt: string;
+  complaint: string;
+  closedAt: string;
+};
+
+export type PoEventView = {
+  id: number;
+  stage: number;
+  stageKey: string;
+  event: string;
+  fromValue: string;
+  toValue: string;
+  actorName: string;
+  actorRole: string;
+  note: string;
+  createdAt: string;
 };
 
 export type PoDetail = PoView & {
+  pipeline: PipelineDetail;
+  events: PoEventView[];
   stages: StageView[];
   usages: { material: string; unit: string; vendor: string; qty: number; unitCost: number; amount: number; note: string }[];
   invoices: { invoiceNo: string; vendor: string; stageSeq: number; process: string; date: string; amount: number; status: string; note: string }[];
@@ -141,7 +196,33 @@ function stageView(s: seed.StageSeed, id: number): StageView {
   };
 }
 
-function poView(p: seed.PoSeed, stages: seed.StageSeed[]): PoView {
+function seedPipeline(p: seed.PoSeed): PipelineDetail {
+  const shipped = p.status === "terkirim";
+  return {
+    ...EMPTY_PIPELINE,
+    spkNo: p.id === "PO-2026-002" ? "SPK/IKN/2026/11/001" : p.id === "PO-2026-001" ? "SPK/IKN/2026/11/002" : "SPK/IKN/2026/12/001",
+    materialStatus: "dititipkan",
+    qcStatus: shipped ? "lolos" : "menunggu",
+    packingStatus: shipped ? "diterima" : "belum",
+    receivedAt: shipped ? p.shipDate : "",
+    hppValidatedAt: "",
+    designAccCustomerAt: p.poDate, designAccCustomerBy: "Dhani",
+    designAccPrintAt: p.poDate, designAccPrintBy: "Dhani",
+    spkIssuedAt: p.poDate, spkIssuedBy: "Nella",
+    materialNote: "Data contoh", qcOfficerUsername: "humam", qcOfficerName: "Humam",
+    deliveryNoteNo: shipped ? "SJ/IKN/2026/11/001" : "",
+    qcPassQty: shipped ? p.qty : 0, qcRejectQty: 0, qcReason: "",
+    qcAt: shipped ? p.shipDate : "", qcBy: shipped ? "Humam" : "",
+    qcRejectDecision: "", packingNote: "",
+    deliveryNoteAt: shipped ? p.shipDate : "", shippedBy: "",
+    receivedBy: "", receiverName: shipped ? p.customer : "",
+    hppValidatedBy: "", customerInvoiceNo: "", invoiceIssuedAt: "",
+    paidAt: "", complaint: "", closedAt: "",
+    qcRejectTarget: "", invoiceStatus: "belum",
+  };
+}
+
+function poView(p: seed.PoSeed, stages: seed.StageSeed[], pipeline?: PipelineDetail): PoView {
   const open = stages.find((s) => s.status === "dikerjakan" || s.status === "diterima" || s.status === "dikirim");
   const firstIn = stages.map((s) => s.dateIn).filter(Boolean).sort()[0] ?? "";
   const end = p.shipDate || stages.map((s) => s.dateOut).filter(Boolean).sort().pop() || "";
@@ -163,6 +244,21 @@ function poView(p: seed.PoSeed, stages: seed.StageSeed[]): PoView {
     totalReject: stages.reduce((s, x) => s + x.qtyReject, 0),
     stageCount: stages.length,
     doneCount: stages.filter((s) => s.status === "selesai" || s.status === "lanjut").length,
+    ...(() => {
+      const pl = pipeline ?? seedPipeline(p);
+      const stage = computePipelineStage(pl, stages);
+      return {
+        pipelineStage: stage,
+        pipelineHolder: pipelineHolder(stage, pl.qcOfficerName, open ? open.vendor : ""),
+        spkNo: pl.spkNo,
+        materialStatus: pl.materialStatus,
+        qcOfficerName: pl.qcOfficerName,
+        qcStatus: pl.qcStatus,
+        packingStatus: pl.packingStatus,
+        deliveryNoteNo: pl.deliveryNoteNo,
+        invoiceStatus: pl.invoiceStatus,
+      };
+    })(),
   };
 }
 
@@ -201,8 +297,11 @@ function buildDetail(p: seed.PoSeed): PoDetail {
     shippingCost: hppRow.shippingCost,
     otherCost: hppRow.otherCost,
   });
+  const pl = seedPipeline(p);
   return {
-    ...poView(p, stages),
+    ...poView(p, stages, pl),
+    pipeline: pl,
+    events: [],
     stages: stages.map((s, i) => stageView(s, i + 1)),
     usages,
     invoices,
@@ -255,6 +354,24 @@ function seedVendors(): VendorView[] {
 
 /* ------------------------- Loader publik ------------------------- */
 
+function pipelineOfRow(r: typeof schema.pos.$inferSelect): PipelineDetail {
+  return {
+    spkNo: r.spkNo, materialStatus: r.materialStatus, qcStatus: r.qcStatus,
+    qcRejectTarget: r.qcRejectTarget, packingStatus: r.packingStatus,
+    receivedAt: r.receivedAt, hppValidatedAt: r.hppValidatedAt, invoiceStatus: r.invoiceStatus,
+    designAccCustomerAt: r.designAccCustomerAt, designAccCustomerBy: r.designAccCustomerBy,
+    designAccPrintAt: r.designAccPrintAt, designAccPrintBy: r.designAccPrintBy,
+    spkIssuedAt: r.spkIssuedAt, spkIssuedBy: r.spkIssuedBy, materialNote: r.materialNote,
+    qcOfficerUsername: r.qcOfficerUsername, qcOfficerName: r.qcOfficerName,
+    deliveryNoteNo: r.deliveryNoteNo, qcPassQty: r.qcPassQty, qcRejectQty: r.qcRejectQty,
+    qcReason: r.qcReason, qcAt: r.qcAt, qcBy: r.qcBy, qcRejectDecision: r.qcRejectDecision,
+    packingNote: "", deliveryNoteAt: r.deliveryNoteAt, shippedBy: r.shippedBy,
+    receivedBy: r.receivedBy, receiverName: r.receiverName, hppValidatedBy: r.hppValidatedBy,
+    customerInvoiceNo: r.customerInvoiceNo, invoiceIssuedAt: r.invoiceIssuedAt,
+    paidAt: r.paidAt, complaint: r.complaint, closedAt: r.closedAt,
+  };
+}
+
 export async function loadPos(): Promise<PoView[]> {
   if (db) {
     try {
@@ -297,6 +414,7 @@ export async function loadPos(): Promise<PoView[]> {
               note: s.note,
               vendorNote: s.vendorNote,
             })),
+          pipelineOfRow(r),
         ),
       );
     } catch {
@@ -335,10 +453,11 @@ export async function loadPoDetail(id: string): Promise<PoDetail | null> {
         note: s.note,
         vendorNote: s.vendorNote,
       }));
-      const [usageRows, invRows, hppRows] = await Promise.all([
+      const [usageRows, invRows, hppRows, eventRows] = await Promise.all([
         db.select().from(schema.materialUsages).where(eq(schema.materialUsages.poId, id)),
         db.select().from(schema.vendorInvoices).where(eq(schema.vendorInvoices.poId, id)),
         db.select().from(schema.hppRegisters).where(eq(schema.hppRegisters.poId, id)).limit(1),
+        db.select().from(schema.poStageEvents).where(eq(schema.poStageEvents.poId, id)).orderBy(asc(schema.poStageEvents.id)),
       ]);
       const detail = buildDetailFromParts(
         {
@@ -374,6 +493,13 @@ export async function loadPoDetail(id: string): Promise<PoDetail | null> {
         }),
         hppRows[0] ? { shippingCost: hppRows[0].shippingCost, otherCost: hppRows[0].otherCost, note: hppRows[0].note } : { shippingCost: 0, otherCost: 0, note: "" },
         stageRows.map((s) => s.id),
+        pipelineOfRow(r),
+        eventRows.map((e) => ({
+          id: e.id, stage: e.stage, stageKey: e.stageKey, event: e.event,
+          fromValue: e.fromValue, toValue: e.toValue, actorName: e.actorName,
+          actorRole: e.actorRole, note: e.note,
+          createdAt: e.createdAt.toISOString(),
+        })),
       );
       return detail;
     } catch {
@@ -391,6 +517,8 @@ function buildDetailFromParts(
   invoices: PoDetail["invoices"],
   hppRow: { shippingCost: number; otherCost: number; note: string },
   stageIds: number[],
+  pipeline: PipelineDetail,
+  events: PoEventView[],
 ): PoDetail {
   const hpp = computeHpp({
     qty: p.qty,
@@ -400,7 +528,9 @@ function buildDetailFromParts(
     otherCost: hppRow.otherCost,
   });
   return {
-    ...poView(p, stages),
+    ...poView(p, stages, pipeline),
+    pipeline,
+    events,
     stages: stages.map((s, i) => stageView(s, stageIds[i] ?? i + 1)),
     usages,
     invoices,

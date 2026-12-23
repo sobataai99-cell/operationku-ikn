@@ -15,6 +15,13 @@
       "when": 1797943284858,
       "tag": "0001_login_hak_akses",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797988875751,
+      "tag": "0002_pipeline_9_tahap",
+      "breakpoints": true
     }
   ]
 }

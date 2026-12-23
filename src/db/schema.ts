@@ -112,6 +112,63 @@ export const pos = pgTable("pos", {
   notes: text("notes").notNull().default(""),
   isExample: boolean("is_example").notNull().default(false),
   createdAt: timestamp("created_at").defaultNow().notNull(),
+  /* ── Pipeline 9 tahap swimlane (tahap 2, 2026-12-23) ──────────────────
+   * 1 PO tercatat → 2 Desain & SPK → 3 Kesiapan bahan → 4 Cetak →
+   * 5 Finishing → 6 QC → 7 Packing & kirim → 8 Validasi HPP →
+   * 9 Faktur/tagih/bayar pantau. pipeline_stage = tahap aktif (1-9,
+   * 10 = semua selesai/lunas), dihitung ulang tiap aksi pipeline. */
+  pipelineStage: integer("pipeline_stage").notNull().default(2),
+  designAccCustomerAt: text("design_acc_customer_at").notNull().default(""),
+  designAccCustomerBy: text("design_acc_customer_by").notNull().default(""),
+  designAccPrintAt: text("design_acc_print_at").notNull().default(""),
+  designAccPrintBy: text("design_acc_print_by").notNull().default(""),
+  spkNo: text("spk_no").notNull().default(""),
+  spkIssuedAt: text("spk_issued_at").notNull().default(""),
+  spkIssuedBy: text("spk_issued_by").notNull().default(""),
+  materialStatus: text("material_status").notNull().default("cek_stok"), // cek_stok | perlu_pesan | stok_cukup | siap | dititipkan
+  materialNote: text("material_note").notNull().default(""),
+  qcOfficerUsername: text("qc_officer_username").notNull().default("humam"),
+  qcOfficerName: text("qc_officer_name").notNull().default("Humam"),
+  qcStatus: text("qc_status").notNull().default("menunggu"), // menunggu | lolos | reject | perbaikan
+  qcPassQty: integer("qc_pass_qty").notNull().default(0),
+  qcRejectQty: integer("qc_reject_qty").notNull().default(0),
+  qcReason: text("qc_reason").notNull().default(""),
+  qcAt: text("qc_at").notNull().default(""),
+  qcBy: text("qc_by").notNull().default(""),
+  qcRejectDecision: text("qc_reject_decision").notNull().default(""),
+  qcRejectTarget: text("qc_reject_target").notNull().default(""), // cetak | finishing | qc
+  packingStatus: text("packing_status").notNull().default("belum"), // belum | packing | terjadwal | surat_jalan | terkirim | diterima
+  deliveryNoteNo: text("delivery_note_no").notNull().default(""),
+  deliveryNoteAt: text("delivery_note_at").notNull().default(""),
+  shippedBy: text("shipped_by").notNull().default(""),
+  receivedAt: text("received_at").notNull().default(""),
+  receivedBy: text("received_by").notNull().default(""),
+  receiverName: text("receiver_name").notNull().default(""),
+  hppValidatedAt: text("hpp_validated_at").notNull().default(""),
+  hppValidatedBy: text("hpp_validated_by").notNull().default(""),
+  invoiceStatus: text("invoice_status").notNull().default("belum"), // belum | siap_tagih | terbit | sebagian | lunas
+  customerInvoiceNo: text("customer_invoice_no").notNull().default(""),
+  invoiceIssuedAt: text("invoice_issued_at").notNull().default(""),
+  paidAt: text("paid_at").notNull().default(""),
+  complaint: text("complaint").notNull().default(""),
+  closedAt: text("closed_at").notNull().default(""),
+});
+
+/** Riwayat kejadian pipeline per PO — siapa, kapan, dari apa menjadi apa. */
+export const poStageEvents = pgTable("po_stage_events", {
+  id: serial("id").primaryKey(),
+  poId: text("po_id")
+    .notNull()
+    .references(() => pos.id),
+  stage: integer("stage").notNull(), // 1-9
+  stageKey: text("stage_key").notNull(), // po | desain | bahan | cetak | finishing | qc | kirim | validasi | faktur
+  event: text("event").notNull(), // kalimat kejadian bahasa awam
+  fromValue: text("from_value").notNull().default(""),
+  toValue: text("to_value").notNull().default(""),
+  actorName: text("actor_name").notNull().default(""),
+  actorRole: text("actor_role").notNull().default(""),
+  note: text("note").notNull().default(""),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
 /** Satu tahap produksi dalam satu PO. Urutan custom per PO. */

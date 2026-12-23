@@ -6,6 +6,7 @@ import * as schema from "@/db/schema";
 import { can, moduleLevel } from "@/lib/rbac";
 import { parsePoFile, type ParsedPoRow } from "@/lib/po-import";
 import { todayIso } from "@/lib/format";
+import { getSessionUser } from "@/lib/auth";
 
 /**
  * Aksi halaman Pesanan (PO): pratinjau + impor templat (Amir 2026-12-23).
@@ -117,6 +118,12 @@ export async function importPos(formData: FormData): Promise<PoImportResult> {
         isExample: false,
       });
       await db.insert(schema.hppRegisters).values({ poId: r.id, shippingCost: 0, otherCost: 0 });
+      const actor = await getSessionUser();
+      await db.insert(schema.poStageEvents).values({
+        poId: r.id, stage: 1, stageKey: "po",
+        event: "PO tercatat dari impor templat — masuk pipeline tahap Desain & SPK",
+        actorName: actor?.name ?? "", actorRole: actor?.role ?? "",
+      });
       result.masuk++;
     } catch (e) {
       result.gagal++;

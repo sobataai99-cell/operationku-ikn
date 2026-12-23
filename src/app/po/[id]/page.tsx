@@ -1,24 +1,52 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { loadPoDetail, loadProcesses, loadVendors, loadMaterials, STAGE_LABEL } from "@/lib/data";
-import { addInvoice, markPoShipped, saveHpp, updateStage, useMaterial } from "@/app/actions";
+import { addInvoice, saveHpp, updateStage, useMaterial } from "@/app/actions";
 import { Card, CardBody, CardHeader, Money, PageTitle, PoStatusBadge, StageBadge, btnGhost, btnPrimary, inputCls, labelCls } from "@/components/ui";
 import { MasterSearch } from "@/components/MasterSearch";
 import { AddStageForm } from "@/components/StageForms";
 import { formatDate } from "@/lib/format";
-import { hasDb } from "@/db";
+import { db, hasDb } from "@/db";
+import * as schema from "@/db/schema";
+import { getSessionUser } from "@/lib/auth";
+import { PipelinePanel } from "./PipelinePanel";
+import { stageLabel } from "@/lib/pipeline";
 
 const STAGE_OPTIONS = ["dikirim", "diterima", "dikerjakan", "selesai", "lanjut"] as const;
 
-export default async function PoDetailPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function PoDetailPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ pesan?: string; galat?: string }>;
+}) {
   const { id } = await params;
-  const [detail, processes, vendors, bahan] = await Promise.all([
+  const { pesan, galat } = await searchParams;
+  const [detail, processes, vendors, bahan, user] = await Promise.all([
     loadPoDetail(id),
     loadProcesses(),
     loadVendors(),
     loadMaterials(),
+    getSessionUser(),
   ]);
   if (!detail) notFound();
+  const role = user?.role ?? "";
+  const canRole = (...roles: string[]) => role === "Admin" || roles.includes(role);
+  const canVendorStage = canRole("Koordinator Vendor", "Admin Produksi");
+  const canAddStage = canRole("Koordinator Vendor");
+  const canMaterial = canRole("Purchasing", "Koordinator Vendor");
+  const canInvoice = canRole("Finance", "Koordinator Vendor");
+  const canHpp = canRole("Finance");
+  let users: { name: string; username: string; role: string }[] = [
+    { name: "Humam", username: "humam", role: "Koordinator Vendor" },
+  ];
+  if (db) {
+    try {
+      const rows = await db.select().from(schema.users);
+      users = rows.filter((u) => u.active).map((u) => ({ name: u.name, username: u.username, role: u.role }));
+    } catch { /* pakai bawaan */ }
+  }
   const links = vendors.flatMap((v) =>
     v.processes.map((p) => ({
       processId: processes.find((x) => x.name === p.name)?.id ?? 0,
@@ -41,6 +69,34 @@ export default async function PoDetailPage({ params }: { params: Promise<{ id: s
         <PoStatusBadge status={detail.status} />
       </div>
       {detail.notes && <p className="mb-4 text-sm text-slate-600">{detail.notes}</p>}
+      {pesan && <p className="mb-4 rounded-xl bg-emerald-100 px-4 py-2.5 text-sm font-semibold text-emerald-900">{pesan}</p>}
+      {galat && <p className="mb-4 rounded-xl bg-rose-100 px-4 py-2.5 text-sm font-semibold text-rose-900">{galat}</p>}
+
+      <PipelinePanel detail={detail} user={user} users={users} />
+
+      {/* Riwayat kejadian pipeline */}
+      <Card className="mb-4">
+        <CardHeader title="Riwayat kejadian — siapa, kapan, apa" sub="Semua perubahan tahap tercatat; tahap vendor ikut masuk di sini." />
+        <CardBody>
+          {detail.events.length === 0 && <p className="text-sm text-slate-500">Belum ada kejadian tercatat.</p>}
+          <ol className="space-y-2">
+            {[...detail.events].reverse().map((e) => (
+              <li key={e.id} className="flex gap-3 text-sm">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-blue-800 text-[11px] font-bold text-white">{e.stage}</span>
+                <div className="min-w-0">
+                  <p className="font-semibold text-slate-900">{e.event}</p>
+                  <p className="text-xs text-slate-500">
+                    Tahap {e.stage} {stageLabel(e.stage)} • {e.actorName || "Sistem"}{e.actorRole ? ` (${e.actorRole})` : ""} •{" "}
+                    {new Date(e.createdAt).toLocaleString("id-ID", { timeZone: "Asia/Jakarta" })}
+                    {e.fromValue || e.toValue ? ` • ${e.fromValue || "—"} → ${e.toValue || "—"}` : ""}
+                  </p>
+                  {e.note && <p className="text-xs text-slate-600">{e.note}</p>}
+                </div>
+              </li>
+            ))}
+          </ol>
+        </CardBody>
+      </Card>
 
       {/* Garis riwayat tahap */}
       <Card className="mb-4">
@@ -72,6 +128,7 @@ export default async function PoDetailPage({ params }: { params: Promise<{ id: s
                 {s.note && <p className="text-sm text-slate-600">Catatan: {s.note}</p>}
                 {s.vendorNote && <p className="text-sm text-slate-600">Catatan vendor: {s.vendorNote}</p>}
 
+                {canVendorStage && (
                 <details className="mt-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
                   <summary className="cursor-pointer text-sm font-semibold">Update tahap ini</summary>
                   <form action={async (fd) => { "use server"; await updateStage(fd); }} className="mt-3 grid gap-3 sm:grid-cols-2">
@@ -115,6 +172,7 @@ export default async function PoDetailPage({ params }: { params: Promise<{ id: s
                     </div>
                   </form>
                 </details>
+                )}
               </div>
             </li>
           ))}
@@ -123,27 +181,17 @@ export default async function PoDetailPage({ params }: { params: Promise<{ id: s
           Total waktu: {detail.totalDays !== null ? `${detail.totalDays} hari` : "belum selesai"} • Total reject: {detail.totalReject}
         </p>
 
+        {canAddStage && (
         <details className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-3">
-          <summary className="cursor-pointer text-sm font-semibold">+ Tambah / sisipkan tahap (urutan custom per PO)</summary>
+          <summary className="cursor-pointer text-sm font-semibold">+ Tambah / sisipkan tahap (tahapan ditentukan Basith/Humam)</summary>
           <p className="mt-1 text-xs text-slate-500">
             Cetak dan Pond selalu ada, proses lain boleh ditambah atau dilewati sesuai produk. Pilihan vendor hanya menampilkan vendor yang bisa
             mengerjakan proses itu.
           </p>
           <AddStageForm poId={detail.id} processes={processes} links={links} disabled={!hasDb} />
         </details>
-
-        {detail.status !== "terkirim" && (
-          <form action={async (fd) => { "use server"; await markPoShipped(fd); }} className="mt-4 flex flex-wrap items-end gap-2">
-            <input type="hidden" name="poId" value={detail.id} />
-            <div>
-              <label className={labelCls}>Tanggal kirim ke pelanggan</label>
-              <input name="shipDate" type="date" className={inputCls} />
-            </div>
-            <button type="submit" className={btnPrimary} disabled={!hasDb}>
-              Tandai terkirim
-            </button>
-          </form>
         )}
+
         </CardBody>
       </Card>
 
@@ -165,6 +213,7 @@ export default async function PoDetailPage({ params }: { params: Promise<{ id: s
               </li>
             ))}
           </ul>
+          {canMaterial && (
           <details className="mt-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
             <summary className="cursor-pointer text-sm font-semibold">+ Catat pemakaian bahan</summary>
             <form action={async (fd) => { "use server"; await useMaterial(fd); }} className="mt-3 grid gap-3">
@@ -200,6 +249,7 @@ export default async function PoDetailPage({ params }: { params: Promise<{ id: s
               </button>
             </form>
           </details>
+          )}
           </CardBody>
         </Card>
 
@@ -222,6 +272,7 @@ export default async function PoDetailPage({ params }: { params: Promise<{ id: s
               </li>
             ))}
           </ul>
+          {canInvoice && (
           <details className="mt-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
             <summary className="cursor-pointer text-sm font-semibold">+ Catat invoice vendor</summary>
             <form action={async (fd) => { "use server"; await addInvoice(fd); }} className="mt-3 grid gap-3 sm:grid-cols-2">
@@ -269,6 +320,7 @@ export default async function PoDetailPage({ params }: { params: Promise<{ id: s
               </div>
             </form>
           </details>
+          )}
           </CardBody>
         </Card>
       </div>
@@ -351,6 +403,7 @@ export default async function PoDetailPage({ params }: { params: Promise<{ id: s
             </tbody>
           </table>
         </div>
+        {canHpp && (
         <form action={async (fd) => { "use server"; await saveHpp(fd); }} className="mt-4 flex flex-wrap items-end gap-3">
           <input type="hidden" name="poId" value={detail.id} />
           <div>
@@ -369,6 +422,7 @@ export default async function PoDetailPage({ params }: { params: Promise<{ id: s
             Simpan ongkir &amp; biaya lain
           </button>
         </form>
+        )}
         <Link href="/hpp" className={btnGhost + " mt-4 inline-block"}>
           Lihat semua Register HPP →
         </Link>
