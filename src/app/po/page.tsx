@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { loadPos, type PoView } from "@/lib/data";
-import { Card, Field, PageTitle, PoStatusBadge, filterBarCls, inputCls, resetBtnCls, stickyTopCls } from "@/components/ui";
+import { Card, Field, PoStatusBadge, filterBarCls, inputCls, resetBtnCls, stickyTopCls } from "@/components/ui";
 import { AutoSearchInput, AutoSelect } from "@/components/AutoFilter";
 import { formatDate } from "@/lib/format";
 import { hasDb } from "@/db";
@@ -123,34 +123,42 @@ export default async function PoListPage({
   return (
     <div>
       <div className={stickyTopCls}>
-        <PageTitle
-          title="Pesanan (PO)"
-          sub="Semua PO: nomor PO, pelanggan, produk, jumlah, posisi terakhir, dan status. Klik kepala kolom untuk menyortir."
-          action={
-            <div className="flex flex-col items-end gap-1">
-              {bolehKelola && <PoInputButtons hasDb={hasDb} />}
-              {/* Keterangan sinkron sesuai log history (Amir 2026-12-24):
-                  upload templat = "sinkron manual", sinkron API Kledo =
-                  "otomatis". Yang ditampilkan kejadian paling baru. */}
-              <p className="text-right text-[11px] leading-tight text-slate-500">
-                {sync.kledo && (!sync.imporFile || sync.kledo.syncedAt >= sync.imporFile.syncedAt) ? (
-                  <>
-                    Sinkron Kledo: otomatis — terakhir {formatSyncTimeWib(sync.kledo.syncedAt)}
-                    {sync.kledo.lastPoNo && <> • PO terakhir {sync.kledo.lastPoNo}</>}
-                  </>
-                ) : sync.imporFile ? (
-                  <>
-                    Sinkron Kledo: sinkron manual — terakhir {formatSyncTimeWib(sync.imporFile.syncedAt)} •{" "}
-                    {sync.imporFile.poCount} PO masuk
-                    {sync.imporFile.lastPoNo && <> • PO terakhir {sync.imporFile.lastPoNo}</>}
-                  </>
-                ) : (
-                  <>Sinkron Kledo: belum pernah sinkron (otomatis belum terhubung).</>
-                )}
-              </p>
+        {/* Kepala halaman: judul kiri, dua tombol tetap pojok kanan atas
+            (Amir 2026-12-24 — jangan digeser ke tengah). */}
+        <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
+          <div className="min-w-0">
+            <h1 className="text-xl font-bold tracking-tight text-slate-900">Pesanan (PO)</h1>
+            <p className="mt-0.5 max-w-2xl text-xs leading-relaxed text-slate-600">
+              Semua PO: nomor PO, pelanggan, produk, jumlah, posisi terakhir, dan status. Klik kepala kolom untuk menyortir.
+            </p>
+          </div>
+          {bolehKelola && (
+            <div className="ml-auto shrink-0">
+              <PoInputButtons hasDb={hasDb} />
             </div>
-          }
-        />
+          )}
+        </div>
+
+        {/* Keterangan sinkron sesuai log history (Amir 2026-12-24): card
+            biru tersendiri, tulisan bold lebih besar. Upload templat =
+            "sinkron manual", sinkron API Kledo = "otomatis". Yang
+            ditampilkan kejadian paling baru. */}
+        <div className="mx-auto mb-2 w-fit max-w-full rounded-xl bg-gradient-to-r from-[#1d4ed8] to-[#1e40af] px-4 py-2 text-center text-[14px] leading-snug font-bold text-white shadow-[0_2px_8px_rgba(29,78,216,0.35)]">
+          {sync.kledo && (!sync.imporFile || sync.kledo.syncedAt >= sync.imporFile.syncedAt) ? (
+            <>
+              Sinkron Kledo: otomatis — terakhir {formatSyncTimeWib(sync.kledo.syncedAt)}
+              {sync.kledo.lastPoNo && <> • PO terakhir {sync.kledo.lastPoNo}</>}
+            </>
+          ) : sync.imporFile ? (
+            <>
+              Sinkron Kledo: sinkron manual — terakhir {formatSyncTimeWib(sync.imporFile.syncedAt)} •{" "}
+              {sync.imporFile.poCount} PO masuk
+              {sync.imporFile.lastPoNo && <> • PO terakhir {sync.imporFile.lastPoNo}</>}
+            </>
+          ) : (
+            <>Sinkron Kledo: belum pernah sinkron (otomatis belum terhubung).</>
+          )}
+        </div>
 
         <form method="get" className={filterBarCls}>
           <Field label="Cari">

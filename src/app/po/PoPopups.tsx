@@ -28,6 +28,10 @@ const btnOrange =
   "shrink-0 rounded-lg bg-gradient-to-r from-[#f97316] to-[#ea580c] px-3 py-1.5 text-xs font-bold whitespace-nowrap text-white shadow-[0_2px_8px_rgba(234,88,12,0.4)] hover:from-[#ea580c] hover:to-[#c2410c] sm:px-3.5 sm:text-sm";
 const btnGhost =
   "shrink-0 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold whitespace-nowrap text-slate-700 hover:bg-slate-50 sm:px-3.5 sm:text-sm";
+// Warna tombol kepala halaman PO perintah eksplisit Amir 2026-12-24:
+// Upload Data oranye, + Input PO biru (gradien biru kepala pop-up).
+const btnBlue =
+  "shrink-0 rounded-lg bg-gradient-to-r from-[#1d4ed8] to-[#1e40af] px-3 py-1.5 text-xs font-bold whitespace-nowrap text-white shadow-[0_2px_8px_rgba(29,78,216,0.4)] hover:from-[#1e40af] hover:to-[#1e3a8a] sm:px-3.5 sm:text-sm";
 
 function Popup({
   title,
@@ -179,10 +183,10 @@ export function PoInputButtons({ hasDb }: { hasDb: boolean }) {
   return (
     <>
       <div className="flex shrink-0 gap-2">
-        <button type="button" onClick={() => setOpen("upload")} className={btnGhost}>
+        <button type="button" onClick={() => setOpen("upload")} className={btnOrange}>
           Upload Data
         </button>
-        <button type="button" onClick={() => setOpen("input")} className={btnOrange}>
+        <button type="button" onClick={() => setOpen("input")} className={btnBlue}>
           + Input PO
         </button>
       </div>
