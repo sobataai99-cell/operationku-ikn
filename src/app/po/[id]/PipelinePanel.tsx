@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import type { PoDetail } from "@/lib/data";
 import { Card, CardBody, CardHeader, Field, btnGhost, btnPrimary, inputCls } from "@/components/ui";
 import { PipelineMarker } from "@/components/PipelineMarker";
+import { InputPopup } from "@/components/InputPopup";
 import {
   INVOICE_STATUS_LABEL,
   MATERIAL_STATUS_LABEL,
@@ -62,6 +63,52 @@ function PForm({
       <input type="hidden" name="aksi" value={aksi} />
       {children}
     </form>
+  );
+}
+
+/**
+ * Aksi pipeline yang ada isiannya: tombol aksi membuka pop-up gaya ERP
+ * (Amir 2026-12-23), bukan form inline. Hidden poId/aksi ikut terkirim
+ * dari dalam pop-up; gagal tetap terbuka dengan pesan server, berhasil
+ * menutup + refresh. Aksi satu-klik tanpa isian tetap PForm biasa.
+ */
+function PPopup({
+  poId,
+  aksi,
+  action,
+  buttonLabel,
+  title,
+  sub,
+  submitLabel,
+  variant,
+  gridClassName,
+  children,
+}: {
+  poId: string;
+  aksi: string;
+  action: (fd: FormData) => Promise<PipelineResult>;
+  buttonLabel: string;
+  title: string;
+  sub?: string;
+  submitLabel?: string;
+  variant?: "orange" | "ghost" | "small";
+  gridClassName?: string;
+  children: ReactNode;
+}) {
+  return (
+    <InputPopup
+      buttonLabel={buttonLabel}
+      title={title}
+      sub={sub}
+      submitLabel={submitLabel}
+      action={action}
+      variant={variant}
+      gridClassName={gridClassName}
+    >
+      <input type="hidden" name="poId" value={poId} />
+      <input type="hidden" name="aksi" value={aksi} />
+      {children}
+    </InputPopup>
   );
 }
 
@@ -173,7 +220,7 @@ export function PipelinePanel({
           <StageSection n={3} title="Kesiapan bahan — Okta (Purchasing)" active={stage === 3} done={pl.materialStatus === "siap" || pl.materialStatus === "dititipkan"}>
             <p>Status: <strong>{MATERIAL_STATUS_LABEL[pl.materialStatus] ?? pl.materialStatus}</strong>{pl.materialNote ? ` — ${pl.materialNote}` : ""}</p>
             {can("Purchasing") ? (
-              <PForm poId={detail.id} aksi="status-bahan" action={setMaterialStatus}>
+              <PPopup poId={detail.id} aksi="status-bahan" action={setMaterialStatus} buttonLabel="Ubah status bahan" title="Status kesiapan bahan" submitLabel="Simpan status bahan">
                 <Field label="Status bahan">
                   <select name="materialStatus" defaultValue={pl.materialStatus} className={inputCls}>
                     {Object.entries(MATERIAL_STATUS_LABEL).map(([v, label]) => (
@@ -184,8 +231,7 @@ export function PipelinePanel({
                 <Field label="Catatan">
                   <input name="materialNote" defaultValue={pl.materialNote} className={inputCls} placeholder="Mis. Duplek 350gr di Dasa AOP" />
                 </Field>
-                <button type="submit" className={btnPrimary}>Simpan status bahan</button>
-              </PForm>
+              </PPopup>
             ) : (
               <NoAccess who="Okta (Purchasing)" />
             )}
@@ -216,7 +262,8 @@ export function PipelinePanel({
               <p>Keputusan Basith: <strong>{pl.qcRejectDecision}</strong> (balik ke {pl.qcRejectTarget === "qc" ? "QC ulang" : pl.qcRejectTarget})</p>
             )}
             {can("Koordinator Vendor") && (
-              <PForm poId={detail.id} aksi="tunjuk-qc" action={assignQc}>
+              <div>
+              <PPopup poId={detail.id} aksi="tunjuk-qc" action={assignQc} buttonLabel="Tunjuk petugas QC" title="Tunjuk petugas QC" submitLabel="Simpan petugas QC" variant="ghost" gridClassName="sm:grid-cols-1">
                 <Field label="Petugas QC ditunjuk">
                   <select name="qcOfficerUsername" defaultValue={pl.qcOfficerUsername} className={inputCls}>
                     {users.map((u) => (
@@ -224,11 +271,12 @@ export function PipelinePanel({
                     ))}
                   </select>
                 </Field>
-                <button type="submit" className={btnGhost}>Tunjuk petugas QC</button>
-              </PForm>
+              </PPopup>
+              </div>
             )}
             {isQcOfficer && pl.qcStatus !== "lolos" && pl.qcStatus !== "reject" && pl.qcStatus !== "perbaikan" && (
-              <PForm poId={detail.id} aksi="hasil-qc" action={submitQc} className="grid gap-2 sm:grid-cols-4">
+              <div>
+              <PPopup poId={detail.id} aksi="hasil-qc" action={submitQc} buttonLabel="Input hasil QC" title="Hasil QC" submitLabel="Simpan hasil QC">
                 <Field label="Hasil QC *">
                   <select name="qcResult" className={inputCls} defaultValue="lolos">
                     <option value="lolos">Lolos</option>
@@ -244,13 +292,13 @@ export function PipelinePanel({
                 <Field label="Alasan (wajib bila reject)">
                   <input name="qcReason" className={inputCls} placeholder="Mis. warna meleset" />
                 </Field>
-                <button type="submit" className={btnPrimary}>Simpan hasil QC</button>
-              </PForm>
+              </PPopup>
+              </div>
             )}
             {!isQcOfficer && pl.qcStatus !== "lolos" && <NoAccess who={`${pl.qcOfficerName} (petugas QC ditunjuk)`} />}
             {pl.qcStatus === "reject" &&
               (can("Koordinator Vendor") ? (
-                <PForm poId={detail.id} aksi="keputusan-reject" action={qcRejectDecision} className="grid gap-2 sm:grid-cols-3">
+                <PPopup poId={detail.id} aksi="keputusan-reject" action={qcRejectDecision} buttonLabel="Input keputusan reject" title="Keputusan reject — Basith" submitLabel="Simpan keputusan reject">
                   <Field label="Barang balik ke *">
                     <select name="qcRejectTarget" className={inputCls} defaultValue="finishing">
                       <option value="cetak">Cetak (perbaikan)</option>
@@ -261,10 +309,7 @@ export function PipelinePanel({
                   <Field label="Keputusan Basith *">
                     <input name="qcRejectDecision" required className={inputCls} placeholder="Mis. sortir + lem ulang" />
                   </Field>
-                  <div className="flex items-end">
-                    <button type="submit" className={btnPrimary}>Simpan keputusan reject</button>
-                  </div>
-                </PForm>
+                </PPopup>
               ) : (
                 <NoAccess who="Basith (keputusan reject)" />
               ))}
@@ -309,18 +354,17 @@ export function PipelinePanel({
                   )}
                 </div>
                 {pl.packingStatus !== "terkirim" && pl.packingStatus !== "diterima" && (
-                  <PForm poId={detail.id} aksi="terkirim" action={packingAction}>
+                  <PPopup poId={detail.id} aksi="terkirim" action={packingAction} buttonLabel="Tandai terkirim" title="Tandai terkirim" submitLabel="Tandai terkirim" gridClassName="sm:grid-cols-1">
                     <input type="hidden" name="packingAction" value="terkirim" />
                     <Field label="Tanggal kirim">
                       <input name="shipDate" type="date" className={inputCls} />
                     </Field>
-                    <button type="submit" className={btnPrimary}>Tandai terkirim</button>
-                    {!pl.deliveryNoteNo && <span className="text-xs font-semibold text-rose-700">Gerbang: ditolak sebelum surat jalan ada.</span>}
-                    {pl.qcStatus !== "lolos" && <span className="text-xs font-semibold text-rose-700">Gerbang: ditolak sebelum QC lolos.</span>}
-                  </PForm>
+                    {!pl.deliveryNoteNo && <p className="text-xs font-semibold text-rose-700">Gerbang: ditolak sebelum surat jalan ada.</p>}
+                    {pl.qcStatus !== "lolos" && <p className="text-xs font-semibold text-rose-700">Gerbang: ditolak sebelum QC lolos.</p>}
+                  </PPopup>
                 )}
                 {pl.packingStatus === "terkirim" && (
-                  <PForm poId={detail.id} aksi="diterima" action={packingAction}>
+                  <PPopup poId={detail.id} aksi="diterima" action={packingAction} buttonLabel="Catat bukti terima" title="Bukti terima pelanggan" submitLabel="Catat bukti terima">
                     <input type="hidden" name="packingAction" value="diterima" />
                     <Field label="Diterima oleh">
                       <input name="receiverName" defaultValue={detail.customer} className={inputCls} />
@@ -328,8 +372,7 @@ export function PipelinePanel({
                     <Field label="Tanggal terima">
                       <input name="receivedAt" type="date" className={inputCls} />
                     </Field>
-                    <button type="submit" className={btnPrimary}>Catat bukti terima</button>
-                  </PForm>
+                  </PPopup>
                 )}
               </div>
             ) : (
@@ -368,14 +411,13 @@ export function PipelinePanel({
             {can("Admin SPK & Tagih", "Finance") ? (
               <div className="space-y-2">
                 {pl.invoiceStatus !== "terbit" && pl.invoiceStatus !== "sebagian" && pl.invoiceStatus !== "lunas" && (
-                  <PForm poId={detail.id} aksi="faktur-terbit" action={invoiceAction}>
+                  <PPopup poId={detail.id} aksi="faktur-terbit" action={invoiceAction} buttonLabel="Catat faktur terbit" title="Faktur Kledo terbit" sub="Faktur & piutang resmi tetap di Kledo — di sini hanya pantau." submitLabel="Catat faktur terbit" gridClassName="sm:grid-cols-1">
                     <input type="hidden" name="invoiceAction" value="terbit" />
                     <Field label="Nomor faktur Kledo *">
                       <input name="customerInvoiceNo" required className={inputCls} placeholder="INV/2026/..." />
                     </Field>
-                    <button type="submit" className={btnPrimary}>Catat faktur terbit</button>
-                    {!pl.hppValidatedAt && <span className="text-xs font-semibold text-rose-700">Gerbang: ditolak sebelum HPP divalidasi Finance.</span>}
-                  </PForm>
+                    {!pl.hppValidatedAt && <p className="text-xs font-semibold text-rose-700">Gerbang: ditolak sebelum HPP divalidasi Finance.</p>}
+                  </PPopup>
                 )}
                 {(pl.invoiceStatus === "terbit" || pl.invoiceStatus === "sebagian") && (
                   <div className="flex flex-wrap gap-2">
@@ -396,13 +438,12 @@ export function PipelinePanel({
               <NoAccess who="Nella/Finance (faktur & tagih)" />
             )}
             {can("Admin SPK & Tagih", "Finance", "Admin Produksi") && (
-              <PForm poId={detail.id} aksi="keluhan" action={invoiceAction}>
+              <PPopup poId={detail.id} aksi="keluhan" action={invoiceAction} buttonLabel="Catat keluhan pelanggan" title="Keluhan pelanggan" submitLabel="Simpan keluhan" variant="ghost" gridClassName="sm:grid-cols-1">
                 <input type="hidden" name="invoiceAction" value="keluhan" />
                 <Field label="Catat keluhan pelanggan">
                   <input name="complaint" className={inputCls} placeholder="Mis. 20 box penyok di perjalanan" />
                 </Field>
-                <button type="submit" className={btnGhost}>Simpan keluhan</button>
-              </PForm>
+              </PPopup>
             )}
           </StageSection>
         </div>

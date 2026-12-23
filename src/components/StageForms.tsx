@@ -1,31 +1,29 @@
 "use client";
 
 import { useState } from "react";
-import { addStageAction } from "@/app/actions";
-import { btnPrimary, inputCls, labelCls } from "@/components/ui";
+import { inputCls, labelCls } from "@/components/ui";
 
 export type ProcessOption = { id: number; name: string };
 export type VendorLink = { processId: number; vendorId: number; vendorName: string; starred: boolean };
 
 /**
- * Formulir tambah tahap: pilihan vendor otomatis hanya menampilkan vendor
- * yang bisa mengerjakan proses yang dipilih (dari Data Master).
+ * Isian formulir tambah tahap (di dalam pop-up InputPopup gaya ERP):
+ * pilihan vendor otomatis hanya menampilkan vendor yang bisa mengerjakan
+ * proses yang dipilih (dari Data Master).
  */
-export function AddStageForm({
+export function AddStageFields({
   poId,
   processes,
   links,
-  disabled,
 }: {
   poId: string;
   processes: ProcessOption[];
   links: VendorLink[];
-  disabled: boolean;
 }) {
   const [processId, setProcessId] = useState<number>(processes[0]?.id ?? 0);
   const vendors = links.filter((l) => l.processId === processId);
   return (
-    <form action={addStageAction} className="mt-3 grid gap-3 sm:grid-cols-3">
+    <>
       <input type="hidden" name="poId" value={poId} />
       <div>
         <label className={labelCls} htmlFor="processId">Proses</label>
@@ -55,11 +53,11 @@ export function AddStageForm({
           ))}
         </select>
       </div>
-      <div className="flex items-end">
-        <button type="submit" className={btnPrimary} disabled={disabled || vendors.length === 0}>
-          Tambah tahap
-        </button>
-      </div>
-    </form>
+      {vendors.length === 0 && (
+        <p className="text-xs font-semibold text-rose-700 sm:col-span-2">
+          Belum ada vendor untuk proses ini — hubungkan dulu di Data Master, baru tahap bisa ditambah.
+        </p>
+      )}
+    </>
   );
 }

@@ -437,9 +437,40 @@ export async function addVendor(formData: FormData): Promise<ActionResult> {
   if (!db) return noDb();
   const name = str(formData.get("name"));
   if (!name) return { ok: false, error: "Nama vendor wajib diisi." };
+  // Isian vendor (Amir 2026-12-23): nama, alamat, nama PIC, no PIC, dan
+  // jenis pekerjaan (boleh lebih dari satu) yang langsung jadi hubungan
+  // vendor–proses. Field lama "contact" tetap diterima sebagai no PIC.
+  const address = str(formData.get("address"));
+  const picName = str(formData.get("picName"));
+  const picPhone = str(formData.get("picPhone")) || str(formData.get("contact"));
+  const processIds = [
+    ...new Set(
+      formData
+        .getAll("processIds")
+        .map((v) => num(v))
+        .filter((id) => id > 0),
+    ),
+  ];
   try {
-    await db.insert(schema.vendors).values({ name, contact: str(formData.get("contact")) });
+    const [vendor] = await db
+      .insert(schema.vendors)
+      .values({ name, contact: picPhone, address, picName, picPhone })
+      .returning({ id: schema.vendors.id });
+    if (processIds.length > 0) {
+      const valid = await db
+        .select({ id: schema.processes.id })
+        .from(schema.processes)
+        .where(eq(schema.processes.active, true));
+      const validIds = new Set(valid.map((p) => p.id));
+      const rows = processIds
+        .filter((id) => validIds.has(id))
+        .map((processId) => ({ vendorId: vendor.id, processId, starred: false }));
+      if (rows.length > 0) await db.insert(schema.vendorProcesses).values(rows);
+    }
     revalidatePath("/master");
+    revalidatePath("/master/vendor");
+    revalidatePath("/master/proses");
+    revalidatePath("/master/hubungan");
     revalidatePath("/vendor");
     return { ok: true };
   } catch (e) {

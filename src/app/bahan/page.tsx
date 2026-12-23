@@ -1,12 +1,15 @@
 import { loadMaterials, loadVendors } from "@/lib/data";
 import { addConsignment, addMaterial, receiveMaterial } from "@/app/actions";
-import { Card, CardBody, CardHeader, Money, PageTitle, btnPrimary, inputCls, labelCls } from "@/components/ui";
+import { can, moduleLevel } from "@/lib/rbac";
+import { Card, CardBody, CardHeader, Field, Money, PageTitle, inputCls } from "@/components/ui";
+import { InputPopup } from "@/components/InputPopup";
 import { MasterSearch } from "@/components/MasterSearch";
 import { formatDate } from "@/lib/format";
 import { hasDb } from "@/db";
 
 export default async function BahanPage() {
   const [{ materials, movements, consignments }, vendors] = await Promise.all([loadMaterials(), loadVendors()]);
+  const bolehKelola = can(await moduleLevel("Bahan"), "kelola");
   const duplek = movements.filter((m) => m.materialSku === "DUPLEK-350");
 
   return (
@@ -14,6 +17,95 @@ export default async function BahanPage() {
       <PageTitle
         title="Bahan & Titipan"
         sub="Bahan baku dititipkan langsung di vendor awal / vendor cetak. Satu kali pengadaan tidak pasti habis untuk satu PO — sisanya tercatat di sini."
+        action={
+          bolehKelola && hasDb ? (
+            <div className="flex shrink-0 flex-wrap gap-2">
+              <InputPopup
+                buttonLabel="+ Bahan Baru"
+                title="Tambah bahan baru (SKU baru)"
+                submitLabel="Simpan bahan"
+                action={addMaterial}
+                variant="ghost"
+              >
+                <Field label="SKU *">
+                  <input name="sku" required className={inputCls} placeholder="mis. DUPLEK-250" />
+                </Field>
+                <Field label="Nama bahan *">
+                  <input name="name" required className={inputCls} placeholder="mis. Duplek 250gr" />
+                </Field>
+                <Field label="Satuan">
+                  <input name="unit" defaultValue="lembar" className={inputCls} />
+                </Field>
+              </InputPopup>
+              <InputPopup
+                buttonLabel="+ Titip ke Vendor"
+                title="Titip bahan ke vendor"
+                sub="Titipan bukan pembelian baru — stok tidak berubah, hanya pindah tempat ke vendor."
+                submitLabel="Simpan titipan"
+                action={addConsignment}
+                variant="ghost"
+              >
+                <Field label="Bahan">
+                  <select name="sku" className={inputCls}>
+                    {materials.map((m) => (
+                      <option key={m.sku} value={m.sku}>
+                        {m.name} — stok {m.qtyOnHand.toLocaleString("id-ID")} {m.unit}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="Vendor penerima">
+                  <MasterSearch
+                    name="vendorId"
+                    options={vendors.map((v) => ({ id: String(v.id), label: v.name }))}
+                    placeholder="Ketik nama vendor…"
+                    required
+                  />
+                </Field>
+                <Field label="Jumlah titip">
+                  <input name="qty" type="number" min="1" required className={inputCls} />
+                </Field>
+                <Field label="Tanggal">
+                  <input name="date" type="date" className={inputCls} />
+                </Field>
+                <div className="sm:col-span-2">
+                  <Field label="Catatan">
+                    <input name="note" className={inputCls} />
+                  </Field>
+                </div>
+              </InputPopup>
+              <InputPopup
+                buttonLabel="+ Bahan Masuk"
+                title="Bahan masuk (pembelian)"
+                submitLabel="Simpan bahan masuk"
+                action={receiveMaterial}
+              >
+                <div className="sm:col-span-2">
+                  <Field label="Bahan">
+                    <select name="sku" className={inputCls}>
+                      {materials.map((m) => (
+                        <option key={m.sku} value={m.sku}>
+                          {m.name} ({m.sku})
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                </div>
+                <Field label="Jumlah masuk">
+                  <input name="qty" type="number" min="1" required className={inputCls} />
+                </Field>
+                <Field label="Harga beli / satuan (Rp)">
+                  <input name="unitCost" type="number" min="0" required className={inputCls} />
+                </Field>
+                <div className="sm:col-span-2">
+                  <Field label="Catatan">
+                    <input name="note" className={inputCls} placeholder="mis. Pembelian dari Kledo" />
+                  </Field>
+                </div>
+              </InputPopup>
+            </div>
+          ) : undefined
+        }
       />
 
       <Card className="mb-4">
@@ -74,39 +166,8 @@ export default async function BahanPage() {
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
-          <CardHeader title="Bahan masuk (pembelian)" />
+          <CardHeader title="Riwayat masuk / pakai" />
           <CardBody>
-          <form action={async (fd) => { "use server"; await receiveMaterial(fd); }} className="grid gap-3">
-            <div>
-              <label className={labelCls}>Bahan</label>
-              <select name="sku" className={inputCls}>
-                {materials.map((m) => (
-                  <option key={m.sku} value={m.sku}>
-                    {m.name} ({m.sku})
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className={labelCls}>Jumlah masuk</label>
-                <input name="qty" type="number" min="1" required className={inputCls} />
-              </div>
-              <div>
-                <label className={labelCls}>Harga beli / satuan (Rp)</label>
-                <input name="unitCost" type="number" min="0" required className={inputCls} />
-              </div>
-            </div>
-            <div>
-              <label className={labelCls}>Catatan</label>
-              <input name="note" className={inputCls} placeholder="mis. Pembelian dari Kledo" />
-            </div>
-            <button type="submit" className={btnPrimary} disabled={!hasDb}>
-              Simpan bahan masuk
-            </button>
-          </form>
-
-          <h3 className="mt-5 mb-2 text-sm font-bold">Riwayat masuk / pakai</h3>
           <ul className="space-y-2 text-sm">
             {movements.map((m, i) => (
               <li key={i} className="border-b border-slate-100 pb-2 last:border-0">
@@ -155,67 +216,7 @@ export default async function BahanPage() {
             </table>
           </div>
 
-          <h3 className="mt-5 mb-2 text-sm font-bold">Titip bahan ke vendor</h3>
-          <p className="mb-3 text-sm text-slate-500">Titipan bukan pembelian baru — stok tidak berubah, hanya pindah tempat ke vendor.</p>
-          <form action={async (fd) => { "use server"; await addConsignment(fd); }} className="grid gap-3">
-            <div>
-              <label className={labelCls}>Bahan</label>
-              <select name="sku" className={inputCls}>
-                {materials.map((m) => (
-                  <option key={m.sku} value={m.sku}>
-                    {m.name} — stok {m.qtyOnHand.toLocaleString("id-ID")} {m.unit}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className={labelCls}>Vendor penerima</label>
-              <MasterSearch
-                name="vendorId"
-                options={vendors.map((v) => ({ id: String(v.id), label: v.name }))}
-                placeholder="Ketik nama vendor…"
-                required
-              />
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className={labelCls}>Jumlah titip</label>
-                <input name="qty" type="number" min="1" required className={inputCls} />
-              </div>
-              <div>
-                <label className={labelCls}>Tanggal</label>
-                <input name="date" type="date" className={inputCls} />
-              </div>
-            </div>
-            <div>
-              <label className={labelCls}>Catatan</label>
-              <input name="note" className={inputCls} />
-            </div>
-            <button type="submit" className={btnPrimary} disabled={!hasDb}>
-              Simpan titipan
-            </button>
-          </form>
-
-          <details className="mt-6 rounded-xl border border-slate-200 bg-slate-50 p-3">
-            <summary className="cursor-pointer text-sm font-semibold">+ Tambah bahan baru (SKU baru)</summary>
-            <form action={async (fd) => { "use server"; await addMaterial(fd); }} className="mt-3 grid gap-3">
-              <div>
-                <label className={labelCls}>SKU *</label>
-                <input name="sku" required className={inputCls} placeholder="mis. DUPLEK-250" />
-              </div>
-              <div>
-                <label className={labelCls}>Nama bahan *</label>
-                <input name="name" required className={inputCls} placeholder="mis. Duplek 250gr" />
-              </div>
-              <div>
-                <label className={labelCls}>Satuan</label>
-                <input name="unit" defaultValue="lembar" className={inputCls} />
-              </div>
-              <button type="submit" className={btnPrimary} disabled={!hasDb}>
-                Simpan bahan
-              </button>
-            </form>
-          </details>
+          <p className="mt-3 text-sm text-slate-500">Titipan bukan pembelian baru — stok tidak berubah, hanya pindah tempat ke vendor. Catat titipan baru lewat tombol + Titip ke Vendor di atas.</p>
           </CardBody>
         </Card>
       </div>

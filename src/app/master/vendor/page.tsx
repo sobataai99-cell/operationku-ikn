@@ -1,7 +1,10 @@
 import { loadProcesses, loadVendors } from "@/lib/data";
 import { addVendor, toggleVendor } from "@/app/actions";
-import { Card, CardBody, CardHeader, Field, PageTitle, btnGhost, btnPrimary, filterBarCls, inputCls, labelCls, resetBtnCls, stickyTopCls } from "@/components/ui";
+import { can, moduleLevel } from "@/lib/rbac";
+import { Card, CardBody, CardHeader, Field, PageTitle, btnGhost, filterBarCls, inputCls, resetBtnCls, stickyTopCls } from "@/components/ui";
 import { AutoSearchInput, AutoSelect } from "@/components/AutoFilter";
+import { InputPopup } from "@/components/InputPopup";
+import { MultiCheckDropdown } from "@/components/MultiCheckDropdown";
 import { hasDb } from "@/db";
 
 export default async function VendorMasterPage({
@@ -11,6 +14,7 @@ export default async function VendorMasterPage({
 }) {
   const sp = await searchParams;
   const [vendors, processes] = await Promise.all([loadVendors(), loadProcesses()]);
+  const bolehKelola = can(await moduleLevel("Data Master"), "kelola");
   const q = (sp.q ?? "").trim().toLowerCase();
   const prosesId = Number(sp.proses ?? 0);
   const prosesName = processes.find((p) => p.id === prosesId)?.name ?? "";
@@ -30,6 +34,39 @@ export default async function VendorMasterPage({
         <PageTitle
           title="Vendor"
           sub="Data Master › Vendor. Daftar semua vendor beserta proses yang bisa dikerjakan dan status aktifnya."
+          action={
+            bolehKelola && hasDb ? (
+              <InputPopup
+                buttonLabel="+ Tambah Vendor"
+                title="Tambah vendor baru"
+                sub="Jenis pekerjaan boleh dipilih lebih dari satu — langsung jadi hubungan vendor–proses."
+                submitLabel="Simpan vendor"
+                action={addVendor}
+              >
+                <Field label="Nama vendor *">
+                  <input name="name" required className={inputCls} placeholder="mis. Dasa Baru" />
+                </Field>
+                <Field label="Alamat">
+                  <input name="address" className={inputCls} placeholder="mis. Jl. Raya Rungkut No. 10, Surabaya" />
+                </Field>
+                <Field label="Nama PIC">
+                  <input name="picName" className={inputCls} placeholder="mis. Pak Budi" />
+                </Field>
+                <Field label="No PIC (telepon PIC)">
+                  <input name="picPhone" type="tel" className={inputCls} placeholder="mis. 0812xxxxxxx" />
+                </Field>
+                <div className="sm:col-span-2">
+                  <Field label="Jenis pekerjaan">
+                    <MultiCheckDropdown
+                      name="processIds"
+                      options={processes.map((p) => ({ id: String(p.id), label: p.name }))}
+                      placeholder="Pilih jenis pekerjaan (boleh lebih dari satu)…"
+                    />
+                  </Field>
+                </div>
+              </InputPopup>
+            ) : undefined
+          }
         />
 
         <form method="get" className={filterBarCls}>
@@ -62,7 +99,9 @@ export default async function VendorMasterPage({
         <CardBody>
         <ul className="space-y-2 text-sm">
           {filtered.length === 0 && <li className="text-slate-500">Tidak ada vendor yang cocok dengan filter.</li>}
-          {filtered.map((v) => (
+          {filtered.map((v) => {
+            const pic = [v.picName, v.picPhone].filter(Boolean).join(" · ");
+            return (
             <li key={v.id} className="flex items-center justify-between gap-2 border-b border-slate-100 pb-2 last:border-0">
               <span>
                 <strong>{v.name}</strong>
@@ -70,6 +109,14 @@ export default async function VendorMasterPage({
                 {!v.active && <span className="ml-2 rounded-full bg-slate-200 px-2 py-0.5 text-xs font-bold text-slate-600">Nonaktif</span>}
                 <br />
                 <span className="text-slate-500">{v.processes.map((p) => p.name).join(", ") || "Belum ada proses"}</span>
+                {(v.address || pic) && (
+                  <>
+                    <br />
+                    <span className="text-xs text-slate-500">
+                      {[v.address, pic && `PIC: ${pic}`].filter(Boolean).join(" • ")}
+                    </span>
+                  </>
+                )}
               </span>
               <form action={async (fd) => { "use server"; await toggleVendor(fd); }}>
                 <input type="hidden" name="id" value={v.id} />
@@ -79,24 +126,9 @@ export default async function VendorMasterPage({
                 </button>
               </form>
             </li>
-          ))}
+            );
+          })}
         </ul>
-        <details className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-3">
-          <summary className="cursor-pointer text-sm font-semibold">+ Tambah vendor baru</summary>
-          <form action={async (fd) => { "use server"; await addVendor(fd); }} className="mt-3 grid gap-3">
-            <div>
-              <label className={labelCls}>Nama vendor *</label>
-              <input name="name" required className={inputCls} placeholder="mis. Dasa Baru" />
-            </div>
-            <div>
-              <label className={labelCls}>Kontak / telepon</label>
-              <input name="contact" className={inputCls} />
-            </div>
-            <button type="submit" className={btnPrimary} disabled={!hasDb}>
-              Simpan vendor
-            </button>
-          </form>
-        </details>
         </CardBody>
       </Card>
       <p className="mt-4 text-sm text-slate-500">

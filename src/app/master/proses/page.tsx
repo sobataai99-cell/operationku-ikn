@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { loadProcesses, loadVendors } from "@/lib/data";
 import { addProcess } from "@/app/actions";
-import { Card, CardBody, CardHeader, Field, PageTitle, btnPrimary, filterBarCls, inputCls, labelCls, resetBtnCls, stickyTopCls } from "@/components/ui";
+import { can, moduleLevel } from "@/lib/rbac";
+import { Card, CardBody, CardHeader, Field, PageTitle, filterBarCls, inputCls, resetBtnCls, stickyTopCls } from "@/components/ui";
 import { AutoSearchInput } from "@/components/AutoFilter";
+import { InputPopup } from "@/components/InputPopup";
 import { hasDb } from "@/db";
 
 export default async function ProsesMasterPage({
@@ -12,6 +14,7 @@ export default async function ProsesMasterPage({
 }) {
   const sp = await searchParams;
   const [processes, vendors] = await Promise.all([loadProcesses(), loadVendors()]);
+  const bolehKelola = can(await moduleLevel("Data Master"), "kelola");
   const q = (sp.q ?? "").trim().toLowerCase();
   const prosesId = Number(sp.proses ?? 0);
 
@@ -25,6 +28,21 @@ export default async function ProsesMasterPage({
         <PageTitle
           title="Jenis proses"
           sub="Data Master › Jenis proses. Daftar proses produksi beserta jumlah vendor untuk tiap proses. Klik satu proses untuk melihat vendornya."
+          action={
+            bolehKelola && hasDb ? (
+              <InputPopup
+                buttonLabel="+ Tambah Proses"
+                title="Tambah jenis proses"
+                submitLabel="Simpan proses"
+                action={addProcess}
+                gridClassName="sm:grid-cols-1"
+              >
+                <Field label="Nama proses *">
+                  <input name="name" required className={inputCls} placeholder="mis. Emboss" />
+                </Field>
+              </InputPopup>
+            ) : undefined
+          }
         />
 
         <form method="get" className={filterBarCls}>
@@ -48,7 +66,13 @@ export default async function ProsesMasterPage({
             {filtered.map((p) => (
               <li key={p.id} className="flex items-center justify-between gap-2 border-b border-slate-100 pb-1 last:border-0">
                 <Link
-                  href={`/master/proses?proses=${p.id}${sp.q ? `&q=${encodeURIComponent(sp.q)}` : ""}`}
+                  // prefetch dimatikan: prefetch hanya mengambil shell
+                  // statis (panel masih kosong), klik harus mengambil
+                  // isi dinamisnya. Hash melompat ke panel hasil — di HP
+                  // panel ada di bawah daftar, tanpa lompat klik terkesan
+                  // tidak berfungsi (bug Amir 2026-12-23).
+                  prefetch={false}
+                  href={`/master/proses?proses=${p.id}${sp.q ? `&q=${encodeURIComponent(sp.q)}` : ""}#vendor-per-proses`}
                   className={`font-semibold ${selected?.id === p.id ? "text-blue-800 underline" : "text-slate-900 hover:text-blue-800"}`}
                 >
                   {p.name}
@@ -59,21 +83,10 @@ export default async function ProsesMasterPage({
               </li>
             ))}
           </ul>
-          <details className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-3">
-            <summary className="cursor-pointer text-sm font-semibold">+ Tambah jenis proses</summary>
-            <form action={async (fd) => { "use server"; await addProcess(fd); }} className="mt-3 grid gap-3">
-              <div>
-                <label className={labelCls}>Nama proses *</label>
-                <input name="name" required className={inputCls} placeholder="mis. Emboss" />
-              </div>
-              <button type="submit" className={btnPrimary} disabled={!hasDb}>
-                Simpan proses
-              </button>
-            </form>
-          </details>
           </CardBody>
         </Card>
 
+        <div id="vendor-per-proses" className="scroll-mt-44">
         <Card>
           <CardHeader title={selected ? `Vendor untuk: ${selected.name}` : "Vendor per proses"} />
           <CardBody>
@@ -99,6 +112,7 @@ export default async function ProsesMasterPage({
           )}
           </CardBody>
         </Card>
+        </div>
       </div>
     </div>
   );

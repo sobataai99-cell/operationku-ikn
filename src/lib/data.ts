@@ -139,6 +139,9 @@ export type PoDetail = PoView & {
 export type VendorView = {
   id: number;
   name: string;
+  address: string;
+  picName: string;
+  picPhone: string;
   processes: { name: string; starred: boolean }[];
   active: boolean;
   queue: { poId: string; product: string; process: string; status: seed.StageStatus; dateIn: string; daysRunning: number | null }[];
@@ -382,7 +385,7 @@ function seedVendors(): VendorView[] {
       avgDays: Math.round((days.reduce((a, b) => a + b, 0) / days.length) * 10) / 10,
       count: days.length,
     }));
-    return { id: i + 1, name, processes, active: true, queue, history, avgDaysByProcess };
+    return { id: i + 1, name, address: "", picName: "", picPhone: "", processes, active: true, queue, history, avgDaysByProcess };
   });
 }
 
@@ -627,6 +630,9 @@ export async function loadVendors(): Promise<VendorView[]> {
         return {
           id: v.id,
           name: v.name,
+          address: v.address ?? "",
+          picName: v.picName ?? "",
+          picPhone: v.picPhone ?? v.contact ?? "",
           processes,
           active: v.active,
           queue,

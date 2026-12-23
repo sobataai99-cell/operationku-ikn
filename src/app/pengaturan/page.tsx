@@ -3,14 +3,17 @@ import { connection } from "next/server";
 import { redirect } from "next/navigation";
 import { loadSettings } from "@/lib/data";
 import { saveKledoSettings } from "@/app/actions";
-import { moduleLevel } from "@/lib/rbac";
-import { Card, CardBody, CardHeader, PageTitle, btnPrimary, inputCls, labelCls } from "@/components/ui";
+import { can, moduleLevel } from "@/lib/rbac";
+import { Card, CardBody, CardHeader, Field, PageTitle, inputCls } from "@/components/ui";
+import { InputPopup } from "@/components/InputPopup";
 import { hasDb } from "@/db";
 
 export default async function PengaturanPage() {
   await connection();
   // Menu Pengaturan hanya untuk role yang levelnya bukan "none".
-  if ((await moduleLevel("Pengaturan")) === "none") redirect("/");
+  const levelPengaturan = await moduleLevel("Pengaturan");
+  if (levelPengaturan === "none") redirect("/");
+  const bolehKelola = can(levelPengaturan, "kelola");
   const settings = await loadSettings();
   const subdomain = settings.kledo_subdomain ?? "";
   const apiStatus = settings.kledo_api_status ?? "belum-disambung";
@@ -44,21 +47,27 @@ export default async function PengaturanPage() {
               masuk ke OperationKu tanpa input ulang. Token API tidak dikirim lewat chat dan tidak disimpan di aplikasi ini — saat waktunya,
               token dimasukkan lewat form aman di server.
             </p>
-            <form action={async (fd) => { "use server"; await saveKledoSettings(fd); }} className="mt-3 flex flex-wrap items-end gap-2">
-              <div>
-                <label className={labelCls} htmlFor="subdomain">Subdomain Kledo IKN</label>
-                <input
-                  id="subdomain"
-                  name="subdomain"
-                  defaultValue={subdomain}
-                  placeholder="mis. ikn"
-                  className={inputCls}
-                />
-              </div>
-              <button type="submit" className={btnPrimary} disabled={!hasDb}>
-                Simpan subdomain
-              </button>
-            </form>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <span className="text-sm text-slate-600">
+                Subdomain Kledo IKN:{" "}
+                <strong className="text-slate-900">{subdomain || "belum diisi"}</strong>
+              </span>
+              {bolehKelola && hasDb && (
+                <InputPopup
+                  buttonLabel="Ubah subdomain"
+                  title="Subdomain Kledo IKN"
+                  sub="Bagian depan alamat Kledo, mis. ikn dari ikn.app.kledo.com."
+                  submitLabel="Simpan subdomain"
+                  action={saveKledoSettings}
+                  variant="ghost"
+                  gridClassName="sm:grid-cols-1"
+                >
+                  <Field label="Subdomain Kledo IKN">
+                    <input name="subdomain" defaultValue={subdomain} placeholder="mis. ikn" className={inputCls} />
+                  </Field>
+                </InputPopup>
+              )}
+            </div>
             <p className="mt-2 text-xs text-slate-500">
               Subdomain adalah bagian depan alamat Kledo mereka (mis. <code>ikn</code> dari <code>ikn.app.kledo.com</code>). Masih menunggu
               dari IKN.

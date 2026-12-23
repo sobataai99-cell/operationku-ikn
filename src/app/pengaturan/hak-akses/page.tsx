@@ -5,7 +5,8 @@ import { db, hasDb } from "@/db";
 import * as schema from "@/db/schema";
 import { LEVELS, MODULES, pengaturanManager } from "@/lib/rbac";
 import { addRole, savePermissionMatrix } from "@/app/actions-users";
-import { Card, CardBody, CardHeader, PageTitle, btnGhost, btnPrimary, inputCls, labelCls } from "@/components/ui";
+import { Card, CardBody, CardHeader, Field, PageTitle, btnPrimary, inputCls } from "@/components/ui";
+import { InputPopup } from "@/components/InputPopup";
 
 /**
  * Pengaturan → Hak Akses: matriks role × modul (pola ERP).
@@ -36,6 +37,20 @@ export default async function HakAksesPage({
       <PageTitle
         title="Hak Akses"
         sub="Siapa boleh apa. Tiap role diatur levelnya per menu: Tidak bisa (menu tidak tampil), Lihat, Kelola, Approve, Penuh."
+        action={
+          <InputPopup
+            buttonLabel="+ Tambah Role"
+            title="Tambah role"
+            sub="Role baru mulai dari semua menu Tidak bisa — atur levelnya di matriks di bawah, lalu pasang ke pengguna di halaman Pengguna."
+            submitLabel="Tambah role"
+            gridClassName="sm:grid-cols-1"
+            action={async (fd) => { "use server"; await addRole(fd); }}
+          >
+            <Field label="Nama role">
+              <input name="name" required placeholder="mis. QC" className={inputCls} />
+            </Field>
+          </InputPopup>
+        }
       />
       {pesan && (
         <p className="mb-4 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm font-semibold text-blue-900">
@@ -43,7 +58,7 @@ export default async function HakAksesPage({
         </p>
       )}
 
-      <Card className="mb-4">
+      <Card>
         <CardHeader title="Matriks hak akses" sub="Ubah level yang perlu, lalu tekan Simpan matriks. Menu tiap orang langsung mengikuti." />
         <CardBody>
           <form action={savePermissionMatrix}>
@@ -90,18 +105,6 @@ export default async function HakAksesPage({
         </CardBody>
       </Card>
 
-      <Card>
-        <CardHeader title="Tambah role" sub="Role baru mulai dari semua menu Tidak bisa — atur levelnya di matriks di atas, lalu pasang ke pengguna di halaman Pengguna." />
-        <CardBody>
-          <form action={addRole} className="flex flex-wrap items-end gap-2">
-            <div className="min-w-48 flex-1 sm:max-w-xs">
-              <label className={labelCls} htmlFor="roleName">Nama role</label>
-              <input id="roleName" name="name" required placeholder="mis. QC" className={inputCls} />
-            </div>
-            <button type="submit" className={btnGhost}>Tambah role</button>
-          </form>
-        </CardBody>
-      </Card>
     </div>
   );
 }

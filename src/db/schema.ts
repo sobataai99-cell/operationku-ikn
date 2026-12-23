@@ -30,7 +30,13 @@ export const processes = pgTable("processes", {
 export const vendors = pgTable("vendors", {
   id: serial("id").primaryKey(),
   name: text("name").notNull().unique(), // mis. "Dasa AOP"
+  // Kontak lama (satu kolom bebas); sejak 2026-12-23 dipecah jadi
+  // alamat + nama PIC + no PIC di bawah, contact tetap disimpan
+  // (diisi no PIC) supaya data lama tidak hilang.
   contact: text("contact").notNull().default(""),
+  address: text("address").notNull().default(""),
+  picName: text("pic_name").notNull().default(""),
+  picPhone: text("pic_phone").notNull().default(""),
   active: boolean("active").notNull().default(true),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
