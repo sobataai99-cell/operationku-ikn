@@ -7,9 +7,11 @@ import * as schema from "@/db/schema";
  *
  * Keterangan di halaman PO ("terakhir disinkron dengan APP Kledo kapan:
  * tanggal, jam, no PO terakhir") dibaca dari tabel sync_log — bukan
- * dikarang. Sinkron Kledo BELUM terhubung (menunggu contoh export +
- * subdomain IKN), jadi selama belum ada baris sumber "kledo",
- * keterangannya jujur: belum terhubung, belum pernah sinkron.
+ * dikarang. Bahasa Amir (2026-12-24): upload templat = "sinkron manual",
+ * sinkron API Kledo = "otomatis"; yang ditampilkan kejadian paling baru.
+ * Sinkron otomatis BELUM terhubung (menunggu contoh export + subdomain
+ * IKN), jadi selama belum ada baris sumber "kledo" keterangannya
+ * sinkron manual dari log impor-file terakhir.
  *
  * Modul sinkron Kledo kelak cukup memanggil recordKledoSync() sesudah
  * sinkron berhasil; keterangan di halaman PO langsung terisi sendiri.

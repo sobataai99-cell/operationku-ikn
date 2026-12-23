@@ -129,24 +129,23 @@ export default async function PoListPage({
           action={
             <div className="flex flex-col items-end gap-1">
               {bolehKelola && <PoInputButtons hasDb={hasDb} />}
-              {/* Keterangan sinkron sesuai log history (Amir 2026-12-24).
-                  Sinkron Kledo belum terhubung — jujur apa adanya sampai
-                  modul sinkron menulis log sumber "kledo". */}
+              {/* Keterangan sinkron sesuai log history (Amir 2026-12-24):
+                  upload templat = "sinkron manual", sinkron API Kledo =
+                  "otomatis". Yang ditampilkan kejadian paling baru. */}
               <p className="text-right text-[11px] leading-tight text-slate-500">
-                {sync.kledo ? (
+                {sync.kledo && (!sync.imporFile || sync.kledo.syncedAt >= sync.imporFile.syncedAt) ? (
                   <>
-                    Terakhir sinkron Kledo: {formatSyncTimeWib(sync.kledo.syncedAt)}
+                    Sinkron Kledo: otomatis — terakhir {formatSyncTimeWib(sync.kledo.syncedAt)}
                     {sync.kledo.lastPoNo && <> • PO terakhir {sync.kledo.lastPoNo}</>}
                   </>
-                ) : (
-                  <>Sinkron Kledo: belum terhubung — belum pernah sinkron.</>
-                )}
-                {sync.imporFile && (
-                  <span className="block">
-                    Impor file terakhir: {formatSyncTimeWib(sync.imporFile.syncedAt)} • {sync.imporFile.poCount} PO
-                    masuk
+                ) : sync.imporFile ? (
+                  <>
+                    Sinkron Kledo: sinkron manual — terakhir {formatSyncTimeWib(sync.imporFile.syncedAt)} •{" "}
+                    {sync.imporFile.poCount} PO masuk
                     {sync.imporFile.lastPoNo && <> • PO terakhir {sync.imporFile.lastPoNo}</>}
-                  </span>
+                  </>
+                ) : (
+                  <>Sinkron Kledo: belum pernah sinkron (otomatis belum terhubung).</>
                 )}
               </p>
             </div>
