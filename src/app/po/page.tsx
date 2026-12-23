@@ -7,6 +7,8 @@ import { hasDb } from "@/db";
 import { can, moduleLevel } from "@/lib/rbac";
 import { PoInputButtons } from "./PoPopups";
 import { PipelineMarker } from "@/components/PipelineMarker";
+import { PHASES, HOLDER_OPTIONS, phaseByKey } from "@/lib/pipeline";
+import { todayIso } from "@/lib/format";
 
 /**
  * Daftar PO bentuk tabel (Amir 2026-12-23): default yang masih berjalan,
@@ -35,14 +37,20 @@ function sortValue(p: PoView, key: SortKey): string | number {
 export default async function PoListPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; q?: string; sort?: string; dir?: string; perPage?: string; page?: string }>;
+  searchParams: Promise<{ status?: string; q?: string; sort?: string; dir?: string; perPage?: string; page?: string; fase?: string; penanggung?: string }>;
 }) {
   const params = await searchParams;
   const pos = await loadPos();
   const bolehKelola = can(await moduleLevel("Pesanan (PO)"), "kelola");
 
   const q = (params.q ?? "").trim().toLowerCase();
-  const status = params.status ?? "berjalan"; // default: yang masih berjalan
+  const fase = phaseByKey(params.fase ?? "");
+  const penanggung = HOLDER_OPTIONS.some((h) => h.key === params.penanggung) ? (params.penanggung as string) : "";
+  // Default status: yang masih berjalan. Bila datang dari papan fase /
+  // antrean penanggung jawab di dashboard (tanpa status eksplisit),
+  // status dianggap semua supaya PO fase itu benar-benar tampil
+  // (mis. fase Tagih & bayar isinya PO terkirim).
+  const status = params.status ?? (fase || penanggung ? "semua" : "berjalan");
   const sort: SortKey = SORT_KEYS.includes(params.sort as SortKey) ? (params.sort as SortKey) : "tanggal";
   const dir = params.dir === "asc" ? "asc" : params.dir === "desc" ? "desc" : sort === "tanggal" ? "desc" : "asc";
   const perPage = PER_PAGE_OPTIONS.includes(params.perPage as (typeof PER_PAGE_OPTIONS)[number])
@@ -50,8 +58,11 @@ export default async function PoListPage({
     : "50";
   const pageNum = Math.max(1, Number(params.page) || 1);
 
-  // Cari berfungsi ke semua status: bila kata cari terisi, filter status diabaikan.
+  // Cari berfungsi ke semua status: bila kata cari terisi, filter status
+  // diabaikan. Filter fase & penanggung jawab tetap berlaku bersama cari.
   const filtered = pos.filter((p) => {
+    if (fase && !(fase.stages as readonly number[]).includes(p.pipelineStage)) return false;
+    if (penanggung && p.queue?.holderKey !== penanggung) return false;
     if (q) return (p.id + " " + p.kledoNo + " " + p.customer + " " + p.product).toLowerCase().includes(q);
     if (status !== "semua" && p.status !== status) return false;
     return true;
@@ -77,6 +88,8 @@ export default async function PoListPage({
     const qs = new URLSearchParams();
     if (params.q) qs.set("q", params.q);
     if (params.status) qs.set("status", params.status);
+    if (params.fase) qs.set("fase", params.fase);
+    if (params.penanggung) qs.set("penanggung", params.penanggung);
     if (params.sort) qs.set("sort", params.sort);
     if (params.dir) qs.set("dir", params.dir);
     if (params.perPage) qs.set("perPage", params.perPage);
@@ -127,6 +140,22 @@ export default async function PoListPage({
               <option value="semua">Semua status</option>
             </AutoSelect>
           </Field>
+          <Field label="Fase">
+            <AutoSelect name="fase" defaultValue={fase?.key ?? ""} className={inputCls}>
+              <option value="">Semua fase</option>
+              {PHASES.map((f) => (
+                <option key={f.key} value={f.key}>{f.label}</option>
+              ))}
+            </AutoSelect>
+          </Field>
+          <Field label="Penanggung Jawab">
+            <AutoSelect name="penanggung" defaultValue={penanggung} className={inputCls}>
+              <option value="">Semua penanggung jawab</option>
+              {HOLDER_OPTIONS.map((h) => (
+                <option key={h.key} value={h.key}>{h.label}</option>
+              ))}
+            </AutoSelect>
+          </Field>
           <Field label="Per halaman">
             <AutoSelect name="perPage" defaultValue={perPage} className={inputCls}>
               <option value="50">50</option>
@@ -138,6 +167,12 @@ export default async function PoListPage({
           </Field>
           <a href="/po" className={resetBtnCls}>Reset</a>
           {q && <span className="self-center text-xs font-semibold text-blue-800">Mencari di semua status</span>}
+          {fase && <span className="self-center text-xs font-semibold text-blue-800">Fase: {fase.label}</span>}
+          {penanggung && (
+            <span className="self-center text-xs font-semibold text-blue-800">
+              Antrean: {HOLDER_OPTIONS.find((h) => h.key === penanggung)?.label}
+            </span>
+          )}
         </form>
       </div>
 
@@ -171,7 +206,12 @@ export default async function PoListPage({
                     {p.qty.toLocaleString("id-ID")} {p.unit}
                   </td>
                   <td className="px-3 py-2 whitespace-nowrap text-slate-700">{formatDate(p.poDate)}</td>
-                  <td className="px-3 py-2 whitespace-nowrap text-slate-700">{p.dueDate ? formatDate(p.dueDate) : "—"}</td>
+                  <td className="px-3 py-2 whitespace-nowrap text-slate-700">
+                    {p.dueDate ? formatDate(p.dueDate) : "—"}
+                    {p.pipelineStage < 10 && p.dueDate && p.dueDate < todayIso() && (
+                      <span className="mt-0.5 block w-fit rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-bold text-red-800">Terlambat</span>
+                    )}
+                  </td>
                   <td className="min-w-[220px] px-3 py-2 text-slate-600">
                     <PipelineMarker stage={p.pipelineStage} holder={p.pipelineHolder} />
                     <span className="mt-0.5 block text-xs">
@@ -179,6 +219,11 @@ export default async function PoListPage({
                       {p.currentVendor ? ` (${p.currentVendor})` : ""}
                       {p.spkNo ? ` • ${p.spkNo}` : ""}
                       {p.totalReject > 0 ? ` • reject ${p.totalReject}` : ""}
+                      {p.agingDays !== null
+                        ? p.agingDays <= 0
+                          ? " • masuk tahap ini hari ini"
+                          : ` • sudah ${p.agingDays} hari di tahap ini`
+                        : ""}
                     </span>
                   </td>
                   <td className="px-3 py-2 whitespace-nowrap">

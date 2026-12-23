@@ -5,7 +5,7 @@ import * as seed from "./seed-data";
 import { PROCESSES, VENDOR_PROCESS_MAP, vendorName, isStarred, uniqueVendors } from "./vendors";
 import { daysBetween, daysSince } from "./format";
 import { computeHpp, type HppResult } from "./hpp";
-import { computePipelineStage, pipelineHolder, EMPTY_PIPELINE, type PipelineFields } from "./pipeline";
+import { computePipelineStage, pipelineHolder, queueOf, EMPTY_PIPELINE, type PipelineFields, type QueueInfo } from "./pipeline";
 
 export const STAGE_LABEL: Record<seed.StageStatus, string> = {
   dikirim: "Dikirim",
@@ -67,6 +67,11 @@ export type PoView = {
   doneCount: number;
   pipelineStage: number;
   pipelineHolder: string;
+  /** Antrean penanggung jawab tahap aktif (null bila selesai/lunas). */
+  queue: QueueInfo | null;
+  /** Tanggal masuk tahap aktif (YYYY-MM-DD) + sudah berapa hari di tahap ini. */
+  stageSince: string;
+  agingDays: number | null;
   spkNo: string;
   materialStatus: string;
   qcOfficerName: string;
@@ -222,7 +227,32 @@ function seedPipeline(p: seed.PoSeed): PipelineDetail {
   };
 }
 
-function poView(p: seed.PoSeed, stages: seed.StageSeed[], pipeline?: PipelineDetail): PoView {
+type EventLite = { stage: number; createdAt: string };
+
+/**
+ * Tanggal masuk tahap aktif (untuk aging "sudah X hari di tahap ini"):
+ * tahap vendor (4/5) dari tanggal masuk tahap vendor yang sedang jalan;
+ * tahap lain dari kejadian riwayat paling awal di tahap itu, atau
+ * kejadian terakhir tahap sebelumnya, atau tanggal PO.
+ */
+function stageSinceOf(stage: number, p: seed.PoSeed, stages: seed.StageSeed[], events: EventLite[]): string {
+  if (stage === 4 || stage === 5) {
+    const open = stages
+      .filter((s) => s.status === "dikerjakan" || s.status === "diterima" || s.status === "dikirim")
+      .map((s) => s.dateIn)
+      .filter(Boolean)
+      .sort();
+    if (open[0]) return open[0];
+  }
+  const tgl = (iso: string) => iso.slice(0, 10);
+  const diTahap = events.filter((e) => e.stage === stage).map((e) => tgl(e.createdAt)).sort();
+  if (diTahap[0]) return diTahap[0];
+  const sebelum = events.filter((e) => e.stage < stage).map((e) => tgl(e.createdAt)).sort();
+  if (sebelum.length) return sebelum[sebelum.length - 1];
+  return p.poDate;
+}
+
+function poView(p: seed.PoSeed, stages: seed.StageSeed[], pipeline?: PipelineDetail, events: EventLite[] = []): PoView {
   const open = stages.find((s) => s.status === "dikerjakan" || s.status === "diterima" || s.status === "dikirim");
   const firstIn = stages.map((s) => s.dateIn).filter(Boolean).sort()[0] ?? "";
   const end = p.shipDate || stages.map((s) => s.dateOut).filter(Boolean).sort().pop() || "";
@@ -247,9 +277,13 @@ function poView(p: seed.PoSeed, stages: seed.StageSeed[], pipeline?: PipelineDet
     ...(() => {
       const pl = pipeline ?? seedPipeline(p);
       const stage = computePipelineStage(pl, stages);
+      const stageSince = stage >= 10 ? "" : stageSinceOf(stage, p, stages, events);
       return {
         pipelineStage: stage,
         pipelineHolder: pipelineHolder(stage, pl.qcOfficerName, open ? open.vendor : ""),
+        queue: queueOf(stage, pl),
+        stageSince,
+        agingDays: stageSince ? daysSince(stageSince) : null,
         spkNo: pl.spkNo,
         materialStatus: pl.materialStatus,
         qcOfficerName: pl.qcOfficerName,
@@ -375,11 +409,12 @@ function pipelineOfRow(r: typeof schema.pos.$inferSelect): PipelineDetail {
 export async function loadPos(): Promise<PoView[]> {
   if (db) {
     try {
-      const [rows, stages, procs, vends] = await Promise.all([
+      const [rows, stages, procs, vends, events] = await Promise.all([
         db.select().from(schema.pos).orderBy(asc(schema.pos.poDate)),
         db.select().from(schema.poStages),
         db.select().from(schema.processes),
         db.select().from(schema.vendors),
+        db.select().from(schema.poStageEvents),
       ]);
       const pName = (id: number) => procs.find((p) => p.id === id)?.name ?? "";
       const vName = (id: number) => vends.find((v) => v.id === id)?.name ?? "";
@@ -415,6 +450,9 @@ export async function loadPos(): Promise<PoView[]> {
               vendorNote: s.vendorNote,
             })),
           pipelineOfRow(r),
+          events
+            .filter((e) => e.poId === r.id)
+            .map((e) => ({ stage: e.stage, createdAt: e.createdAt.toISOString() })),
         ),
       );
     } catch {
@@ -528,7 +566,7 @@ function buildDetailFromParts(
     otherCost: hppRow.otherCost,
   });
   return {
-    ...poView(p, stages, pipeline),
+    ...poView(p, stages, pipeline, events),
     pipeline,
     events,
     stages: stages.map((s, i) => stageView(s, stageIds[i] ?? i + 1)),

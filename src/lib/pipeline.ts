@@ -135,3 +135,110 @@ export function pipelineHolder(stage: number, qcOfficerName: string, currentVend
     default: return "Okta";
   }
 }
+
+/* ── Papan 5 fase dashboard (tahap 3 swimlane, 2026-12-23) ─────────────
+ * Meniru kolom bagan mulai PO (fase Permintaan tidak masuk aplikasi):
+ * PO & SPK (1-2) → Bahan & cetak (3-4) → Finishing (5) →
+ * QC & kirim (6-7) → Tagih & bayar (8-9). */
+
+export const PHASES = [
+  { key: "po-spk", label: "PO & SPK", stages: [1, 2], gradient: "from-[#2563eb] to-[#1e3a8a]" },
+  { key: "bahan-cetak", label: "Bahan & cetak", stages: [3, 4], gradient: "from-[#0891b2] to-[#164e63]" },
+  { key: "finishing", label: "Finishing", stages: [5], gradient: "from-[#9333ea] to-[#581c87]" },
+  { key: "qc-kirim", label: "QC & kirim", stages: [6, 7], gradient: "from-[#f97316] to-[#9a3412]" },
+  { key: "tagih-bayar", label: "Tagih & bayar", stages: [8, 9], gradient: "from-[#16a34a] to-[#14532d]" },
+] as const;
+
+export type PhaseKey = (typeof PHASES)[number]["key"];
+
+export function phaseOfStage(stage: number): (typeof PHASES)[number] | null {
+  return PHASES.find((p) => (p.stages as readonly number[]).includes(stage)) ?? null;
+}
+
+export function phaseByKey(key: string): (typeof PHASES)[number] | null {
+  return PHASES.find((p) => p.key === key) ?? null;
+}
+
+/* ── Antrean penanggung jawab ("Perhatian hari ini") ────────────────────
+ * Dari tahap aktif + sub-status PO ditentukan: ini antrean siapa,
+ * menunggu apa. Kunci penanggung juga dipakai filter daftar PO
+ * (?penanggung=...). usernames = akun yang antreannya ini (untuk
+ * menonjolkan "Antrean kamu" bagi pengguna yang login). */
+
+export const HOLDER_OPTIONS = [
+  { key: "okta", label: "Okta (Purchasing)" },
+  { key: "dhani", label: "Dhani (Desain)" },
+  { key: "nella", label: "Nella (SPK & Tagih)" },
+  { key: "koordinator", label: "Basith/Humam (Koordinator Vendor)" },
+  { key: "qc", label: "Petugas QC yang ditunjuk" },
+  { key: "fatma", label: "Fatma/Humam (Packing & kirim)" },
+  { key: "finance", label: "Finance" },
+] as const;
+
+export type QueueInfo = {
+  holderKey: string;
+  holderLabel: string;
+  action: string;
+  usernames: string[];
+};
+
+export type QueueFields = PipelineFields & {
+  designAccCustomerAt: string;
+  designAccPrintAt: string;
+  qcOfficerUsername: string;
+  qcOfficerName: string;
+};
+
+/** Antrean siapa PO ini sekarang; null bila sudah selesai/lunas. */
+export function queueOf(stage: number, p: QueueFields): QueueInfo | null {
+  switch (stage) {
+    case 1:
+      return { holderKey: "okta", holderLabel: "Okta", action: "PO baru tercatat", usernames: ["okta"] };
+    case 2: {
+      const kurang: string[] = [];
+      if (!p.designAccCustomerAt) kurang.push("ACC pelanggan");
+      if (!p.designAccPrintAt) kurang.push("ACC percetakan");
+      if (kurang.length > 0) {
+        return { holderKey: "dhani", holderLabel: "Dhani", action: `desain menunggu ${kurang.join(" + ")}`, usernames: ["dhani"] };
+      }
+      return { holderKey: "nella", holderLabel: "Nella", action: "SPK menunggu diterbitkan", usernames: ["nella"] };
+    }
+    case 3:
+      return {
+        holderKey: "okta",
+        holderLabel: "Okta",
+        action: `kesiapan bahan (${(MATERIAL_STATUS_LABEL[p.materialStatus] ?? p.materialStatus).toLowerCase()})`,
+        usernames: ["okta"],
+      };
+    case 4:
+      return { holderKey: "koordinator", holderLabel: "Basith/Humam", action: "cetak di vendor berjalan", usernames: ["basith", "humam"] };
+    case 5:
+      return { holderKey: "koordinator", holderLabel: "Basith/Humam", action: "finishing berjalan", usernames: ["basith", "humam"] };
+    case 6:
+      if (p.qcStatus === "reject") {
+        return { holderKey: "koordinator", holderLabel: "Basith", action: "keputusan reject QC menunggu", usernames: ["basith"] };
+      }
+      return {
+        holderKey: "qc",
+        holderLabel: p.qcOfficerName || "Humam",
+        action: "menunggu QC",
+        usernames: [p.qcOfficerUsername || "humam"],
+      };
+    case 7:
+      return {
+        holderKey: "fatma",
+        holderLabel: "Fatma/Humam",
+        action: `packing & kirim (${(PACKING_STATUS_LABEL[p.packingStatus] ?? p.packingStatus).toLowerCase()})`,
+        usernames: ["fatma", "humam"],
+      };
+    case 8:
+      return { holderKey: "finance", holderLabel: "Finance", action: "HPP menunggu validasi", usernames: ["finance"] };
+    case 9:
+      if (p.invoiceStatus === "siap_tagih") {
+        return { holderKey: "nella", holderLabel: "Nella", action: "siap ditagih — faktur Kledo menunggu diterbitkan", usernames: ["nella"] };
+      }
+      return { holderKey: "nella", holderLabel: "Nella", action: "menunggu pembayaran pelanggan", usernames: ["nella"] };
+    default:
+      return null;
+  }
+}

@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { Field, inputCls, labelCls } from "@/components/ui";
 import { addPo } from "@/app/actions";
@@ -17,6 +18,10 @@ import {
  * Pola pop-up mencontoh ERP: kepala gradien biru, tidak tertutup klik
  * luar, di HP selebar layar, tombol Simpan menempel di bawah, gagal
  * validasi pop-up tetap terbuka, berhasil menutup + refresh di tempat.
+ * Backdrop dirender lewat portal ke <body>: tombolnya ada di kepala
+ * sticky yang memakai backdrop-blur, dan backdrop-filter membuat
+ * `fixed` di dalamnya nempel ke kotak header (pop-up tampil di atas
+ * banget, bukan di tengah layar — teguran Amir 2026-12-23).
  */
 
 const btnOrange =
@@ -35,7 +40,7 @@ function Popup({
   onClose: () => void;
   children: ReactNode;
 }) {
-  return (
+  return createPortal(
     <div
       className="modal-backdrop fixed inset-0 z-50 flex items-stretch justify-center bg-slate-900/50 sm:items-center sm:p-4"
       role="dialog"
@@ -59,7 +64,8 @@ function Popup({
         </div>
         {children}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
