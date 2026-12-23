@@ -37,6 +37,17 @@ export type ModuleName = (typeof MODULES)[number];
 
 const RANK: Record<Level, number> = { none: 0, lihat: 1, kelola: 2, approve: 3, penuh: 4 };
 
+/**
+ * Role akses penuh: boleh semua aksi di semua modul (setara Admin).
+ * "Admin" untuk admin sistem IKN; "Konsultan Sistem" untuk Amir
+ * (Amir 2026-12-24: label role-nya bukan Admin).
+ */
+export const FULL_ACCESS_ROLES = ["Admin", "Konsultan Sistem"] as const;
+
+export function isFullAccessRole(role: string): boolean {
+  return (FULL_ACCESS_ROLES as readonly string[]).includes(role);
+}
+
 export function can(level: Level, required: Level): boolean {
   return RANK[level] >= RANK[required];
 }
@@ -68,8 +79,8 @@ export async function getPermissionMap(user?: SessionUser | null): Promise<Map<s
       // database tidak terjangkau → jatuh ke pengaman di bawah
     }
   }
-  // Pengaman anti-terkunci: role Admin selalu penuh bila matriksnya belum ada.
-  if (u.role === "Admin") for (const m of MODULES) map.set(m, "penuh");
+  // Pengaman anti-terkunci: role akses penuh selalu penuh bila matriksnya belum ada.
+  if (isFullAccessRole(u.role)) for (const m of MODULES) map.set(m, "penuh");
   return map;
 }
 

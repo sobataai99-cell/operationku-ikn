@@ -98,7 +98,7 @@ export default async function HakAksesPage({
             <div className="mt-3 flex flex-wrap items-center gap-3">
               <button type="submit" className={btnPrimary}>Simpan matriks</button>
               <p className="text-xs text-slate-500">
-                Role Admin harus tetap bisa mengelola Pengaturan, supaya tidak ada yang terkunci di luar.
+                Role Admin dan Konsultan Sistem harus tetap bisa mengelola Pengaturan, supaya tidak ada yang terkunci di luar.
               </p>
             </div>
           </form>

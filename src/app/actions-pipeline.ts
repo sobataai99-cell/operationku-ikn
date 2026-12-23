@@ -6,6 +6,7 @@ import { db } from "@/db";
 import * as schema from "@/db/schema";
 import { getSessionUser, type SessionUser } from "@/lib/auth";
 import { todayIso } from "@/lib/format";
+import { isFullAccessRole } from "@/lib/rbac";
 import { computePipelineStage, stageLabel } from "@/lib/pipeline";
 
 /**
@@ -24,7 +25,7 @@ function num(v: FormDataEntryValue | null): number {
   return Number.isFinite(n) ? n : 0;
 }
 
-const isAdmin = (u: SessionUser) => u.role === "Admin";
+const isAdmin = (u: SessionUser) => isFullAccessRole(u.role);
 const roleIn = (u: SessionUser, roles: string[]) => isAdmin(u) || roles.includes(u.role);
 
 type PoRow = typeof schema.pos.$inferSelect;
@@ -121,7 +122,7 @@ async function nextNumber(prefix: "SPK" | "SJ"): Promise<string> {
 /* ── Tahap 2: Desain & SPK ─────────────────────────────────────────── */
 
 export async function accDesign(formData: FormData): Promise<PipelineResult> {
-  const g = await guard(["Desain"], "ACC desain hanya bisa dicatat Dhani (role Desain) atau Admin.");
+  const g = await guard(["Desain"], "ACC desain hanya bisa dicatat Dhani (role Desain) atau Admin/Konsultan Sistem.");
   if ("error" in g) return g.error;
   const poId = str(formData.get("poId"));
   const kind = str(formData.get("kind")); // pelanggan | percetakan
@@ -142,7 +143,7 @@ export async function accDesign(formData: FormData): Promise<PipelineResult> {
 }
 
 export async function issueSpk(formData: FormData): Promise<PipelineResult> {
-  const g = await guard(["Admin SPK & Tagih"], "SPK hanya bisa diterbitkan Nella (role Admin SPK & Tagih) atau Admin.");
+  const g = await guard(["Admin SPK & Tagih"], "SPK hanya bisa diterbitkan Nella (role Admin SPK & Tagih) atau Admin/Konsultan Sistem.");
   if ("error" in g) return g.error;
   const poId = str(formData.get("poId"));
   const po = await loadPo(poId);
@@ -164,7 +165,7 @@ export async function issueSpk(formData: FormData): Promise<PipelineResult> {
 /* ── Tahap 3: Kesiapan bahan ───────────────────────────────────────── */
 
 export async function setMaterialStatus(formData: FormData): Promise<PipelineResult> {
-  const g = await guard(["Purchasing"], "Kesiapan bahan hanya bisa diubah Okta (role Purchasing) atau Admin.");
+  const g = await guard(["Purchasing"], "Kesiapan bahan hanya bisa diubah Okta (role Purchasing) atau Admin/Konsultan Sistem.");
   if ("error" in g) return g.error;
   const poId = str(formData.get("poId"));
   const status = str(formData.get("materialStatus"));
@@ -186,7 +187,7 @@ export async function setMaterialStatus(formData: FormData): Promise<PipelineRes
 /* ── Tahap 6: QC ───────────────────────────────────────────────────── */
 
 export async function assignQc(formData: FormData): Promise<PipelineResult> {
-  const g = await guard(["Koordinator Vendor"], "Petugas QC hanya bisa ditunjuk Basith/Humam (Koordinator Vendor) atau Admin.");
+  const g = await guard(["Koordinator Vendor"], "Petugas QC hanya bisa ditunjuk Basith/Humam (Koordinator Vendor) atau Admin/Konsultan Sistem.");
   if ("error" in g) return g.error;
   const poId = str(formData.get("poId"));
   const username = str(formData.get("qcOfficerUsername")).toLowerCase();
@@ -209,7 +210,7 @@ export async function submitQc(formData: FormData): Promise<PipelineResult> {
   const po = await loadPo(poId);
   if (!po) return { ok: false, error: "PO tidak ditemukan." };
   if (!isAdmin(user) && user.username !== po.qcOfficerUsername) {
-    return { ok: false, error: `QC PO ini ditunjuk ke ${po.qcOfficerName} — hanya petugas yang ditunjuk (atau Admin) yang bisa meloloskan/mereject.` };
+    return { ok: false, error: `QC PO ini ditunjuk ke ${po.qcOfficerName} — hanya petugas yang ditunjuk (atau Admin/Konsultan Sistem) yang bisa meloloskan/mereject.` };
   }
   const result = str(formData.get("qcResult")); // lolos | reject
   const passQty = num(formData.get("qcPassQty"));
@@ -240,7 +241,7 @@ export async function submitQc(formData: FormData): Promise<PipelineResult> {
 }
 
 export async function qcRejectDecision(formData: FormData): Promise<PipelineResult> {
-  const g = await guard(["Koordinator Vendor"], "Keputusan reject QC hanya Basith/Humam (Koordinator Vendor) atau Admin.");
+  const g = await guard(["Koordinator Vendor"], "Keputusan reject QC hanya Basith/Humam (Koordinator Vendor) atau Admin/Konsultan Sistem.");
   if ("error" in g) return g.error;
   const poId = str(formData.get("poId"));
   const target = str(formData.get("qcRejectTarget")); // cetak | finishing | qc
@@ -259,7 +260,7 @@ export async function qcRejectDecision(formData: FormData): Promise<PipelineResu
 }
 
 export async function reworkDone(formData: FormData): Promise<PipelineResult> {
-  const g = await guard(["Koordinator Vendor"], "Perbaikan sesudah reject hanya bisa ditandai selesai Basith/Humam atau Admin.");
+  const g = await guard(["Koordinator Vendor"], "Perbaikan sesudah reject hanya bisa ditandai selesai Basith/Humam atau Admin/Konsultan Sistem.");
   if ("error" in g) return g.error;
   const poId = str(formData.get("poId"));
   const po = await loadPo(poId);
@@ -273,7 +274,7 @@ export async function reworkDone(formData: FormData): Promise<PipelineResult> {
 /* ── Tahap 7: Packing & kirim + surat jalan ────────────────────────── */
 
 export async function packingAction(formData: FormData): Promise<PipelineResult> {
-  const g = await guard(["Admin Produksi", "Koordinator Vendor"], "Packing/kirim/surat jalan hanya Fatma (Admin Produksi), Basith/Humam, atau Admin.");
+  const g = await guard(["Admin Produksi", "Koordinator Vendor"], "Packing/kirim/surat jalan hanya Fatma (Admin Produksi), Basith/Humam, atau Admin/Konsultan Sistem.");
   if ("error" in g) return g.error;
   const poId = str(formData.get("poId"));
   const action = str(formData.get("packingAction")); // packing | terjadwal | surat_jalan | terkirim | diterima
@@ -319,7 +320,7 @@ export async function packingAction(formData: FormData): Promise<PipelineResult>
 /* ── Tahap 8: Validasi HPP ─────────────────────────────────────────── */
 
 export async function validateHpp(formData: FormData): Promise<PipelineResult> {
-  const g = await guard(["Finance"], "Validasi HPP hanya bisa dilakukan Finance atau Admin.");
+  const g = await guard(["Finance"], "Validasi HPP hanya bisa dilakukan Finance atau Admin/Konsultan Sistem.");
   if ("error" in g) return g.error;
   const poId = str(formData.get("poId"));
   const po = await loadPo(poId);
@@ -342,7 +343,7 @@ export async function validateHpp(formData: FormData): Promise<PipelineResult> {
 export async function invoiceAction(formData: FormData): Promise<PipelineResult> {
   const action = str(formData.get("invoiceAction")); // terbit | sebagian | lunas | keluhan
   const roles = action === "keluhan" ? ["Admin SPK & Tagih", "Finance", "Admin Produksi"] : ["Admin SPK & Tagih", "Finance"];
-  const g = await guard(roles, "Status faktur/tagih hanya bisa diubah Nella (Admin SPK & Tagih), Finance, atau Admin.");
+  const g = await guard(roles, "Status faktur/tagih hanya bisa diubah Nella (Admin SPK & Tagih), Finance, atau Admin/Konsultan Sistem.");
   if ("error" in g) return g.error;
   const poId = str(formData.get("poId"));
   const po = await loadPo(poId);

@@ -15,20 +15,35 @@ export function MultiCheckDropdown({
   options,
   placeholder = "Pilih…",
   defaultSelected = [],
+  starName,
+  defaultStarred = [],
 }: {
   name: string;
   options: { id: string; label: string }[];
   placeholder?: string;
   defaultSelected?: string[];
+  /** Bila diisi, tiap pilihan tercentang punya tombol ★ unggulan;
+   *  id yang berbintang terkirim sebagai nilai `starName` (Amir 2026-12-24:
+   *  vendor unggulan diatur di menu Vendor, bukan sub-menu Hubungan). */
+  starName?: string;
+  defaultStarred?: string[];
 }) {
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState<string[]>(defaultSelected);
+  const [starred, setStarred] = useState<string[]>(defaultStarred);
 
   function toggle(id: string, checked: boolean) {
     setSelected((prev) => (checked ? [...prev, id] : prev.filter((x) => x !== id)));
+    if (!checked) setStarred((prev) => prev.filter((x) => x !== id));
   }
 
-  const labels = options.filter((o) => selected.includes(o.id)).map((o) => o.label);
+  function toggleStar(id: string) {
+    setStarred((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  }
+
+  const labels = options
+    .filter((o) => selected.includes(o.id))
+    .map((o) => o.label + (starred.includes(o.id) ? " ★" : ""));
 
   return (
     <div>
@@ -58,7 +73,35 @@ export function MultiCheckDropdown({
                 onChange={(e) => toggle(o.id, e.target.checked)}
                 className="h-4 w-4 shrink-0"
               />
-              <span className="font-medium text-slate-800">{o.label}</span>
+              <span className="flex-1 font-medium text-slate-800">{o.label}</span>
+              {starName && (
+                <button
+                  type="button"
+                  disabled={!selected.includes(o.id)}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    toggleStar(o.id);
+                  }}
+                  title={
+                    selected.includes(o.id)
+                      ? starred.includes(o.id)
+                        ? "Unggulan untuk proses ini — klik untuk mencabut"
+                        : "Tandai unggulan (bintang 5) untuk proses ini"
+                      : "Centang dulu jenis pekerjaannya"
+                  }
+                  aria-pressed={starred.includes(o.id)}
+                  className={
+                    "shrink-0 rounded-md px-1.5 py-0.5 text-base leading-none " +
+                    (starred.includes(o.id)
+                      ? "text-amber-500"
+                      : selected.includes(o.id)
+                        ? "text-slate-300 hover:text-amber-400"
+                        : "cursor-not-allowed text-slate-200")
+                  }
+                >
+                  ★
+                </button>
+              )}
             </label>
           ))}
           {options.length === 0 && <p className="px-2 py-1.5 text-sm text-slate-500">Belum ada pilihan.</p>}
@@ -67,6 +110,15 @@ export function MultiCheckDropdown({
       {/* Pilihan tetap terkirim walau daftar ditutup lagi. */}
       {!open &&
         selected.map((id) => <input key={id} type="hidden" name={name} value={id} />)}
+      {starName &&
+        starred
+          .filter((id) => selected.includes(id))
+          .map((id) => <input key={"star-" + id} type="hidden" name={starName} value={id} />)}
+      {starName && (
+        <p className="mt-1 text-xs text-slate-500">
+          Klik ★ di samping jenis pekerjaan tercentang untuk menandai vendor unggulan (bintang 5) pada proses itu.
+        </p>
+      )}
     </div>
   );
 }

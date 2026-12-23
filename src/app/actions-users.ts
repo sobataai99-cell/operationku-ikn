@@ -6,7 +6,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import * as schema from "@/db/schema";
 import { hashPassword } from "@/lib/auth";
-import { MODULES, can, isLevel, pengaturanManager, type Level } from "@/lib/rbac";
+import { MODULES, can, isFullAccessRole, isLevel, pengaturanManager, type Level } from "@/lib/rbac";
 
 /**
  * Kelola pengguna, role, dan matriks hak akses (Pengaturan → Pengguna /
@@ -115,9 +115,10 @@ export async function savePermissionMatrix(formData: FormData): Promise<void> {
     for (const module of MODULES) {
       const raw = str(formData.get(`perm__${role.id}__${module}`));
       if (!isLevel(raw)) continue;
-      // Pengaman anti-terkunci: Admin tidak boleh kehilangan Pengaturan.
-      if (role.name === "Admin" && module === "Pengaturan" && !can(raw, "kelola")) {
-        selesai(halaman, "Role Admin harus tetap bisa mengelola Pengaturan, supaya tidak ada yang terkunci di luar.");
+      // Pengaman anti-terkunci: role akses penuh (Admin/Konsultan Sistem)
+      // tidak boleh kehilangan Pengaturan.
+      if (isFullAccessRole(role.name) && module === "Pengaturan" && !can(raw, "kelola")) {
+        selesai(halaman, `Role ${role.name} harus tetap bisa mengelola Pengaturan, supaya tidak ada yang terkunci di luar.`);
       }
       updates.push({ roleId: role.id, module, level: raw });
     }

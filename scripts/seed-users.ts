@@ -20,6 +20,9 @@ type Matrix = Partial<Record<(typeof MODULES)[number], Level>>;
 
 const ROLES: { name: string; matrix: Matrix }[] = [
   { name: "Admin", matrix: Object.fromEntries(MODULES.map((m) => [m, "penuh"])) },
+  // Amir 2026-12-24: label role Amir "Konsultan Sistem", hak penuh seperti
+  // Admin; role Admin tetap ada untuk admin sistem IKN nanti.
+  { name: "Konsultan Sistem", matrix: Object.fromEntries(MODULES.map((m) => [m, "penuh"])) },
   {
     name: "Purchasing",
     matrix: {
@@ -70,7 +73,7 @@ const ROLES: { name: string; matrix: Matrix }[] = [
 ];
 
 const USERS: { name: string; username: string; role: string }[] = [
-  { name: "Amir", username: "amir", role: "Admin" },
+  { name: "Amir", username: "amir", role: "Konsultan Sistem" },
   { name: "Okta", username: "okta", role: "Purchasing" },
   { name: "Nella", username: "nella", role: "Admin SPK & Tagih" },
   { name: "Dhani", username: "dhani", role: "Desain" },

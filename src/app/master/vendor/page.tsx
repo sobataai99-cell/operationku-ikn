@@ -20,6 +20,11 @@ function VendorFields({
         .filter((p) => vendor.processes.some((vp) => vp.name === p.name))
         .map((p) => String(p.id))
     : [];
+  const starredIds = vendor
+    ? processes
+        .filter((p) => vendor.processes.some((vp) => vp.name === p.name && vp.starred))
+        .map((p) => String(p.id))
+    : [];
   return (
     <>
       {vendor && <input type="hidden" name="id" value={vendor.id} />}
@@ -42,6 +47,8 @@ function VendorFields({
             options={processes.map((p) => ({ id: String(p.id), label: p.name }))}
             placeholder="Pilih jenis pekerjaan (boleh lebih dari satu)…"
             defaultSelected={selectedIds}
+            starName="starredProcessIds"
+            defaultStarred={starredIds}
           />
         </Field>
       </div>
@@ -85,7 +92,7 @@ export default async function VendorMasterPage({
               <InputPopup
                 buttonLabel="+ Tambah Vendor"
                 title="Tambah vendor baru"
-                sub="Jenis pekerjaan boleh dipilih lebih dari satu — langsung jadi hubungan vendor–proses."
+                sub="Jenis pekerjaan boleh dipilih lebih dari satu; klik ★ untuk menandai unggulan pada proses itu."
                 submitLabel="Simpan vendor"
                 action={addVendor}
               >
@@ -161,7 +168,7 @@ export default async function VendorMasterPage({
                           buttonLabel="Ubah"
                           variant="small"
                           title={`Ubah vendor — ${v.name}`}
-                          sub="Jenis pekerjaan yang dicentang jadi hubungan vendor–proses; yang dilepas centangnya dihapus."
+                          sub="Centang jenis pekerjaannya, klik ★ untuk unggulan; yang dilepas centangnya terhapus."
                           submitLabel="Simpan perubahan"
                           action={updateVendor}
                         >

@@ -4,14 +4,13 @@ import { Card, CardBody, PageTitle } from "@/components/ui";
 
 export default async function MasterPage() {
   const [vendors, processes] = await Promise.all([loadVendors(), loadProcesses()]);
-  const hubungan = vendors.reduce((s, v) => s + v.processes.length, 0);
   const nonaktif = vendors.filter((v) => !v.active).length;
 
   const cards = [
     {
       href: "/master/vendor",
       title: `Vendor (${vendors.length})`,
-      desc: "Daftar semua vendor, lengkap dengan proses yang bisa dikerjakan dan status aktifnya. Bisa dicari dan difilter per proses.",
+      desc: "Daftar semua vendor beserta alamat, PIC, dan jenis pekerjaan yang bisa dikerjakan. Jenis pekerjaan dan tanda ★ unggulan diatur di sini.",
       meta: nonaktif > 0 ? `${nonaktif} vendor nonaktif` : "Semua vendor aktif",
     },
     {
@@ -20,21 +19,15 @@ export default async function MasterPage() {
       desc: "Daftar jenis proses produksi, dari Cetak sampai Pengerajin Pisau, beserta jumlah vendor untuk tiap proses.",
       meta: "Klik satu proses untuk melihat vendornya",
     },
-    {
-      href: "/master/hubungan",
-      title: `Hubungan vendor ↔ proses (${hubungan})`,
-      desc: "Siapa mengerjakan apa. Atur hubungan baru dan tandai vendor unggulan (bintang 5) untuk tiap proses.",
-      meta: "Bisa difilter per vendor dan per proses",
-    },
   ];
 
   return (
     <div>
       <PageTitle
         title="Data Master"
-        sub="Daftar vendor, jenis proses, dan hubungannya. Pilih sub-menu di bawah — masing-masing punya halaman sendiri supaya lebih rapi dan mudah dicari."
+        sub="Daftar vendor dan jenis proses. Pilih sub-menu di bawah — masing-masing punya halaman sendiri supaya lebih rapi dan mudah dicari."
       />
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid gap-4 lg:grid-cols-2">
         {cards.map((c) => (
           <Link key={c.href} href={c.href}>
             <Card className="h-full transition hover:border-blue-800 hover:shadow-md">

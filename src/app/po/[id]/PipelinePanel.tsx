@@ -13,6 +13,7 @@ import {
   stageLabel,
 } from "@/lib/pipeline";
 import { formatDate } from "@/lib/format";
+import { isFullAccessRole } from "@/lib/rbac";
 import {
   accDesign,
   assignQc,
@@ -162,7 +163,7 @@ export function PipelinePanel({
   const pl = detail.pipeline;
   const stage = detail.pipelineStage;
   const role = user?.role ?? "";
-  const isAdmin = role === "Admin";
+  const isAdmin = isFullAccessRole(role);
   const can = (...roles: string[]) => isAdmin || roles.includes(role);
   const isQcOfficer = isAdmin || (!!user && user.username === pl.qcOfficerUsername);
 

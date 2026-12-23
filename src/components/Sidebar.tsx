@@ -233,7 +233,6 @@ const NAV: NavItem[] = [
       { href: "/master", label: "Ringkasan", icon: "layout-dashboard" },
       { href: "/master/vendor", label: "Vendor", icon: "factory" },
       { href: "/master/proses", label: "Jenis Proses", icon: "workflow" },
-      { href: "/master/hubungan", label: "Hubungan Vendor–Proses", icon: "network" },
     ],
   },
   {

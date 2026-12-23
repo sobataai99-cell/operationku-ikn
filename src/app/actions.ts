@@ -6,7 +6,7 @@ import { db } from "@/db";
 import * as schema from "@/db/schema";
 import { applyReceipt, applyUsage } from "@/lib/average";
 import { todayIso } from "@/lib/format";
-import { can, moduleLevel } from "@/lib/rbac";
+import { can, isFullAccessRole, moduleLevel } from "@/lib/rbac";
 import { getSessionUser } from "@/lib/auth";
 import { refreshPipelineStage } from "@/app/actions-pipeline";
 
@@ -27,7 +27,7 @@ function str(v: FormDataEntryValue | null): string {
 
 async function roleAllowed(roles: string[]): Promise<boolean> {
   const u = await getSessionUser();
-  return !!u && (u.role === "Admin" || roles.includes(u.role));
+  return !!u && (isFullAccessRole(u.role) || roles.includes(u.role));
 }
 
 function revalidateAll(poId?: string) {
@@ -98,7 +98,7 @@ export async function addStageAction(formData: FormData): Promise<void> {
 export async function addStage(formData: FormData): Promise<ActionResult> {
   if (!db) return noDb();
   if (!(await roleAllowed(["Koordinator Vendor"]))) {
-    return { ok: false, error: "Tahapan pengerjaan hanya bisa ditentukan Basith/Humam (Koordinator Vendor) atau Admin." };
+    return { ok: false, error: "Tahapan pengerjaan hanya bisa ditentukan Basith/Humam (Koordinator Vendor) atau Admin/Konsultan Sistem." };
   }
   const poId = str(formData.get("poId"));
   const processId = num(formData.get("processId"));
@@ -139,7 +139,7 @@ export async function addStage(formData: FormData): Promise<ActionResult> {
 export async function updateStage(formData: FormData): Promise<ActionResult> {
   if (!db) return noDb();
   if (!(await roleAllowed(["Koordinator Vendor", "Admin Produksi"]))) {
-    return { ok: false, error: "Tahap vendor hanya bisa diupdate Basith/Humam, Fatma, atau Admin." };
+    return { ok: false, error: "Tahap vendor hanya bisa diupdate Basith/Humam, Fatma, atau Admin/Konsultan Sistem." };
   }
   const stageId = num(formData.get("stageId"));
   const poId = str(formData.get("poId"));
@@ -207,7 +207,7 @@ export async function updateStage(formData: FormData): Promise<ActionResult> {
 export async function markPoShipped(formData: FormData): Promise<ActionResult> {
   if (!db) return noDb();
   if (!(await roleAllowed(["Admin Produksi", "Koordinator Vendor"]))) {
-    return { ok: false, error: "Pengiriman hanya bisa dicatat Fatma, Basith/Humam, atau Admin." };
+    return { ok: false, error: "Pengiriman hanya bisa dicatat Fatma, Basith/Humam, atau Admin/Konsultan Sistem." };
   }
   const poId = str(formData.get("poId"));
   const shipDate = str(formData.get("shipDate")) || todayIso();
@@ -275,7 +275,7 @@ export async function receiveMaterial(formData: FormData): Promise<ActionResult>
 export async function useMaterial(formData: FormData): Promise<ActionResult> {
   if (!db) return noDb();
   if (!(await roleAllowed(["Purchasing", "Koordinator Vendor"]))) {
-    return { ok: false, error: "Pemakaian bahan hanya bisa dicatat Okta, Basith/Humam, atau Admin." };
+    return { ok: false, error: "Pemakaian bahan hanya bisa dicatat Okta, Basith/Humam, atau Admin/Konsultan Sistem." };
   }
   const poId = str(formData.get("poId"));
   const sku = str(formData.get("sku"));
@@ -363,7 +363,7 @@ export async function addConsignment(formData: FormData): Promise<ActionResult> 
 export async function addInvoice(formData: FormData): Promise<ActionResult> {
   if (!db) return noDb();
   if (!(await roleAllowed(["Finance", "Koordinator Vendor"]))) {
-    return { ok: false, error: "Invoice vendor hanya bisa dicatat Finance, Basith/Humam, atau Admin." };
+    return { ok: false, error: "Invoice vendor hanya bisa dicatat Finance, Basith/Humam, atau Admin/Konsultan Sistem." };
   }
   const invoiceNo = str(formData.get("invoiceNo"));
   const vendorId = num(formData.get("vendorId"));
@@ -408,7 +408,7 @@ export async function setInvoiceStatus(formData: FormData): Promise<ActionResult
 export async function saveHpp(formData: FormData): Promise<ActionResult> {
   if (!db) return noDb();
   if (!(await roleAllowed(["Finance"]))) {
-    return { ok: false, error: "Register HPP hanya bisa diubah Finance atau Admin." };
+    return { ok: false, error: "Register HPP hanya bisa diubah Finance atau Admin/Konsultan Sistem." };
   }
   const poId = str(formData.get("poId"));
   const shippingCost = num(formData.get("shippingCost"));
@@ -432,6 +432,16 @@ export async function saveHpp(formData: FormData): Promise<ActionResult> {
 }
 
 /* ------------------------- Data Master ------------------------- */
+
+/** Id jenis pekerjaan yang ditandai ★ unggulan dari form vendor. */
+function starredProcessIds(formData: FormData): Set<number> {
+  return new Set(
+    formData
+      .getAll("starredProcessIds")
+      .map((v) => num(v))
+      .filter((id) => id > 0),
+  );
+}
 
 export async function addVendor(formData: FormData): Promise<ActionResult> {
   if (!db) return noDb();
@@ -462,15 +472,15 @@ export async function addVendor(formData: FormData): Promise<ActionResult> {
         .from(schema.processes)
         .where(eq(schema.processes.active, true));
       const validIds = new Set(valid.map((p) => p.id));
+      const starred = starredProcessIds(formData);
       const rows = processIds
         .filter((id) => validIds.has(id))
-        .map((processId) => ({ vendorId: vendor.id, processId, starred: false }));
+        .map((processId) => ({ vendorId: vendor.id, processId, starred: starred.has(processId) }));
       if (rows.length > 0) await db.insert(schema.vendorProcesses).values(rows);
     }
     revalidatePath("/master");
     revalidatePath("/master/vendor");
     revalidatePath("/master/proses");
-    revalidatePath("/master/hubungan");
     revalidatePath("/vendor");
     return { ok: true };
   } catch (e) {
@@ -486,7 +496,8 @@ export async function updateVendor(formData: FormData): Promise<ActionResult> {
   if (!name) return { ok: false, error: "Nama vendor wajib diisi." };
   // Edit vendor (Amir 2026-12-23): isian sama dengan form tambah; jenis
   // pekerjaan diselaraskan — centang baru ditambah, yang dilepas dihapus,
-  // hubungan yang tetap dipertahankan termasuk tanda unggulannya.
+  // tanda ★ unggulan mengikuti form (Amir 2026-12-24: unggulan diatur di
+  // menu Vendor; sub-menu Hubungan dihapus).
   const address = str(formData.get("address"));
   const picName = str(formData.get("picName"));
   const picPhone = str(formData.get("picPhone")) || str(formData.get("contact"));
@@ -513,20 +524,25 @@ export async function updateVendor(formData: FormData): Promise<ActionResult> {
       .select()
       .from(schema.vendorProcesses)
       .where(eq(schema.vendorProcesses.vendorId, id));
+    const starred = starredProcessIds(formData);
     for (const link of existing) {
       if (!wanted.has(link.processId)) {
         await db.delete(schema.vendorProcesses).where(eq(schema.vendorProcesses.id, link.id));
+      } else if (link.starred !== starred.has(link.processId)) {
+        await db
+          .update(schema.vendorProcesses)
+          .set({ starred: starred.has(link.processId) })
+          .where(eq(schema.vendorProcesses.id, link.id));
       }
     }
     const existingIds = new Set(existing.map((l) => l.processId));
     const rows = [...wanted]
       .filter((pid) => !existingIds.has(pid))
-      .map((processId) => ({ vendorId: id, processId, starred: false }));
+      .map((processId) => ({ vendorId: id, processId, starred: starred.has(processId) }));
     if (rows.length > 0) await db.insert(schema.vendorProcesses).values(rows);
     revalidatePath("/master");
     revalidatePath("/master/vendor");
     revalidatePath("/master/proses");
-    revalidatePath("/master/hubungan");
     revalidatePath("/vendor");
     revalidatePath(`/vendor/${id}`);
     return { ok: true };
@@ -562,30 +578,6 @@ export async function addProcess(formData: FormData): Promise<ActionResult> {
   }
 }
 
-export async function linkVendorProcess(formData: FormData): Promise<ActionResult> {
-  if (!db) return noDb();
-  const vendorId = num(formData.get("vendorId"));
-  const processId = num(formData.get("processId"));
-  const starred = str(formData.get("starred")) === "true";
-  if (!vendorId || !processId) return { ok: false, error: "Vendor dan proses wajib dipilih." };
-  try {
-    const existing = await db
-      .select()
-      .from(schema.vendorProcesses)
-      .where(and(eq(schema.vendorProcesses.vendorId, vendorId), eq(schema.vendorProcesses.processId, processId)))
-      .limit(1);
-    if (existing.length > 0) {
-      await db.update(schema.vendorProcesses).set({ starred }).where(eq(schema.vendorProcesses.id, existing[0].id));
-    } else {
-      await db.insert(schema.vendorProcesses).values({ vendorId, processId, starred });
-    }
-    revalidatePath("/master");
-    revalidatePath("/vendor");
-    return { ok: true };
-  } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : "Gagal menghubungkan vendor dan proses" };
-  }
-}
 
 export async function addMaterial(formData: FormData): Promise<ActionResult> {
   if (!db) return noDb();

@@ -10,6 +10,7 @@ import { formatDate } from "@/lib/format";
 import { db } from "@/db";
 import * as schema from "@/db/schema";
 import { getSessionUser } from "@/lib/auth";
+import { isFullAccessRole } from "@/lib/rbac";
 import { PipelinePanel } from "./PipelinePanel";
 import { stageLabel } from "@/lib/pipeline";
 
@@ -33,7 +34,7 @@ export default async function PoDetailPage({
   ]);
   if (!detail) notFound();
   const role = user?.role ?? "";
-  const canRole = (...roles: string[]) => role === "Admin" || roles.includes(role);
+  const canRole = (...roles: string[]) => isFullAccessRole(role) || roles.includes(role);
   const canVendorStage = canRole("Koordinator Vendor", "Admin Produksi");
   const canAddStage = canRole("Koordinator Vendor");
   const canMaterial = canRole("Purchasing", "Koordinator Vendor");
