@@ -7,6 +7,7 @@ import { can, moduleLevel } from "@/lib/rbac";
 import { parsePoFile, type ParsedPoRow } from "@/lib/po-import";
 import { todayIso } from "@/lib/format";
 import { getSessionUser } from "@/lib/auth";
+import { recordSyncLog } from "@/lib/sync-log";
 
 /**
  * Aksi halaman Pesanan (PO): pratinjau + impor templat (Amir 2026-12-23).
@@ -96,6 +97,8 @@ export async function importPos(formData: FormData): Promise<PoImportResult> {
   if (error) return { ok: false, error, ...base };
   const annotated = annotate(rows, await existingKeys());
   const result: PoImportResult = { ok: true, ...base, contohDilewati, gagalDetail: [] };
+  const actor = await getSessionUser();
+  let lastImportedPoNo = "";
   for (const r of annotated) {
     if (r.state === "sudah-ada") {
       result.dilewati++;
@@ -121,17 +124,29 @@ export async function importPos(formData: FormData): Promise<PoImportResult> {
         isExample: false,
       });
       await db.insert(schema.hppRegisters).values({ poId: r.id, shippingCost: 0, otherCost: 0 });
-      const actor = await getSessionUser();
       await db.insert(schema.poStageEvents).values({
         poId: r.id, stage: 1, stageKey: "po",
         event: "PO tercatat dari impor templat — masuk pipeline tahap Desain & SPK",
         actorName: actor?.name ?? "", actorRole: actor?.role ?? "",
       });
       result.masuk++;
+      lastImportedPoNo = r.id;
     } catch (e) {
       result.gagal++;
       result.gagalDetail.push(`Baris ${r.line} (${r.id}): ${e instanceof Error ? e.message : "gagal disimpan"}`);
     }
+  }
+  // Log history untuk keterangan sinkron di halaman PO (Amir 2026-12-24).
+  // Hanya impor yang benar-benar memasukkan PO yang dicatat — impor
+  // 0 masuk tidak menggeser keterangan "impor file terakhir".
+  if (result.masuk > 0) {
+    await recordSyncLog({
+      source: "impor-file",
+      poCount: result.masuk,
+      lastPoNo: lastImportedPoNo,
+      note: `Impor templat: ${result.masuk} masuk, ${result.dilewati} dilewati, ${result.gagal} gagal`,
+      actor: actor?.name ?? "",
+    });
   }
   revalidatePath("/");
   revalidatePath("/po");

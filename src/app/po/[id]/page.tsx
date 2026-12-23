@@ -6,7 +6,7 @@ import { Card, CardBody, CardHeader, Money, PageTitle, PoStatusBadge, StageBadge
 import { MasterSearch } from "@/components/MasterSearch";
 import { AddStageFields } from "@/components/StageForms";
 import { InputPopup } from "@/components/InputPopup";
-import { formatDate } from "@/lib/format";
+import { formatDate, formatDateTimeWib, formatStamp } from "@/lib/format";
 import { db } from "@/db";
 import * as schema from "@/db/schema";
 import { getSessionUser } from "@/lib/auth";
@@ -89,7 +89,7 @@ export default async function PoDetailPage({
                   <p className="font-semibold text-slate-900">{e.event}</p>
                   <p className="text-xs text-slate-500">
                     Tahap {e.stage} {stageLabel(e.stage)} • {e.actorName || "Sistem"}{e.actorRole ? ` (${e.actorRole})` : ""} •{" "}
-                    {new Date(e.createdAt).toLocaleString("id-ID", { timeZone: "Asia/Jakarta" })}
+                    {formatDateTimeWib(e.createdAt)}
                     {e.fromValue || e.toValue ? ` • ${e.fromValue || "—"} → ${e.toValue || "—"}` : ""}
                   </p>
                   {e.note && <p className="text-xs text-slate-600">{e.note}</p>}
@@ -156,7 +156,7 @@ export default async function PoDetailPage({
                       </div>
                       <div>
                         <label className={labelCls}>Tanggal selesai</label>
-                        <input name="dateOut" type="date" defaultValue={s.dateOut} className={inputCls} />
+                        <input name="dateOut" type="date" defaultValue={s.dateOut.slice(0, 10)} className={inputCls} />
                       </div>
                       <div>
                         <label className={labelCls}>Jumlah jadi</label>
@@ -178,8 +178,19 @@ export default async function PoDetailPage({
                   )}
                 </div>
                 <p className="mt-0.5 text-sm text-slate-600">
-                  Masuk: {formatDate(s.dateIn)}
-                  {s.dateOut ? ` • Selesai: ${formatDate(s.dateOut)}` : ""}
+                  Masuk:{" "}
+                  {formatStamp(
+                    s.dateIn,
+                    [...detail.events].reverse().find((e) => e.event === `Tahap ${s.process} ditambahkan — vendor ${s.vendor} (SPK didistribusikan)`)?.createdAt,
+                  )}
+                  {s.dateOut
+                    ? ` • Selesai: ${formatStamp(
+                        s.dateOut,
+                        [...detail.events]
+                          .reverse()
+                          .find((e) => e.event === `Tahap ${s.process} → selesai` || e.event === `Tahap ${s.process} → lanjut`)?.createdAt,
+                      )}`
+                    : ""}
                   {s.days !== null ? ` • Lama: ${s.days} hari` : s.daysRunning !== null ? ` • Sudah ${s.daysRunning} hari` : ""}
                 </p>
                 <p className="text-sm text-slate-600">

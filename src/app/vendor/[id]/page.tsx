@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { loadVendorById, loadVendors, recommendVendors, STAGE_LABEL } from "@/lib/data";
 import { Card, CardBody, CardHeader, PageTitle } from "@/components/ui";
-import { formatDate } from "@/lib/format";
+import { formatDateTimeWib } from "@/lib/format";
 
 export default async function VendorDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -42,7 +42,7 @@ export default async function VendorDetailPage({ params }: { params: Promise<{ i
                   </Link>{" "}
                   — {q.product} ({q.process}) • {STAGE_LABEL[q.status]}
                   <br />
-                  <span className="text-slate-500">Masuk {formatDate(q.dateIn)}</span>
+                  <span className="text-slate-500">Masuk {formatDateTimeWib(q.dateIn)}</span>
                 </span>
                 <span className="shrink-0 text-slate-500">{q.daysRunning ?? 0} hari</span>
               </li>
@@ -101,8 +101,8 @@ export default async function VendorDetailPage({ params }: { params: Promise<{ i
                   </td>
                   <td className="py-2 pr-2">{h.product}</td>
                   <td className="py-2 pr-2">{h.process}</td>
-                  <td className="py-2 pr-2">{formatDate(h.dateIn)}</td>
-                  <td className="py-2 pr-2">{formatDate(h.dateOut)}</td>
+                  <td className="py-2 pr-2">{formatDateTimeWib(h.dateIn)}</td>
+                  <td className="py-2 pr-2">{formatDateTimeWib(h.dateOut)}</td>
                   <td className="py-2 pr-2">{h.days !== null ? `${h.days} hari` : "—"}</td>
                   <td className="py-2 pr-2">{h.qtyDone.toLocaleString("id-ID")}</td>
                   <td className="py-2">{h.qtyReject.toLocaleString("id-ID")}</td>

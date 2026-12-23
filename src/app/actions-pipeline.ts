@@ -5,7 +5,7 @@ import { eq, like } from "drizzle-orm";
 import { db } from "@/db";
 import * as schema from "@/db/schema";
 import { getSessionUser, type SessionUser } from "@/lib/auth";
-import { todayIso } from "@/lib/format";
+import { formatDateTimeWib, nowStampIso } from "@/lib/format";
 import { isFullAccessRole } from "@/lib/rbac";
 import { computePipelineStage, stageLabel } from "@/lib/pipeline";
 
@@ -129,14 +129,14 @@ export async function accDesign(formData: FormData): Promise<PipelineResult> {
   const po = await loadPo(poId);
   if (!po) return { ok: false, error: "PO tidak ditemukan." };
   if (kind !== "pelanggan" && kind !== "percetakan") return { ok: false, error: "Jenis ACC tidak dikenal." };
-  const today = todayIso();
+  const today = nowStampIso();
   if (kind === "pelanggan") {
-    if (po.designAccCustomerAt) return { ok: false, error: `ACC pelanggan sudah tercatat ${po.designAccCustomerAt} oleh ${po.designAccCustomerBy}.` };
+    if (po.designAccCustomerAt) return { ok: false, error: `ACC pelanggan sudah tercatat ${formatDateTimeWib(po.designAccCustomerAt)} oleh ${po.designAccCustomerBy}.` };
     await db!.update(schema.pos).set({ designAccCustomerAt: today, designAccCustomerBy: g.user.name }).where(eq(schema.pos.id, poId));
     await recordEvent(poId, 2, "desain", "Desain di-ACC pelanggan", g.user, { toValue: today });
     return finish(poId, "ACC pelanggan tercatat.");
   }
-  if (po.designAccPrintAt) return { ok: false, error: `ACC percetakan sudah tercatat ${po.designAccPrintAt} oleh ${po.designAccPrintBy}.` };
+  if (po.designAccPrintAt) return { ok: false, error: `ACC percetakan sudah tercatat ${formatDateTimeWib(po.designAccPrintAt)} oleh ${po.designAccPrintBy}.` };
   await db!.update(schema.pos).set({ designAccPrintAt: today, designAccPrintBy: g.user.name }).where(eq(schema.pos.id, poId));
   await recordEvent(poId, 2, "desain", "Desain di-ACC percetakan", g.user, { toValue: today });
   return finish(poId, "ACC percetakan tercatat.");
@@ -157,7 +157,7 @@ export async function issueSpk(formData: FormData): Promise<PipelineResult> {
     return { ok: false, error: `SPK belum bisa terbit — ${kurang} belum tercatat. Minta Dhani mencatat ACC desain dulu.` };
   }
   const spkNo = await nextNumber("SPK");
-  await db!.update(schema.pos).set({ spkNo, spkIssuedAt: todayIso(), spkIssuedBy: g.user.name }).where(eq(schema.pos.id, poId));
+  await db!.update(schema.pos).set({ spkNo, spkIssuedAt: nowStampIso(), spkIssuedBy: g.user.name }).where(eq(schema.pos.id, poId));
   await recordEvent(poId, 2, "desain", `SPK terbit: ${spkNo}`, g.user, { toValue: spkNo });
   return finish(poId, `SPK terbit: ${spkNo}. Basith/Humam bisa mendistribusikannya ke vendor.`);
 }
@@ -229,7 +229,7 @@ export async function submitQc(formData: FormData): Promise<PipelineResult> {
     qcPassQty: passQty || (result === "lolos" ? po.qty : 0),
     qcRejectQty: rejectQty,
     qcReason: reason,
-    qcAt: todayIso(),
+    qcAt: nowStampIso(),
     qcBy: user.name,
     qcRejectDecision: result === "lolos" ? po.qcRejectDecision : "",
     qcRejectTarget: result === "lolos" ? po.qcRejectTarget : "",
@@ -280,7 +280,7 @@ export async function packingAction(formData: FormData): Promise<PipelineResult>
   const action = str(formData.get("packingAction")); // packing | terjadwal | surat_jalan | terkirim | diterima
   const po = await loadPo(poId);
   if (!po) return { ok: false, error: "PO tidak ditemukan." };
-  const today = todayIso();
+  const today = nowStampIso();
 
   if (["packing", "terjadwal", "surat_jalan", "terkirim"].includes(action) && po.qcStatus !== "lolos") {
     return { ok: false, error: "Belum bisa packing/kirim — QC belum lolos." };
@@ -325,12 +325,12 @@ export async function validateHpp(formData: FormData): Promise<PipelineResult> {
   const poId = str(formData.get("poId"));
   const po = await loadPo(poId);
   if (!po) return { ok: false, error: "PO tidak ditemukan." };
-  if (po.hppValidatedAt) return { ok: false, error: `HPP sudah divalidasi ${po.hppValidatedAt} oleh ${po.hppValidatedBy}.` };
+  if (po.hppValidatedAt) return { ok: false, error: `HPP sudah divalidasi ${formatDateTimeWib(po.hppValidatedAt)} oleh ${po.hppValidatedBy}.` };
   if (!po.receivedAt && po.packingStatus !== "diterima") {
     return { ok: false, error: "Validasi HPP menunggu barang diterima pelanggan (bukti terima) dulu, sesuai urutan tahap." };
   }
   await db!.update(schema.pos).set({
-    hppValidatedAt: todayIso(),
+    hppValidatedAt: nowStampIso(),
     hppValidatedBy: g.user.name,
     invoiceStatus: po.invoiceStatus === "belum" ? "siap_tagih" : po.invoiceStatus,
   }).where(eq(schema.pos.id, poId));
@@ -348,12 +348,12 @@ export async function invoiceAction(formData: FormData): Promise<PipelineResult>
   const poId = str(formData.get("poId"));
   const po = await loadPo(poId);
   if (!po) return { ok: false, error: "PO tidak ditemukan." };
-  const today = todayIso();
+  const today = nowStampIso();
 
   if (action === "keluhan") {
     const text = str(formData.get("complaint"));
     if (!text) return { ok: false, error: "Isi keluhan wajib ditulis." };
-    const entry = `[${today} — ${g.user.name}] ${text}`;
+    const entry = `[${formatDateTimeWib(today)} — ${g.user.name}] ${text}`;
     await db!.update(schema.pos).set({ complaint: po.complaint ? `${po.complaint}\n${entry}` : entry }).where(eq(schema.pos.id, poId));
     await recordEvent(poId, 9, "faktur", `Keluhan pelanggan dicatat: ${text}`, g.user, { note: text });
     return finish(poId, "Keluhan tercatat menempel di PO.");

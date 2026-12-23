@@ -29,6 +29,13 @@
       "when": 1798013923417,
       "tag": "0003_vendor_alamat_pic",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798060683645,
+      "tag": "0004_log_sinkronisasi",
+      "breakpoints": true
     }
   ]
 }

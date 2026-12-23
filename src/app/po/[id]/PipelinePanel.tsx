@@ -12,7 +12,7 @@ import {
   QC_STATUS_LABEL,
   stageLabel,
 } from "@/lib/pipeline";
-import { formatDate } from "@/lib/format";
+import { formatDate, formatDateTimeWib, formatStamp } from "@/lib/format";
 import { isFullAccessRole } from "@/lib/rbac";
 import {
   accDesign,
@@ -166,6 +166,12 @@ export function PipelinePanel({
   const isAdmin = isFullAccessRole(role);
   const can = (...roles: string[]) => isAdmin || roles.includes(role);
   const isQcOfficer = isAdmin || (!!user && user.username === pl.qcOfficerUsername);
+  // Waktu kejadian tampil tanggal + jam WIB (Amir 2026-12-24). Nilai lama
+  // yang hanya tanggal dilengkapi jam dari riwayat kejadian yang cocok.
+  const evAt = (match: (event: string) => boolean): string | undefined =>
+    [...detail.events].reverse().find((e) => match(e.event))?.createdAt;
+  const stamp = (value: string, match: (event: string) => boolean): string =>
+    formatStamp(value, evAt(match));
 
   return (
     <Card className="mb-4">
@@ -185,9 +191,9 @@ export function PipelinePanel({
 
           <StageSection n={2} title="Desain & SPK — Dhani (ACC), Nella (SPK)" active={stage === 2} done={!!pl.spkNo}>
             <ul className="space-y-1">
-              <li>ACC pelanggan: {pl.designAccCustomerAt ? <strong>{formatDate(pl.designAccCustomerAt)} oleh {pl.designAccCustomerBy}</strong> : "belum tercatat"}</li>
-              <li>ACC percetakan: {pl.designAccPrintAt ? <strong>{formatDate(pl.designAccPrintAt)} oleh {pl.designAccPrintBy}</strong> : "belum tercatat"}</li>
-              <li>SPK: {pl.spkNo ? <strong>{pl.spkNo}</strong> + ` — terbit ${formatDate(pl.spkIssuedAt)} oleh ${pl.spkIssuedBy}` : "belum terbit (nomor otomatis sesudah kedua ACC)"}</li>
+              <li>ACC pelanggan: {pl.designAccCustomerAt ? <strong>{stamp(pl.designAccCustomerAt, (e) => e === "Desain di-ACC pelanggan")} oleh {pl.designAccCustomerBy}</strong> : "belum tercatat"}</li>
+              <li>ACC percetakan: {pl.designAccPrintAt ? <strong>{stamp(pl.designAccPrintAt, (e) => e === "Desain di-ACC percetakan")} oleh {pl.designAccPrintBy}</strong> : "belum tercatat"}</li>
+              <li>SPK: {pl.spkNo ? <><strong>{pl.spkNo}</strong>{` — terbit ${stamp(pl.spkIssuedAt, (e) => e.startsWith("SPK terbit"))} oleh ${pl.spkIssuedBy}`}</> : "belum terbit (nomor otomatis sesudah kedua ACC)"}</li>
             </ul>
             {can("Desain") ? (
               <div className="flex flex-wrap gap-2">
@@ -219,7 +225,14 @@ export function PipelinePanel({
           </StageSection>
 
           <StageSection n={3} title="Kesiapan bahan — Okta (Purchasing)" active={stage === 3} done={pl.materialStatus === "siap" || pl.materialStatus === "dititipkan"}>
-            <p>Status: <strong>{MATERIAL_STATUS_LABEL[pl.materialStatus] ?? pl.materialStatus}</strong>{pl.materialNote ? ` — ${pl.materialNote}` : ""}</p>
+            <p>
+              Status: <strong>{MATERIAL_STATUS_LABEL[pl.materialStatus] ?? pl.materialStatus}</strong>
+              {pl.materialNote ? ` — ${pl.materialNote}` : ""}
+              {(() => {
+                const at = evAt((e) => e.startsWith("Kesiapan bahan:"));
+                return at ? ` • terakhir diubah ${formatDateTimeWib(at)}` : "";
+              })()}
+            </p>
             {can("Purchasing") ? (
               <PPopup poId={detail.id} aksi="status-bahan" action={setMaterialStatus} buttonLabel="Ubah status bahan" title="Status kesiapan bahan" submitLabel="Simpan status bahan">
                 <Field label="Status bahan">
@@ -256,7 +269,7 @@ export function PipelinePanel({
           <StageSection n={6} title={`QC — petugas ditunjuk: ${pl.qcOfficerName}`} active={stage === 6} done={pl.qcStatus === "lolos"}>
             <p>
               Status: <strong>{QC_STATUS_LABEL[pl.qcStatus] ?? pl.qcStatus}</strong>
-              {pl.qcAt ? ` • ${formatDate(pl.qcAt)} oleh ${pl.qcBy} • lolos ${pl.qcPassQty.toLocaleString("id-ID")} • reject ${pl.qcRejectQty.toLocaleString("id-ID")}` : ""}
+              {pl.qcAt ? ` • ${stamp(pl.qcAt, (e) => e.startsWith("QC lolos") || e.startsWith("QC reject"))} oleh ${pl.qcBy} • lolos ${pl.qcPassQty.toLocaleString("id-ID")} • reject ${pl.qcRejectQty.toLocaleString("id-ID")}` : ""}
               {pl.qcReason ? ` • alasan: ${pl.qcReason}` : ""}
             </p>
             {pl.qcRejectDecision && (
@@ -327,9 +340,9 @@ export function PipelinePanel({
           <StageSection n={7} title="Packing & kirim — Fatma/Humam, surat jalan dari aplikasi" active={stage === 7} done={pl.packingStatus === "diterima"}>
             <p>
               Status: <strong>{PACKING_STATUS_LABEL[pl.packingStatus] ?? pl.packingStatus}</strong>
-              {pl.deliveryNoteNo ? ` • surat jalan ${pl.deliveryNoteNo} (${formatDate(pl.deliveryNoteAt)})` : " • surat jalan belum terbit"}
-              {detail.shipDate ? ` • terkirim ${formatDate(detail.shipDate)}` : ""}
-              {pl.receivedAt ? ` • diterima ${formatDate(pl.receivedAt)} oleh ${pl.receiverName}` : ""}
+              {pl.deliveryNoteNo ? ` • surat jalan ${pl.deliveryNoteNo} (${stamp(pl.deliveryNoteAt, (e) => e.startsWith("Surat jalan terbit"))})` : " • surat jalan belum terbit"}
+              {detail.shipDate ? ` • terkirim ${stamp(detail.shipDate, (e) => e.startsWith("Terkirim ke pelanggan"))}` : ""}
+              {pl.receivedAt ? ` • diterima ${stamp(pl.receivedAt, (e) => e.startsWith("Diterima pelanggan"))} oleh ${pl.receiverName}` : ""}
             </p>
             {pl.deliveryNoteNo && (
               <Link href={`/po/${encodeURIComponent(detail.id)}/surat-jalan`} className={btnGhost}>
@@ -384,7 +397,7 @@ export function PipelinePanel({
           <StageSection n={8} title="Validasi HPP & tagihan vendor — Finance" active={stage === 8} done={!!pl.hppValidatedAt}>
             <p>
               {pl.hppValidatedAt
-                ? `Tervalidasi ${formatDate(pl.hppValidatedAt)} oleh ${pl.hppValidatedBy} — siap tagih.`
+                ? `Tervalidasi ${stamp(pl.hppValidatedAt, (e) => e.startsWith("Register HPP"))} oleh ${pl.hppValidatedBy} — siap tagih.`
                 : "Register HPP di bawah menunggu validasi Finance sesudah bukti terima."}
             </p>
             {can("Finance") && !pl.hppValidatedAt && (
@@ -398,8 +411,8 @@ export function PipelinePanel({
           <StageSection n={9} title="Faktur, tagih & bayar — pantau Kledo (Nella + Finance)" active={stage === 9} done={pl.invoiceStatus === "lunas"}>
             <p>
               Status pantau: <strong>{INVOICE_STATUS_LABEL[pl.invoiceStatus] ?? pl.invoiceStatus}</strong>
-              {pl.customerInvoiceNo ? ` • faktur Kledo ${pl.customerInvoiceNo} (${formatDate(pl.invoiceIssuedAt)})` : ""}
-              {pl.paidAt ? ` • lunas ${formatDate(pl.paidAt)}` : ""}
+              {pl.customerInvoiceNo ? ` • faktur Kledo ${pl.customerInvoiceNo} (${stamp(pl.invoiceIssuedAt, (e) => e.startsWith("Faktur terbit"))})` : ""}
+              {pl.paidAt ? ` • lunas ${stamp(pl.paidAt, (e) => e.startsWith("Lunas"))}` : ""}
               . Faktur & piutang resmi tetap di Kledo.
             </p>
             {pl.complaint && (

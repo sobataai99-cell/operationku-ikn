@@ -5,7 +5,7 @@ import { eq, and, asc } from "drizzle-orm";
 import { db } from "@/db";
 import * as schema from "@/db/schema";
 import { applyReceipt, applyUsage } from "@/lib/average";
-import { todayIso } from "@/lib/format";
+import { nowStampIso, todayIso } from "@/lib/format";
 import { can, isFullAccessRole, moduleLevel } from "@/lib/rbac";
 import { getSessionUser } from "@/lib/auth";
 import { refreshPipelineStage } from "@/app/actions-pipeline";
@@ -120,7 +120,7 @@ export async function addStage(formData: FormData): Promise<ActionResult> {
     }
     const existing = await db.select().from(schema.poStages).where(eq(schema.poStages.poId, poId));
     const seq = existing.reduce((m, s) => Math.max(m, s.seq), 0) + 1;
-    await db.insert(schema.poStages).values({ poId, seq, processId, vendorId, status: "dikirim", dateIn: todayIso(), qtyIn: 0 });
+    await db.insert(schema.poStages).values({ poId, seq, processId, vendorId, status: "dikirim", dateIn: nowStampIso(), qtyIn: 0 });
     const actor = await getSessionUser();
     await db.insert(schema.poStageEvents).values({
       poId, stage: processName.toLowerCase() === "cetak" ? 4 : 5,
@@ -168,7 +168,15 @@ export async function updateStage(formData: FormData): Promise<ActionResult> {
       .update(schema.poStages)
       .set({
         status,
-        dateOut: (status === "selesai" || status === "lanjut") && !dateOut ? todayIso() : dateOut,
+        // Tanggal selesai: kosong = stamp sekarang (dengan jam). Bila form
+        // mengirim tanggal yang sama dengan stamp lama, stamp dipertahankan
+        // supaya jam selesainya tidak hilang saat edit lain.
+        dateOut:
+          (status === "selesai" || status === "lanjut") && !dateOut
+            ? nowStampIso()
+            : dateOut && stageRow?.dateOut.includes("T") && dateOut === stageRow.dateOut.slice(0, 10)
+              ? stageRow.dateOut
+              : dateOut,
         qtyDone,
         qtyReject,
         note: str(formData.get("note")),
@@ -210,7 +218,7 @@ export async function markPoShipped(formData: FormData): Promise<ActionResult> {
     return { ok: false, error: "Pengiriman hanya bisa dicatat Fatma, Basith/Humam, atau Admin/Konsultan Sistem." };
   }
   const poId = str(formData.get("poId"));
-  const shipDate = str(formData.get("shipDate")) || todayIso();
+  const shipDate = str(formData.get("shipDate")) || nowStampIso();
   if (!poId) return { ok: false, error: "PO tidak ditemukan." };
   try {
     const poRows = await db.select().from(schema.pos).where(eq(schema.pos.id, poId)).limit(1);

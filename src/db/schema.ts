@@ -254,6 +254,27 @@ export const settings = pgTable("settings", {
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
 
+/**
+ * Log sinkronisasi data masuk (Amir 2026-12-24): fondasi keterangan
+ * "terakhir disinkron dengan Kledo kapan" di halaman PO.
+ * Sumber: "kledo" (sinkron API Kledo — BELUM terhubung, menunggu contoh
+ * export/subdomain IKN) atau "impor-file" (Upload Data templat).
+ * Satu baris = satu kejadian sinkron/impor yang memasukkan PO.
+ */
+export const syncLog = pgTable("sync_log", {
+  id: serial("id").primaryKey(),
+  source: text("source").notNull(), // kledo | impor-file
+  /** Waktu kejadian (timestamptz supaya jam WIB tidak bergeser). */
+  syncedAt: timestamp("synced_at", { withTimezone: true }).defaultNow().notNull(),
+  /** Jumlah PO yang masuk pada kejadian ini. */
+  poCount: integer("po_count").notNull().default(0),
+  /** Nomor PO terakhir yang masuk pada kejadian ini. */
+  lastPoNo: text("last_po_no").notNull().default(""),
+  note: text("note").notNull().default(""),
+  /** Siapa yang menjalankan (nama pengguna / "Sistem"). */
+  actor: text("actor").notNull().default(""),
+});
+
 export const activityLog = pgTable("activity_log", {
   id: serial("id").primaryKey(),
   poId: text("po_id").notNull().default(""),

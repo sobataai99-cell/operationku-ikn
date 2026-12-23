@@ -9,6 +9,7 @@ import { PoInputButtons } from "./PoPopups";
 import { PipelineMarker } from "@/components/PipelineMarker";
 import { PHASES, HOLDER_OPTIONS, phaseByKey } from "@/lib/pipeline";
 import { todayIso } from "@/lib/format";
+import { loadLatestSync, formatSyncTimeWib } from "@/lib/sync-log";
 
 /**
  * Daftar PO bentuk tabel (Amir 2026-12-23): default yang masih berjalan,
@@ -40,7 +41,7 @@ export default async function PoListPage({
   searchParams: Promise<{ status?: string; q?: string; sort?: string; dir?: string; perPage?: string; page?: string; fase?: string; penanggung?: string }>;
 }) {
   const params = await searchParams;
-  const pos = await loadPos();
+  const [pos, sync] = await Promise.all([loadPos(), loadLatestSync()]);
   const bolehKelola = can(await moduleLevel("Pesanan (PO)"), "kelola");
 
   const q = (params.q ?? "").trim().toLowerCase();
@@ -125,7 +126,31 @@ export default async function PoListPage({
         <PageTitle
           title="Pesanan (PO)"
           sub="Semua PO: nomor PO, pelanggan, produk, jumlah, posisi terakhir, dan status. Klik kepala kolom untuk menyortir."
-          action={bolehKelola ? <PoInputButtons hasDb={hasDb} /> : undefined}
+          action={
+            <div className="flex flex-col items-end gap-1">
+              {bolehKelola && <PoInputButtons hasDb={hasDb} />}
+              {/* Keterangan sinkron sesuai log history (Amir 2026-12-24).
+                  Sinkron Kledo belum terhubung — jujur apa adanya sampai
+                  modul sinkron menulis log sumber "kledo". */}
+              <p className="text-right text-[11px] leading-tight text-slate-500">
+                {sync.kledo ? (
+                  <>
+                    Terakhir sinkron Kledo: {formatSyncTimeWib(sync.kledo.syncedAt)}
+                    {sync.kledo.lastPoNo && <> • PO terakhir {sync.kledo.lastPoNo}</>}
+                  </>
+                ) : (
+                  <>Sinkron Kledo: belum terhubung — belum pernah sinkron.</>
+                )}
+                {sync.imporFile && (
+                  <span className="block">
+                    Impor file terakhir: {formatSyncTimeWib(sync.imporFile.syncedAt)} • {sync.imporFile.poCount} PO
+                    masuk
+                    {sync.imporFile.lastPoNo && <> • PO terakhir {sync.imporFile.lastPoNo}</>}
+                  </span>
+                )}
+              </p>
+            </div>
+          }
         />
 
         <form method="get" className={filterBarCls}>
