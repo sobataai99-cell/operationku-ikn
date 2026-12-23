@@ -239,7 +239,8 @@ export function PoInputButtons({ hasDb }: { hasDb: boolean }) {
                 <p className="text-sm font-bold text-slate-900">1. Unduh templat resmi</p>
                 <p className="mt-0.5 text-xs leading-relaxed text-slate-600">
                   Kolom bertanda * wajib diisi (Nomor PO, Pelanggan, Produk, Jumlah), sisanya boleh kosong.
-                  Di dalam templat ada baris contoh dan keterangan cara isi.
+                  Di dalam templat ada baris contoh dan keterangan cara isi. Templat Excel untuk diisi
+                  manual; CSV untuk file hasil ekspor sistem lain.
                 </p>
                 <div className="mt-2 flex flex-wrap gap-2">
                   <a href="/po/templat?format=xlsx" className={btnOrange}>
@@ -277,7 +278,10 @@ export function PoInputButtons({ hasDb }: { hasDb: boolean }) {
                     {preview.ok ? (
                       <>
                         Terbaca {preview.total} PO: {preview.siap} siap masuk, {preview.sudahAda} sudah ada
-                        (dilewati), {preview.bermasalah} bermasalah.
+                        (dilewati), {preview.bermasalah} bermasalah
+                        {preview.contohDilewati > 0 &&
+                          `, ${preview.contohDilewati} baris contoh dilewati`}
+                        .
                       </>
                     ) : (
                       <span className="text-rose-700">{preview.error}</span>
@@ -336,7 +340,10 @@ export function PoInputButtons({ hasDb }: { hasDb: boolean }) {
                     <>
                       <p className="font-bold text-slate-900">
                         Selesai: {result.masuk} PO masuk, {result.dilewati} dilewati (nomor PO sudah ada),{" "}
-                        {result.gagal} gagal.
+                        {result.gagal} gagal
+                        {result.contohDilewati > 0 &&
+                          `, ${result.contohDilewati} baris contoh dilewati`}
+                        .
                       </p>
                       {result.gagalDetail.length > 0 && (
                         <ul className="mt-1 list-disc pl-5 text-xs text-rose-700">

@@ -21,6 +21,7 @@ export type PoImportPreview = {
   siap: number;
   sudahAda: number;
   bermasalah: number;
+  contohDilewati: number;
   rows: PoImportPreviewRow[]; // maks 10 baris pertama untuk pratinjau
 };
 export type PoImportResult = {
@@ -29,6 +30,7 @@ export type PoImportResult = {
   masuk: number;
   dilewati: number;
   gagal: number;
+  contohDilewati: number;
   gagalDetail: string[];
 };
 
@@ -36,10 +38,10 @@ async function bolehKelolaPo(): Promise<boolean> {
   return can(await moduleLevel("Pesanan (PO)"), "kelola");
 }
 
-async function readUpload(formData: FormData): Promise<{ rows: ParsedPoRow[]; error?: string }> {
+async function readUpload(formData: FormData): Promise<{ rows: ParsedPoRow[]; contohDilewati: number; error?: string }> {
   const file = formData.get("file");
-  if (!(file instanceof File) || file.size === 0) return { rows: [], error: "Pilih file templat dulu (.xlsx atau .csv)." };
-  if (!/\.(xlsx|csv)$/i.test(file.name)) return { rows: [], error: "File harus .xlsx atau .csv dari templat resmi." };
+  if (!(file instanceof File) || file.size === 0) return { rows: [], contohDilewati: 0, error: "Pilih file templat dulu (.xlsx atau .csv)." };
+  if (!/\.(xlsx|csv)$/i.test(file.name)) return { rows: [], contohDilewati: 0, error: "File harus .xlsx atau .csv dari templat resmi." };
   const buffer = Buffer.from(await file.arrayBuffer());
   return parsePoFile(buffer, file.name);
 }
@@ -69,10 +71,10 @@ function annotate(rows: ParsedPoRow[], existing: Set<string>): PoImportPreviewRo
 }
 
 export async function previewPoImport(formData: FormData): Promise<PoImportPreview> {
-  const empty = { total: 0, siap: 0, sudahAda: 0, bermasalah: 0, rows: [] };
+  const empty = { total: 0, siap: 0, sudahAda: 0, bermasalah: 0, contohDilewati: 0, rows: [] };
   if (!db) return { ok: false, error: "Database belum terhubung.", ...empty };
   if (!(await bolehKelolaPo())) return { ok: false, error: "Hak aksesmu tidak bisa mengimpor PO.", ...empty };
-  const { rows, error } = await readUpload(formData);
+  const { rows, contohDilewati, error } = await readUpload(formData);
   if (error) return { ok: false, error, ...empty };
   const annotated = annotate(rows, await existingKeys());
   return {
@@ -81,18 +83,19 @@ export async function previewPoImport(formData: FormData): Promise<PoImportPrevi
     siap: annotated.filter((r) => r.state === "siap").length,
     sudahAda: annotated.filter((r) => r.state === "sudah-ada").length,
     bermasalah: annotated.filter((r) => r.state === "bermasalah").length,
+    contohDilewati,
     rows: annotated.slice(0, 10),
   };
 }
 
 export async function importPos(formData: FormData): Promise<PoImportResult> {
-  const base = { masuk: 0, dilewati: 0, gagal: 0, gagalDetail: [] as string[] };
+  const base = { masuk: 0, dilewati: 0, gagal: 0, contohDilewati: 0, gagalDetail: [] as string[] };
   if (!db) return { ok: false, error: "Database belum terhubung.", ...base };
   if (!(await bolehKelolaPo())) return { ok: false, error: "Hak aksesmu tidak bisa mengimpor PO.", ...base };
-  const { rows, error } = await readUpload(formData);
+  const { rows, contohDilewati, error } = await readUpload(formData);
   if (error) return { ok: false, error, ...base };
   const annotated = annotate(rows, await existingKeys());
-  const result: PoImportResult = { ok: true, ...base, gagalDetail: [] };
+  const result: PoImportResult = { ok: true, ...base, contohDilewati, gagalDetail: [] };
   for (const r of annotated) {
     if (r.state === "sudah-ada") {
       result.dilewati++;
