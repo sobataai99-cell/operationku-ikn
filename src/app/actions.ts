@@ -43,7 +43,7 @@ async function roleAllowed(roles: string[]): Promise<boolean> {
 
 function revalidateAll(poId?: string) {
   for (const path of [
-    "/", "/po", "/vendor", "/vendor/aktif", "/vendor/history", "/bahan",
+    "/", "/po", "/vendor", "/vendor/aktif", "/vendor/history", "/bahan", "/bahan/daftar",
     "/invoice", "/hpp", "/laporan", "/master",
     "/antrean/menunggu-bahan", "/antrean/desain", "/antrean/cetak",
     "/antrean/finishing", "/antrean/pond", "/antrean/qc-packing", "/antrean/pengiriman",
@@ -472,6 +472,7 @@ export async function receiveMaterial(formData: FormData): Promise<ActionResult>
       qty: r.qty, avgCost: r.avgCost, totalValue: r.totalValue,
     });
     revalidatePath("/bahan");
+  revalidatePath("/bahan/daftar");
     revalidatePath("/antrean/menunggu-bahan");
     revalidatePath("/");
     revalidatePath("/po");
@@ -574,6 +575,7 @@ export async function addConsignment(formData: FormData): Promise<ActionResult> 
     await adjustPosition(rows[0].id, vendorId, qty);
     await db.insert(schema.consignments).values({ materialId: rows[0].id, vendorId, qtyTitip: qty, qtyTerpakai: 0, date, note: str(formData.get("note")) });
     revalidatePath("/bahan");
+  revalidatePath("/bahan/daftar");
     return { ok: true };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "Gagal mencatat titipan" };
@@ -826,6 +828,7 @@ export async function addMaterial(formData: FormData): Promise<ActionResult> {
   try {
     await db.insert(schema.materials).values({ sku, name, unit, qtyOnHand: 0, avgCost: 0, totalValue: 0 });
     revalidatePath("/bahan");
+  revalidatePath("/bahan/daftar");
     revalidatePath("/master");
     return { ok: true };
   } catch (e) {

@@ -43,7 +43,9 @@ type IconName =
   | "truck"
   | "history"
   | "briefcase"
-  | "slice";
+  | "slice"
+  | "clipboard-check"
+  | "copy";
 
 const ICON_PATHS: Record<IconName, ReactNode> = {
   "layout-dashboard": (
@@ -271,6 +273,19 @@ const ICON_PATHS: Record<IconName, ReactNode> = {
       <rect width="20" height="14" x="2" y="6" rx="2" />
     </>
   ),
+  "clipboard-check": (
+    <>
+      <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
+      <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+      <path d="m9 14 2 2 4-4" />
+    </>
+  ),
+  copy: (
+    <>
+      <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
+      <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+    </>
+  ),
   slice: (
     <>
       <path d="m8 14-6 6h9v-3" />
@@ -311,15 +326,16 @@ const NAV: NavItem[] = [
   { href: "/", label: "Dashboard", icon: "layout-dashboard", module: "Dashboard" },
   { href: "/po", label: "Pesanan (PO)", icon: "clipboard-list", module: "Pesanan (PO)" },
   // Modul matriks tetap "Bahan" — label menu BOM dan Stock (2026-12-24).
-  // Sub-menu (2026-12-25): Stok Bahan (halaman BOM dan Stock) + Pisau
-  // Pond (peralatan dalam daftar Stok Bahan dan Peralatan).
+  // Sub-menu (2026-12-25): Bill Of Material (antrean konfirmasi BOM),
+  // Daftar Bahan (stok By Bahan/By Vendor), Pisau Pond (peralatan).
   {
     href: "/bahan",
     label: "BOM dan Stock",
     icon: "layers",
     module: "Bahan",
     children: [
-      { href: "/bahan", label: "Stok Bahan", icon: "layers" },
+      { href: "/bahan", label: "Bill Of Material", icon: "clipboard-check" },
+      { href: "/bahan/daftar", label: "Daftar Bahan", icon: "copy" },
       { href: "/bahan/pisau-pond", label: "Pisau Pond", icon: "slice" },
     ],
   },

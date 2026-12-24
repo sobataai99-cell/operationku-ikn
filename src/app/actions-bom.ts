@@ -39,7 +39,7 @@ async function guardPurchasing(): Promise<{ user: SessionUser } | { error: BomRe
 }
 
 function revalidateBom(poId: string) {
-  for (const p of ["/", "/po", "/bahan", "/antrean/menunggu-bahan", "/antrean/desain", "/hpp", "/laporan"]) {
+  for (const p of ["/", "/po", "/bahan", "/bahan/daftar", "/antrean/menunggu-bahan", "/antrean/desain", "/hpp", "/laporan"]) {
     revalidatePath(p);
   }
   revalidatePath(`/po/${poId}`);

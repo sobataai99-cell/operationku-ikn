@@ -207,6 +207,7 @@ export async function importPos(formData: FormData): Promise<PoImportResult> {
   revalidatePath("/");
   revalidatePath("/po");
   revalidatePath("/bahan");
+  revalidatePath("/bahan/daftar");
   revalidatePath("/antrean/menunggu-bahan");
   return result;
 }

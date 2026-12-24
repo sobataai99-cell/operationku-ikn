@@ -84,7 +84,7 @@ async function recordEvent(
 
 function revalidatePo(poId: string) {
   for (const path of [
-    "/", "/po", "/bahan", "/hpp", "/vendor/aktif", "/vendor/history",
+    "/", "/po", "/bahan", "/bahan/daftar", "/hpp", "/vendor/aktif", "/vendor/history",
     "/antrean/menunggu-bahan", "/antrean/desain", "/antrean/cetak",
     "/antrean/finishing", "/antrean/pond", "/antrean/qc-packing", "/antrean/pengiriman",
   ]) revalidatePath(path);

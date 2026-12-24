@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { loadPisauPond, loadPondVendors, pisauConditionLabel, PISAU_CONDITIONS } from "@/lib/pisau-pond";
-import { Card, CardHeader, Field, StatCard, filterBarCls, inputCls, resetBtnCls, stickyTopCls } from "@/components/ui";
+import { Card, CardHeader, Field, StatCard, filterBarCls, inputCls, resetBtnCls, stickyHeadCls, stickySummaryCls } from "@/components/ui";
 import { AutoSearchInput, AutoSelect } from "@/components/AutoFilter";
 import { SortHeader, sortRows } from "@/components/SortHeader";
 import { InputPopup } from "@/components/InputPopup";
@@ -71,15 +71,15 @@ export default async function PisauPondPage({
 
   return (
     <div>
-      <div className={stickyTopCls}>
+      <div className={stickySummaryCls}>
+      <div className={stickyHeadCls}>
         <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
           <div className="min-w-0">
             <h1 className="text-xl font-bold tracking-tight text-slate-900">Pisau Pond</h1>
             <p className="mt-0.5 max-w-3xl text-xs leading-relaxed text-slate-600">
               Peralatan dalam daftar <strong>Stok Bahan dan Peralatan</strong> — pisau pond milik IKN sendiri yang
-              berpindah-pindah antar vendor pond. Di sini posisi terakhirnya dipantau dan tiap perpindahan tercatat;
-              master asetnya sama dengan Data Master › Pisau Pond. Di antrean Pond, pisau yang dipakai PO bisa
-              dipilih — posisinya berubah otomatis ke vendor pond itu.
+              berpindah-pindah antar vendor pond. Posisi terakhir dipantau di sini, tiap perpindahan tercatat; master
+              asetnya sama dengan Data Master › Pisau Pond.
             </p>
           </div>
           <div className="ml-auto flex shrink-0 flex-wrap gap-2">
@@ -121,12 +121,12 @@ export default async function PisauPondPage({
           <span className="self-center text-xs font-semibold text-blue-800">{shown.length} pisau</span>
         </form>
       </div>
-
-      <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard label="Total pisau pond" value={`${pisau.length}`} sub="aset milik IKN, ber-SKU" tone="blue" />
-        <StatCard label="Di Gudang" value={`${pisau.length - diVendor}`} sub="siap dikirim ke vendor pond" tone="green" />
-        <StatCard label="Di Vendor pond" value={`${diVendor}`} sub="posisi terakhir terpantau" tone="orange" />
-        <StatCard label="Perlu servis / rusak" value={`${bermasalah}`} sub="jangan dipakai sebelum beres" tone="red" />
+      <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Ringkasan Pisau Pond">
+        <StatCard label="Total Pisau Pond" value={`${pisau.length}`} sub="aset ber-SKU milik IKN" tone="blue" />
+        <StatCard label="Di Gudang" value={`${pisau.length - diVendor}`} sub="siap dipakai" tone="green" />
+        <StatCard label="Di Vendor" value={`${diVendor}`} sub="posisi terakhir terpantau" tone="orange" />
+        <StatCard label="Perlu Servis / Rusak" value={`${bermasalah}`} sub="perlu ditindaklanjuti" tone="red" />
+      </div>
       </div>
 
       <Card className="mt-4">

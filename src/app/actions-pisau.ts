@@ -40,7 +40,7 @@ async function guardPisau(): Promise<{ user: SessionUser } | { error: PisauResul
 }
 
 function revalidatePisau(poId?: string) {
-  for (const p of ["/bahan", "/bahan/pisau-pond", "/master", "/master/pisau-pond", "/antrean/pond"]) {
+  for (const p of ["/bahan", "/bahan/daftar", "/bahan/pisau-pond", "/master", "/master/pisau-pond", "/antrean/pond"]) {
     revalidatePath(p);
   }
   if (poId) revalidatePath(`/po/${poId}`);

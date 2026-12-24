@@ -110,7 +110,7 @@ export default async function MasterBahanPage({
                   <td className={`${td} whitespace-nowrap`}>{m.sku}</td>
                   <td className={td}>{m.unit}</td>
                   <td className={`${td} text-right whitespace-nowrap tabular-nums`}>
-                    <Link href="/bahan" className="font-bold text-blue-800 hover:underline">
+                    <Link href="/bahan/daftar" className="font-bold text-blue-800 hover:underline">
                       {stockOf(m.id).toLocaleString("id-ID")}
                     </Link>{" "}
                     {m.unit}
