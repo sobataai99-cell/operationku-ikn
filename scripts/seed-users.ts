@@ -26,47 +26,47 @@ const ROLES: { name: string; matrix: Matrix }[] = [
   {
     name: "Purchasing",
     matrix: {
-      Dashboard: "lihat", "Pesanan (PO)": "kelola", Vendor: "lihat", Bahan: "kelola",
+      Dashboard: "lihat", Antrean: "kelola", "Pesanan (PO)": "kelola", Vendor: "lihat", Bahan: "kelola",
       Invoice: "lihat", HPP: "lihat", Laporan: "lihat", "Data Master": "lihat", Pengaturan: "none",
     },
   },
   {
     name: "Admin SPK & Tagih",
     matrix: {
-      Dashboard: "lihat", "Pesanan (PO)": "lihat", Vendor: "none", Bahan: "none",
+      Dashboard: "lihat", Antrean: "kelola", "Pesanan (PO)": "lihat", Vendor: "none", Bahan: "none",
       Invoice: "kelola", HPP: "lihat", Laporan: "lihat", "Data Master": "none", Pengaturan: "none",
     },
   },
   {
     name: "Desain",
-    matrix: { Dashboard: "lihat", "Pesanan (PO)": "lihat" },
+    matrix: { Dashboard: "lihat", Antrean: "kelola", "Pesanan (PO)": "lihat" },
   },
   {
     name: "Koordinator Vendor",
     matrix: {
-      Dashboard: "lihat", "Pesanan (PO)": "kelola", Vendor: "kelola", Bahan: "lihat",
+      Dashboard: "lihat", Antrean: "kelola", "Pesanan (PO)": "kelola", Vendor: "kelola", Bahan: "lihat",
       Invoice: "lihat", HPP: "lihat", Laporan: "lihat", "Data Master": "kelola", Pengaturan: "none",
     },
   },
   {
     name: "Admin Produksi",
     matrix: {
-      Dashboard: "lihat", "Pesanan (PO)": "kelola", Vendor: "lihat", Bahan: "lihat",
+      Dashboard: "lihat", Antrean: "kelola", "Pesanan (PO)": "kelola", Vendor: "lihat", Bahan: "lihat",
       Invoice: "none", HPP: "none", Laporan: "lihat", "Data Master": "none", Pengaturan: "none",
     },
   },
   {
     name: "Sales",
-    matrix: { Dashboard: "lihat", "Pesanan (PO)": "lihat" },
+    matrix: { Dashboard: "lihat", Antrean: "lihat", "Pesanan (PO)": "lihat" },
   },
   {
     name: "Produksi Internal",
-    matrix: { Dashboard: "lihat", "Pesanan (PO)": "lihat" },
+    matrix: { Dashboard: "lihat", Antrean: "lihat", "Pesanan (PO)": "lihat" },
   },
   {
     name: "Finance",
     matrix: {
-      Dashboard: "lihat", "Pesanan (PO)": "lihat", Vendor: "lihat", Bahan: "lihat",
+      Dashboard: "lihat", Antrean: "kelola", "Pesanan (PO)": "lihat", Vendor: "lihat", Bahan: "lihat",
       Invoice: "kelola", HPP: "kelola", Laporan: "kelola", "Data Master": "none", Pengaturan: "none",
     },
   },

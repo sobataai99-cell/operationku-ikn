@@ -13,6 +13,7 @@ import type { Level } from "@/lib/rbac";
 // dependensi; set ikon sama dengan pemetaan baku antar aplikasi Rancang Alur.
 type IconName =
   | "layout-dashboard"
+  | "list-checks"
   | "clipboard-list"
   | "factory"
   | "package"
@@ -40,6 +41,15 @@ const ICON_PATHS: Record<IconName, ReactNode> = {
       <rect width="7" height="5" x="14" y="3" rx="1" />
       <rect width="7" height="9" x="14" y="12" rx="1" />
       <rect width="7" height="5" x="3" y="16" rx="1" />
+    </>
+  ),
+  "list-checks": (
+    <>
+      <path d="M3 17l2 2 4-4" />
+      <path d="M3 7l2 2 4-4" />
+      <path d="M13 6h8" />
+      <path d="M13 12h8" />
+      <path d="M13 18h8" />
     </>
   ),
   "clipboard-list": (
@@ -218,6 +228,7 @@ type NavItem = { href: string; label: string; icon: IconName; module: string; ch
 
 const NAV: NavItem[] = [
   { href: "/", label: "Dashboard", icon: "layout-dashboard", module: "Dashboard" },
+  { href: "/antrean", label: "Antrean Produksi", icon: "list-checks", module: "Antrean" },
   { href: "/po", label: "Pesanan (PO)", icon: "clipboard-list", module: "Pesanan (PO)" },
   { href: "/vendor", label: "Vendor", icon: "factory", module: "Vendor" },
   { href: "/bahan", label: "Bahan & Titipan", icon: "package", module: "Bahan" },
@@ -494,6 +505,7 @@ export default function Sidebar({
         {(
           [
             { href: "/", label: "Dashboard", icon: "layout-dashboard", module: "Dashboard" },
+            { href: "/antrean", label: "Antrean", icon: "list-checks", module: "Antrean" },
             { href: "/po", label: "Pesanan", icon: "clipboard-list", module: "Pesanan (PO)" },
             { href: "/vendor", label: "Vendor", icon: "factory", module: "Vendor" },
             { href: "/bahan", label: "Bahan", icon: "package", module: "Bahan" },

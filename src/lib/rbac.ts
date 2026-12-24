@@ -23,6 +23,7 @@ export const LEVELS: { id: Level; label: string }[] = [
 /** Modul = menu OperationKu. Nama ini yang disimpan di tabel permissions. */
 export const MODULES = [
   "Dashboard",
+  "Antrean",
   "Pesanan (PO)",
   "Vendor",
   "Bahan",
