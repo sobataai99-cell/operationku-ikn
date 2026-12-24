@@ -118,11 +118,9 @@ export const pos = pgTable("pos", {
   notes: text("notes").notNull().default(""),
   isExample: boolean("is_example").notNull().default(false),
   createdAt: timestamp("created_at").defaultNow().notNull(),
-  /* ── Pipeline 9 tahap swimlane (tahap 2, 2026-12-23) ──────────────────
-   * 1 PO tercatat → 2 Desain & SPK → 3 Kesiapan bahan → 4 Cetak →
-   * 5 Finishing → 6 QC → 7 Packing & kirim → 8 Validasi HPP →
-   * 9 Faktur/tagih/bayar pantau. pipeline_stage = tahap aktif (1-9,
-   * 10 = semua selesai/lunas), dihitung ulang tiap aksi pipeline. */
+  /* Rangkaian tahapan (2026-12-24): 1 PO → 2 Cek Bahan → 3 Desain →
+   * 4 Cetak → 5 Finishing → 6 Pond → 7 QC & Packing → 8 Pengiriman →
+   * 9 Selesai. pipeline_stage dihitung ulang tiap aksi dari data ini. */
   pipelineStage: integer("pipeline_stage").notNull().default(2),
   designAccCustomerAt: text("design_acc_customer_at").notNull().default(""),
   designAccCustomerBy: text("design_acc_customer_by").notNull().default(""),
@@ -133,6 +131,13 @@ export const pos = pgTable("pos", {
   spkIssuedBy: text("spk_issued_by").notNull().default(""),
   materialStatus: text("material_status").notNull().default("cek_stok"), // cek_stok | perlu_pesan | stok_cukup | siap | dititipkan
   materialNote: text("material_note").notNull().default(""),
+  /* Paket papan pantau + BOM (2026-12-24): status purchasing satu data
+   * dibaca menu BOM dan Stock + sub-menu Menunggu Bahan. */
+  purchasingStatus: text("purchasing_status").notNull().default("belum_dipesan"), // belum_dipesan | dipesan | siap
+  purchasingAt: text("purchasing_at").notNull().default(""),
+  purchasingBy: text("purchasing_by").notNull().default(""),
+  bomAccAt: text("bom_acc_at").notNull().default(""),
+  bomAccBy: text("bom_acc_by").notNull().default(""),
   qcOfficerUsername: text("qc_officer_username").notNull().default("humam"),
   qcOfficerName: text("qc_officer_name").notNull().default("Humam"),
   qcStatus: text("qc_status").notNull().default("menunggu"), // menunggu | lolos | reject | perbaikan
@@ -219,6 +224,43 @@ export const materialUsages = pgTable("material_usages", {
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
+/**
+ * BOM per PO (2026-12-24): hanya bahan kertas terdaftar yang dibeli
+ * sendiri. Satu BOM per PO (unik po_id+material_id), diinput/diubah
+ * Okta di menu BOM dan Stock. PO boleh belum punya BOM.
+ */
+export const poBomItems = pgTable(
+  "po_bom_items",
+  {
+    id: serial("id").primaryKey(),
+    poId: text("po_id").notNull().references(() => pos.id),
+    materialId: integer("material_id").notNull().references(() => materials.id),
+    qty: integer("qty").notNull(),
+    unit: text("unit").notNull().default("lembar"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (t) => [unique("po_bom_items_po_material_unique").on(t.poId, t.materialId)],
+);
+
+/**
+ * Posisi stok per bahan (2026-12-24): satu saldo per bahan per posisi
+ * (Gudang atau Di Vendor X). Total semua posisi = materials.qty_on_hand
+ * (stok universal). position_key: "gudang" | "vendor:<id>".
+ */
+export const materialStockPositions = pgTable(
+  "material_stock_positions",
+  {
+    id: serial("id").primaryKey(),
+    materialId: integer("material_id").notNull().references(() => materials.id),
+    vendorId: integer("vendor_id").references(() => vendors.id),
+    positionKey: text("position_key").notNull(),
+    qty: integer("qty").notNull().default(0),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (t) => [unique("material_stock_positions_unique").on(t.materialId, t.positionKey)],
+);
+
 export const vendorInvoices = pgTable("vendor_invoices", {
   id: serial("id").primaryKey(),
   invoiceNo: text("invoice_no").notNull(),
@@ -233,6 +275,9 @@ export const vendorInvoices = pgTable("vendor_invoices", {
   amount: integer("amount").notNull(), // rupiah
   status: text("status").notNull().default("belum"), // belum | lunas
   note: text("note").notNull().default(""),
+  /** Nama proses bila invoice dicatat tanpa tahap vendor (upload Kledo). */
+  processName: text("process_name").notNull().default(""),
+  source: text("source").notNull().default("manual"), // manual | upload-kledo
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
@@ -264,6 +309,7 @@ export const settings = pgTable("settings", {
 export const syncLog = pgTable("sync_log", {
   id: serial("id").primaryKey(),
   source: text("source").notNull(), // kledo | impor-file
+  kind: text("kind").notNull().default("po"), // po | invoice-vendor
   /** Waktu kejadian (timestamptz supaya jam WIB tidak bergeser). */
   syncedAt: timestamp("synced_at", { withTimezone: true }).defaultNow().notNull(),
   /** Jumlah PO yang masuk pada kejadian ini. */

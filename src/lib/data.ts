@@ -5,7 +5,7 @@ import * as seed from "./seed-data";
 import { PROCESSES, VENDOR_PROCESS_MAP, vendorName, isStarred, uniqueVendors } from "./vendors";
 import { daysBetween, daysSince } from "./format";
 import { computeHpp, type HppResult } from "./hpp";
-import { computePipelineStage, pipelineHolder, queueOf, EMPTY_PIPELINE, type PipelineFields, type QueueInfo } from "./pipeline";
+import { computePipelineStage, pipelineHolder, queueOf, EMPTY_PIPELINE, isCetakProcess, isFinishingProcess, isPondProcess, type PipelineFields, type QueueInfo } from "./pipeline";
 
 export const STAGE_LABEL: Record<seed.StageStatus, string> = {
   dikirim: "Dikirim",
@@ -47,6 +47,26 @@ export type StageView = {
   vendorNote: string;
 };
 
+export type BomItemView = {
+  id: number;
+  materialId: number;
+  material: string;
+  sku: string;
+  qty: number;
+  unit: string;
+};
+
+export type StockPositionView = {
+  materialId: number;
+  material: string;
+  sku: string;
+  unit: string;
+  vendorId: number | null;
+  vendor: string; // "" = Gudang
+  positionLabel: string; // "Gudang" | "Di Vendor X"
+  qty: number;
+};
+
 export type PoView = {
   id: string;
   kledoNo: string;
@@ -76,11 +96,19 @@ export type PoView = {
   lastLog: { actorName: string; actorRole: string; event: string; createdAt: string } | null;
   spkNo: string;
   materialStatus: string;
+  purchasingStatus: string;
+  bomItems: BomItemView[];
+  /** Kepingan proses Finishing (susunan Basith) + vendornya. */
+  finishingChips: { process: string; vendor: string; status: seed.StageStatus }[];
+  /** Vendor tahapan berjalan sekarang (untuk "Vendor <b>nama</b>"). */
+  currentVendorStage: { process: string; vendor: string; status: seed.StageStatus } | null;
   qcOfficerName: string;
   qcStatus: string;
   packingStatus: string;
   deliveryNoteNo: string;
   invoiceStatus: string;
+  hppValidatedAt: string;
+  hppValidatedBy: string;
 };
 
 export type PipelineDetail = PipelineFields & {
@@ -146,12 +174,13 @@ export type VendorView = {
   picPhone: string;
   processes: { name: string; starred: boolean }[];
   active: boolean;
-  queue: { poId: string; product: string; process: string; status: seed.StageStatus; dateIn: string; daysRunning: number | null }[];
-  history: { poId: string; product: string; process: string; dateIn: string; dateOut: string; days: number | null; qtyDone: number; qtyReject: number }[];
+  queue: { poId: string; kledoNo: string; product: string; process: string; status: seed.StageStatus; dateIn: string; daysRunning: number | null; qty: number; unit: string }[];
+  history: { poId: string; kledoNo: string; product: string; process: string; dateIn: string; dateOut: string; days: number | null; qtyDone: number; qtyReject: number; qty: number; unit: string; invoiceAmount: number }[];
   avgDaysByProcess: { process: string; avgDays: number; count: number }[];
 };
 
 export type MaterialView = {
+  id: number;
   sku: string;
   name: string;
   unit: string;
@@ -241,7 +270,7 @@ type EventLite = { stage: number; createdAt: string; actorName?: string; actorRo
  * kejadian terakhir tahap sebelumnya, atau tanggal PO.
  */
 function stageSinceOf(stage: number, p: seed.PoSeed, stages: seed.StageSeed[], events: EventLite[]): string {
-  if (stage === 4 || stage === 5) {
+  if (stage === 4 || stage === 5 || stage === 6) {
     const open = stages
       .filter((s) => s.status === "dikerjakan" || s.status === "diterima" || s.status === "dikirim")
       .map((s) => s.dateIn)
@@ -257,7 +286,7 @@ function stageSinceOf(stage: number, p: seed.PoSeed, stages: seed.StageSeed[], e
   return p.poDate;
 }
 
-function poView(p: seed.PoSeed, stages: seed.StageSeed[], pipeline?: PipelineDetail, events: EventLite[] = []): PoView {
+function poView(p: seed.PoSeed, stages: seed.StageSeed[], pipeline?: PipelineDetail, events: EventLite[] = [], bomItems: BomItemView[] = [], purchasingStatus = "belum_dipesan"): PoView {
   const open = stages.find((s) => s.status === "dikerjakan" || s.status === "diterima" || s.status === "dikirim");
   const firstIn = stages.map((s) => s.dateIn).filter(Boolean).sort()[0] ?? "";
   const end = p.shipDate || stages.map((s) => s.dateOut).filter(Boolean).sort().pop() || "";
@@ -297,11 +326,20 @@ function poView(p: seed.PoSeed, stages: seed.StageSeed[], pipeline?: PipelineDet
         })(),
         spkNo: pl.spkNo,
         materialStatus: pl.materialStatus,
+        purchasingStatus,
+        bomItems,
+        finishingChips: stages
+          .filter((x) => isFinishingProcess(x.process))
+          .sort((a, b) => a.seq - b.seq)
+          .map((x) => ({ process: x.process, vendor: x.vendor, status: x.status })),
+        currentVendorStage: open ? { process: open.process, vendor: open.vendor, status: open.status } : null,
         qcOfficerName: pl.qcOfficerName,
         qcStatus: pl.qcStatus,
         packingStatus: pl.packingStatus,
         deliveryNoteNo: pl.deliveryNoteNo,
         invoiceStatus: pl.invoiceStatus,
+        hppValidatedAt: pl.hppValidatedAt,
+        hppValidatedBy: (pl as { hppValidatedBy?: string }).hppValidatedBy ?? "",
       };
     })(),
   };
@@ -373,13 +411,13 @@ function seedVendors(): VendorView[] {
       .filter((s) => s.status === "dikerjakan" || s.status === "diterima" || s.status === "dikirim")
       .map((s) => {
         const po = seed.POS.find((p) => p.id === s.poId);
-        return { poId: s.poId, product: po?.product ?? "", process: s.process, status: s.status, dateIn: s.dateIn, daysRunning: daysSince(s.dateIn) };
+        return { poId: s.poId, kledoNo: po?.kledoNo ?? "", product: po?.product ?? "", process: s.process, status: s.status, dateIn: s.dateIn, daysRunning: daysSince(s.dateIn), qty: po?.qty ?? 0, unit: po?.unit ?? "box" };
       });
     const history = all
       .filter((s) => s.status === "selesai" || s.status === "lanjut")
       .map((s) => {
         const po = seed.POS.find((p) => p.id === s.poId);
-        return { poId: s.poId, product: po?.product ?? "", process: s.process, dateIn: s.dateIn, dateOut: s.dateOut, days: daysBetween(s.dateIn, s.dateOut), qtyDone: s.qtyDone, qtyReject: s.qtyReject };
+        return { poId: s.poId, kledoNo: po?.kledoNo ?? "", product: po?.product ?? "", process: s.process, dateIn: s.dateIn, dateOut: s.dateOut, days: daysBetween(s.dateIn, s.dateOut), qtyDone: s.qtyDone, qtyReject: s.qtyReject, qty: po?.qty ?? 0, unit: po?.unit ?? "box", invoiceAmount: 0 };
       });
     const byProcess = new Map<string, number[]>();
     for (const h of history) {
@@ -420,12 +458,14 @@ function pipelineOfRow(r: typeof schema.pos.$inferSelect): PipelineDetail {
 export async function loadPos(): Promise<PoView[]> {
   if (db) {
     try {
-      const [rows, stages, procs, vends, events] = await Promise.all([
+      const [rows, stages, procs, vends, events, bomRows, mats] = await Promise.all([
         db.select().from(schema.pos).orderBy(asc(schema.pos.poDate)),
         db.select().from(schema.poStages),
         db.select().from(schema.processes),
         db.select().from(schema.vendors),
         db.select().from(schema.poStageEvents),
+        db.select().from(schema.poBomItems),
+        db.select().from(schema.materials),
       ]);
       const pName = (id: number) => procs.find((p) => p.id === id)?.name ?? "";
       const vName = (id: number) => vends.find((v) => v.id === id)?.name ?? "";
@@ -470,6 +510,13 @@ export async function loadPos(): Promise<PoView[]> {
               actorRole: e.actorRole,
               event: e.event,
             })),
+          bomRows
+            .filter((b) => b.poId === r.id)
+            .map((b) => {
+              const m = mats.find((x) => x.id === b.materialId);
+              return { id: b.id, materialId: b.materialId, material: m?.name ?? "", sku: m?.sku ?? "", qty: b.qty, unit: b.unit };
+            }),
+          r.purchasingStatus,
         ),
       );
     } catch {
@@ -508,11 +555,12 @@ export async function loadPoDetail(id: string): Promise<PoDetail | null> {
         note: s.note,
         vendorNote: s.vendorNote,
       }));
-      const [usageRows, invRows, hppRows, eventRows] = await Promise.all([
+      const [usageRows, invRows, hppRows, eventRows, bomRows] = await Promise.all([
         db.select().from(schema.materialUsages).where(eq(schema.materialUsages.poId, id)),
         db.select().from(schema.vendorInvoices).where(eq(schema.vendorInvoices.poId, id)),
         db.select().from(schema.hppRegisters).where(eq(schema.hppRegisters.poId, id)).limit(1),
         db.select().from(schema.poStageEvents).where(eq(schema.poStageEvents.poId, id)).orderBy(asc(schema.poStageEvents.id)),
+        db.select().from(schema.poBomItems).where(eq(schema.poBomItems.poId, id)),
       ]);
       const detail = buildDetailFromParts(
         {
@@ -539,7 +587,7 @@ export async function loadPoDetail(id: string): Promise<PoDetail | null> {
             invoiceNo: i.invoiceNo,
             vendor: vName(i.vendorId),
             stageSeq: st?.seq ?? 0,
-            process: st ? pName(st.processId) : "",
+            process: st ? pName(st.processId) : i.processName,
             date: i.date,
             amount: i.amount,
             status: i.status,
@@ -555,6 +603,11 @@ export async function loadPoDetail(id: string): Promise<PoDetail | null> {
           actorRole: e.actorRole, note: e.note,
           createdAt: e.createdAt.toISOString(),
         })),
+        bomRows.map((b) => {
+          const m = mOf(b.materialId);
+          return { id: b.id, materialId: b.materialId, material: m?.name ?? "", sku: m?.sku ?? "", qty: b.qty, unit: b.unit };
+        }),
+        r.purchasingStatus,
       );
       return detail;
     } catch {
@@ -574,6 +627,8 @@ function buildDetailFromParts(
   stageIds: number[],
   pipeline: PipelineDetail,
   events: PoEventView[],
+  bomItems: BomItemView[] = [],
+  purchasingStatus = "belum_dipesan",
 ): PoDetail {
   const hpp = computeHpp({
     qty: p.qty,
@@ -583,7 +638,7 @@ function buildDetailFromParts(
     otherCost: hppRow.otherCost,
   });
   return {
-    ...poView(p, stages, pipeline, events),
+    ...poView(p, stages, pipeline, events, bomItems, purchasingStatus),
     pipeline,
     events,
     stages: stages.map((s, i) => stageView(s, stageIds[i] ?? i + 1)),
@@ -599,12 +654,13 @@ function buildDetailFromParts(
 export async function loadVendors(): Promise<VendorView[]> {
   if (db) {
     try {
-      const [vends, procs, links, stages, pos] = await Promise.all([
+      const [vends, procs, links, stages, pos, invs] = await Promise.all([
         db.select().from(schema.vendors).orderBy(asc(schema.vendors.name)),
         db.select().from(schema.processes),
         db.select().from(schema.vendorProcesses),
         db.select().from(schema.poStages),
         db.select().from(schema.pos),
+        db.select().from(schema.vendorInvoices),
       ]);
       const pName = (id: number) => procs.find((p) => p.id === id)?.name ?? "";
       return vends.map((v, i) => {
@@ -614,26 +670,41 @@ export async function loadVendors(): Promise<VendorView[]> {
         const mine = stages.filter((s) => s.vendorId === v.id);
         const queue = mine
           .filter((s) => ["dikerjakan", "diterima", "dikirim"].includes(s.status))
-          .map((s) => ({
-            poId: s.poId,
-            product: pos.find((p) => p.id === s.poId)?.product ?? "",
-            process: pName(s.processId),
-            status: s.status as seed.StageStatus,
-            dateIn: s.dateIn,
-            daysRunning: daysSince(s.dateIn),
-          }));
+          .map((s) => {
+            const po = pos.find((p) => p.id === s.poId);
+            return {
+              poId: s.poId,
+              kledoNo: po?.kledoNo ?? "",
+              product: po?.product ?? "",
+              process: pName(s.processId),
+              status: s.status as seed.StageStatus,
+              dateIn: s.dateIn,
+              daysRunning: daysSince(s.dateIn),
+              qty: po?.qty ?? 0,
+              unit: po?.unit ?? "box",
+            };
+          });
         const history = mine
           .filter((s) => ["selesai", "lanjut"].includes(s.status))
-          .map((s) => ({
-            poId: s.poId,
-            product: pos.find((p) => p.id === s.poId)?.product ?? "",
-            process: pName(s.processId),
-            dateIn: s.dateIn,
-            dateOut: s.dateOut,
-            days: daysBetween(s.dateIn, s.dateOut),
-            qtyDone: s.qtyDone,
-            qtyReject: s.qtyReject,
-          }));
+          .map((s) => {
+            const po = pos.find((p) => p.id === s.poId);
+            return {
+              poId: s.poId,
+              kledoNo: po?.kledoNo ?? "",
+              product: po?.product ?? "",
+              process: pName(s.processId),
+              dateIn: s.dateIn,
+              dateOut: s.dateOut,
+              days: daysBetween(s.dateIn, s.dateOut),
+              qtyDone: s.qtyDone,
+              qtyReject: s.qtyReject,
+              qty: po?.qty ?? 0,
+              unit: po?.unit ?? "box",
+              invoiceAmount: invs
+                .filter((i) => i.vendorId === v.id && (i.stageId === s.id || (i.poId === s.poId && i.processName === pName(s.processId))))
+                .reduce((sum, i) => sum + i.amount, 0),
+            };
+          });
         const byProcess = new Map<string, number[]>();
         for (const h of history) {
           if (h.days === null) continue;
@@ -670,23 +741,27 @@ export async function loadVendorById(id: number): Promise<VendorView | null> {
   return all.find((v) => v.id === id) ?? null;
 }
 
+export type MaterialOption = { id: number; sku: string; name: string; unit: string };
+
 export async function loadMaterials(): Promise<{
   materials: MaterialView[];
   movements: MovementView[];
   consignments: ConsignmentView[];
+  positions: StockPositionView[];
 }> {
   if (db) {
     try {
-      const [mats, movs, cons, vends] = await Promise.all([
+      const [mats, movs, cons, vends, posRows] = await Promise.all([
         db.select().from(schema.materials).orderBy(asc(schema.materials.name)),
         db.select().from(schema.materialMovements).orderBy(asc(schema.materialMovements.createdAt)),
         db.select().from(schema.consignments),
         db.select().from(schema.vendors),
+        db.select().from(schema.materialStockPositions),
       ]);
       const vName = (id: number | null) => vends.find((v) => v.id === id)?.name ?? "";
       const mName = (id: number) => mats.find((m) => m.id === id)?.name ?? "";
       return {
-        materials: mats.map((m) => ({ sku: m.sku, name: m.name, unit: m.unit, qtyOnHand: m.qtyOnHand, avgCost: m.avgCost, totalValue: m.totalValue })),
+        materials: mats.map((m) => ({ id: m.id, sku: m.sku, name: m.name, unit: m.unit, qtyOnHand: m.qtyOnHand, avgCost: m.avgCost, totalValue: m.totalValue })),
         movements: movs.map((m) => ({
           materialSku: mats.find((x) => x.id === m.materialId)?.sku ?? "",
           material: mName(m.materialId),
@@ -701,6 +776,20 @@ export async function loadMaterials(): Promise<{
           date: m.createdAt.toISOString().slice(0, 10),
           note: m.note,
         })),
+        positions: posRows.map((r) => {
+          const m = mats.find((x) => x.id === r.materialId);
+          const vendor = r.vendorId ? vName(r.vendorId) : "";
+          return {
+            materialId: r.materialId,
+            material: m?.name ?? "",
+            sku: m?.sku ?? "",
+            unit: m?.unit ?? "",
+            vendorId: r.vendorId,
+            vendor,
+            positionLabel: vendor ? `Di Vendor ${vendor}` : "Gudang",
+            qty: r.qty,
+          };
+        }),
         consignments: cons.map((c) => {
           const m = mats.find((x) => x.id === c.materialId);
           return { material: m?.name ?? "", unit: m?.unit ?? "", vendor: vName(c.vendorId), qtyTitip: c.qtyTitip, qtyTerpakai: c.qtyTerpakai, sisa: c.qtyTitip - c.qtyTerpakai, date: c.date, note: c.note };
@@ -711,7 +800,7 @@ export async function loadMaterials(): Promise<{
     }
   }
   return {
-    materials: seed.MATERIALS.map((m) => ({ sku: m.sku, name: m.name, unit: m.unit, qtyOnHand: m.qtyOnHand, avgCost: m.avgCost, totalValue: m.totalValue })),
+    materials: seed.MATERIALS.map((m, i) => ({ id: i + 1, sku: m.sku, name: m.name, unit: m.unit, qtyOnHand: m.qtyOnHand, avgCost: m.avgCost, totalValue: m.totalValue })),
     movements: seed.MOVEMENTS.map((m) => ({
       materialSku: m.materialSku,
       material: seed.MATERIALS.find((x) => x.sku === m.materialSku)?.name ?? m.materialSku,
@@ -726,6 +815,14 @@ export async function loadMaterials(): Promise<{
       date: m.date,
       note: m.note,
     })),
+    positions: seed.MATERIALS.flatMap((m, i) => {
+      const cons = seed.CONSIGNMENTS.filter((c) => c.materialSku === m.sku);
+      const sisaVendor = cons.reduce((sum, c) => sum + (c.qtyTitip - c.qtyTerpakai), 0);
+      return [
+        { materialId: i + 1, material: m.name, sku: m.sku, unit: m.unit, vendorId: null, vendor: "", positionLabel: "Gudang", qty: Math.max(m.qtyOnHand - sisaVendor, 0) },
+        ...cons.map((c) => ({ materialId: i + 1, material: m.name, sku: m.sku, unit: m.unit, vendorId: 0, vendor: c.vendor, positionLabel: `Di Vendor ${c.vendor}`, qty: c.qtyTitip - c.qtyTerpakai })),
+      ];
+    }),
     consignments: seed.CONSIGNMENTS.map((c) => ({
       material: seed.MATERIALS.find((x) => x.sku === c.materialSku)?.name ?? c.materialSku,
       unit: seed.MATERIALS.find((x) => x.sku === c.materialSku)?.unit ?? "",
@@ -740,7 +837,7 @@ export async function loadMaterials(): Promise<{
 }
 
 export async function loadInvoices(): Promise<
-  { id: number; invoiceNo: string; vendor: string; poId: string; product: string; process: string; date: string; amount: number; status: string; note: string }[]
+  { id: number; invoiceNo: string; vendor: string; vendorId: number; poId: string; kledoNo: string; product: string; process: string; date: string; amount: number; status: string; note: string; source: string }[]
 > {
   const productOf = (list: PoView[], id: string) => list.find((p) => p.id === id)?.product ?? "";
   if (db) {
@@ -758,13 +855,16 @@ export async function loadInvoices(): Promise<
           id: r.id,
           invoiceNo: r.invoiceNo,
           vendor: vends.find((v) => v.id === r.vendorId)?.name ?? "",
+          vendorId: r.vendorId,
           poId: r.poId,
+          kledoNo: pos.find((p) => p.id === r.poId)?.kledoNo ?? "",
           product: productOf(pos, r.poId),
-          process: st ? (procs.find((p) => p.id === st.processId)?.name ?? "") : "",
+          process: st ? (procs.find((p) => p.id === st.processId)?.name ?? "") : r.processName,
           date: r.date,
           amount: r.amount,
           status: r.status,
           note: r.note,
+          source: r.source,
         };
       });
     } catch {
@@ -773,7 +873,7 @@ export async function loadInvoices(): Promise<
   }
   return seed.INVOICES.map((i, idx) => {
     const st = seed.STAGES.find((s) => s.poId === i.poId && s.seq === i.stageSeq);
-    return { id: idx + 1, invoiceNo: i.invoiceNo, vendor: i.vendor, poId: i.poId, product: productOf(seedPos(), i.poId), process: st?.process ?? "", date: i.date, amount: i.amount, status: i.status, note: i.note };
+    return { id: idx + 1, invoiceNo: i.invoiceNo, vendor: i.vendor, vendorId: 0, poId: i.poId, kledoNo: seedPos().find((p) => p.id === i.poId)?.kledoNo ?? "", product: productOf(seedPos(), i.poId), process: st?.process ?? "", date: i.date, amount: i.amount, status: i.status, note: i.note, source: "manual" };
   });
 }
 

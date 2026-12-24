@@ -18,6 +18,7 @@ export type ParsedPoRow = {
   poDate: string; // yyyy-mm-dd atau ""
   dueDate: string;
   notes: string;
+  bomText: string; // kolom BOM tidak wajib, mis. "Duplek 350gr:1100; Ivory 230gr:250"
   problem: string; // "" bila siap
 };
 
@@ -30,6 +31,7 @@ export const TEMPLATE_HEADERS = [
   "Satuan",
   "Tanggal PO",
   "Harus Selesai",
+  "BOM",
   "Catatan",
 ] as const;
 
@@ -42,6 +44,7 @@ const EXAMPLE_ROW = [
   "box",
   "2026-12-23",
   "2027-01-05",
+  "Duplek 350gr:1100",
   "Baris contoh — hapus, atau biarkan (otomatis dilewati)",
 ];
 
@@ -50,18 +53,19 @@ const KETERANGAN: string[][] = [
   [""],
   ["1. Isi satu PO per baris di sheet \"Data PO\", mulai baris ke-3 (baris ke-2 adalah contoh)."],
   ["2. Kolom bertanda * WAJIB diisi: Nomor PO, Pelanggan, Produk, Jumlah."],
-  ["3. Kolom tanpa tanda * boleh dikosongkan: No. Kledo, Satuan (bawaan: box), Tanggal PO (bawaan: hari ini), Harus Selesai, Catatan."],
+  ["3. Kolom tanpa tanda * boleh dikosongkan: No. Kledo, Satuan (bawaan: box), Tanggal PO (bawaan: hari ini), Harus Selesai, BOM, Catatan."],
   ["4. Nomor PO harus unik. PO yang nomornya sudah ada di aplikasi akan dilewati, tidak menimpa data lama."],
   ["5. Jumlah angka saja, boleh pakai pemisah ribuan (mis. 1.000)."],
   ["6. Tanggal format yyyy-mm-dd (mis. 2026-12-23) atau dd/mm/yyyy (mis. 23/12/2026)."],
-  ["7. Sesudah dilengkapi, unggah file ini kembali lewat tombol Upload Data di halaman Pesanan (PO). PO yang benar otomatis masuk dengan status Berjalan."],
+  ["7. Kolom BOM tidak wajib. Bila diisi, formatnya Nama Bahan Terdaftar:Jumlah, pisahkan titik koma — mis. Duplek 350gr:1100; Ivory 230gr:250. Hanya bahan kertas terdaftar. PO tanpa BOM dilengkapi Okta di menu BOM dan Stock."],
+  ["8. Sesudah dilengkapi, unggah file ini kembali lewat tombol Upload Data di halaman Pesanan (PO). PO yang benar otomatis masuk dengan status Berjalan."],
 ];
 
 /** File templat Excel: sheet Data PO (judul + contoh) dan sheet Keterangan. */
 export function buildTemplateXlsx(): Buffer {
   const wb = XLSX.utils.book_new();
   const ws = XLSX.utils.aoa_to_sheet([[...TEMPLATE_HEADERS], EXAMPLE_ROW]);
-  ws["!cols"] = [16, 14, 24, 24, 12, 10, 14, 14, 30].map((wch) => ({ wch }));
+  ws["!cols"] = [16, 14, 24, 24, 12, 10, 14, 14, 30, 30].map((wch) => ({ wch }));
   XLSX.utils.book_append_sheet(wb, ws, "Data PO");
   const ket = XLSX.utils.aoa_to_sheet(KETERANGAN);
   ket["!cols"] = [{ wch: 110 }];
@@ -151,6 +155,7 @@ const ALIASES: Record<string, string[]> = {
   poDate: ["tanggalpo", "tanggal", "tglpo", "tanggalpesanan"],
   dueDate: ["harusselesai", "jatuhtempo", "deadline", "tanggalharusselesai", "tgharusselesai"],
   notes: ["catatan", "keterangan", "note", "notes"],
+  bomText: ["bom", "estimasibahan", "bahan"],
 };
 
 function normHeader(v: unknown): string {
@@ -264,7 +269,7 @@ export function parsePoFile(
     // mengubah isinya, baris itu dianggap data sungguhan dan masuk.
     const isExampleRow =
       id.toUpperCase() === "CONTOH-001" &&
-      (cellStr(get(raw, "notes")) === String(EXAMPLE_ROW[8]) ||
+      (cellStr(get(raw, "notes")) === String(EXAMPLE_ROW[9]) ||
         (customer === String(EXAMPLE_ROW[2]) && product === String(EXAMPLE_ROW[3])));
     if (isExampleRow) {
       contohDilewati++;
@@ -291,6 +296,7 @@ export function parsePoFile(
       poDate: poDate ?? "",
       dueDate: dueDate ?? "",
       notes: cellStr(get(raw, "notes")),
+      bomText: cellStr(get(raw, "bomText")),
       problem: problems.join("; "),
     });
   }

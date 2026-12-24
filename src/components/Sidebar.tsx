@@ -32,7 +32,17 @@ type IconName =
   | "menu"
   | "x"
   | "chevrons-left"
-  | "chevrons-right";
+  | "chevrons-right"
+  | "layers"
+  | "hourglass"
+  | "pen-tool"
+  | "printer"
+  | "sparkles"
+  | "circle-dot"
+  | "package-check"
+  | "truck"
+  | "history"
+  | "briefcase";
 
 const ICON_PATHS: Record<IconName, ReactNode> = {
   "layout-dashboard": (
@@ -196,6 +206,70 @@ const ICON_PATHS: Record<IconName, ReactNode> = {
       <path d="m18 17-5-5 5-5" />
     </>
   ),
+  layers: (
+    <>
+      <path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z" />
+      <path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65" />
+      <path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65" />
+    </>
+  ),
+  hourglass: (
+    <>
+      <path d="M5 22h14" /><path d="M5 2h14" />
+      <path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22" />
+      <path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2" />
+    </>
+  ),
+  "pen-tool": (
+    <>
+      <path d="m12 19 7-7 3 3-7 7-3-3z" /><path d="m18 13-1.5-7.5L2 2l3.5 14.5L13 18l5-5z" />
+      <path d="m2 2 7.586 7.586" /><circle cx="11" cy="11" r="2" />
+    </>
+  ),
+  printer: (
+    <>
+      <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
+      <path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6" />
+      <rect x="6" y="14" width="12" height="8" rx="1" />
+    </>
+  ),
+  sparkles: (
+    <>
+      <path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z" />
+      <path d="M20 3v4" /><path d="M22 5h-4" />
+    </>
+  ),
+  "circle-dot": (
+    <>
+      <circle cx="12" cy="12" r="10" /><circle cx="12" cy="12" r="1" />
+    </>
+  ),
+  "package-check": (
+    <>
+      <path d="M16 16h6" /><path d="M19 13v6" />
+      <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l2-1.14" />
+      <path d="m3.3 7 8.7 5 8.7-5" /><path d="M12 22V12" />
+    </>
+  ),
+  truck: (
+    <>
+      <path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2" />
+      <path d="M15 18h-5" /><path d="M15 8h4l3 5v4a1 1 0 0 1-1 1h-2" />
+      <circle cx="7" cy="18" r="2" /><circle cx="17" cy="18" r="2" />
+    </>
+  ),
+  history: (
+    <>
+      <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+      <path d="M3 3v5h5" /><path d="M12 7v5l4 2" />
+    </>
+  ),
+  briefcase: (
+    <>
+      <path d="M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" />
+      <rect width="20" height="14" x="2" y="6" rx="2" />
+    </>
+  ),
   "chevrons-right": (
     <>
       <path d="m6 17 5-5-5-5" />
@@ -228,10 +302,34 @@ type NavItem = { href: string; label: string; icon: IconName; module: string; ch
 
 const NAV: NavItem[] = [
   { href: "/", label: "Dashboard", icon: "layout-dashboard", module: "Dashboard" },
-  { href: "/antrean", label: "Antrean Produksi", icon: "list-checks", module: "Antrean" },
   { href: "/po", label: "Pesanan (PO)", icon: "clipboard-list", module: "Pesanan (PO)" },
-  { href: "/vendor", label: "Vendor", icon: "factory", module: "Vendor" },
-  { href: "/bahan", label: "Bahan & Titipan", icon: "package", module: "Bahan" },
+  // Modul matriks tetap "Bahan" — label menu BOM dan Stock (2026-12-24).
+  { href: "/bahan", label: "BOM dan Stock", icon: "layers", module: "Bahan" },
+  {
+    href: "/antrean",
+    label: "Antrean Produksi",
+    icon: "list-checks",
+    module: "Antrean",
+    children: [
+      { href: "/antrean/menunggu-bahan", label: "Menunggu Bahan", icon: "hourglass" },
+      { href: "/antrean/desain", label: "Desain & SPK", icon: "pen-tool" },
+      { href: "/antrean/cetak", label: "Cetak", icon: "printer" },
+      { href: "/antrean/finishing", label: "Finishing", icon: "sparkles" },
+      { href: "/antrean/pond", label: "Pond", icon: "circle-dot" },
+      { href: "/antrean/qc-packing", label: "QC & Packing", icon: "package-check" },
+      { href: "/antrean/pengiriman", label: "Pengiriman", icon: "truck" },
+    ],
+  },
+  {
+    href: "/vendor",
+    label: "Vendor",
+    icon: "factory",
+    module: "Vendor",
+    children: [
+      { href: "/vendor/aktif", label: "Vendor Aktif", icon: "briefcase" },
+      { href: "/vendor/history", label: "History", icon: "history" },
+    ],
+  },
   { href: "/invoice", label: "Invoice Vendor", icon: "receipt", module: "Invoice" },
   { href: "/hpp", label: "Register HPP", icon: "calculator", module: "HPP" },
   { href: "/laporan", label: "Laporan", icon: "bar-chart-3", module: "Laporan" },
@@ -247,11 +345,7 @@ const NAV: NavItem[] = [
     ],
   },
   {
-    // Pengaturan = menu berpanah + sub-menu (aturan tetap 2026-12-14), bukan
-    // label bagian yang selalu terbuka. Halaman landing /pengaturan menjadi
-    // item pertama sub-menu berlabel "Ringkasan". Menu ini hanya tampil bila
-    // level Pengaturan bukan "none"; ganti kata sandi sendiri tetap bisa
-    // lewat area nama pengguna di bawah.
+    // Pengaturan = menu berpanah + sub-menu (aturan tetap 2026-12-14).
     href: "/pengaturan",
     label: "Pengaturan",
     icon: "settings",
@@ -382,7 +476,7 @@ export default function Sidebar({
               </Link>
             );
           }
-          const childActive = n.children.some((c) => pathname === c.href);
+          const childActive = n.children.some((c) => pathname === c.href || (c.href !== n.href && pathname.startsWith(c.href + "/")));
           const expanded = openOverride[n.href] ?? childActive;
           if (collapsed) {
             return (
@@ -425,7 +519,7 @@ export default function Sidebar({
                       href={c.href}
                       onClick={() => setMobileOpen(false)}
                       className={`mt-1 flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-semibold transition ${
-                        pathname === c.href ? "bg-blue-800 text-white shadow-[0_2px_8px_rgba(0,0,0,0.35)]" : "text-blue-100 hover:bg-blue-900/60 hover:text-white"
+                        (pathname === c.href || (c.href !== n.href && pathname.startsWith(c.href + "/"))) ? "bg-blue-800 text-white shadow-[0_2px_8px_rgba(0,0,0,0.35)]" : "text-blue-100 hover:bg-blue-900/60 hover:text-white"
                       }`}
                     >
                       <MenuIcon name={c.icon} className="h-4 w-4 shrink-0" />
@@ -505,10 +599,10 @@ export default function Sidebar({
         {(
           [
             { href: "/", label: "Dashboard", icon: "layout-dashboard", module: "Dashboard" },
-            { href: "/antrean", label: "Antrean", icon: "list-checks", module: "Antrean" },
             { href: "/po", label: "Pesanan", icon: "clipboard-list", module: "Pesanan (PO)" },
+            { href: "/bahan", label: "BOM", icon: "layers", module: "Bahan" },
+            { href: "/antrean", label: "Antrean", icon: "list-checks", module: "Antrean" },
             { href: "/vendor", label: "Vendor", icon: "factory", module: "Vendor" },
-            { href: "/bahan", label: "Bahan", icon: "package", module: "Bahan" },
             { href: "/hpp", label: "HPP", icon: "calculator", module: "HPP" },
           ] as { href: string; label: string; icon: IconName; module: string }[]
         )

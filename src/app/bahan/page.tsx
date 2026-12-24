@@ -1,223 +1,426 @@
-import { loadMaterials, loadVendors } from "@/lib/data";
-import { addConsignment, addMaterial, receiveMaterial } from "@/app/actions";
-import { can, moduleLevel } from "@/lib/rbac";
-import { Card, CardBody, CardHeader, Field, Money, PageTitle, inputCls } from "@/components/ui";
+import Link from "next/link";
+import { loadMaterials, loadPos, loadVendors } from "@/lib/data";
+import { Card, CardHeader, Field, StatCard, filterBarCls, inputCls, resetBtnCls, stickyTopCls } from "@/components/ui";
+import { AutoSearchInput, AutoSelect } from "@/components/AutoFilter";
+import { SortHeader, sortRows } from "@/components/SortHeader";
 import { InputPopup } from "@/components/InputPopup";
 import { MasterSearch } from "@/components/MasterSearch";
-import { formatDate } from "@/lib/format";
-import { hasDb } from "@/db";
+import { addConsignment, addMaterial, receiveMaterial, useMaterial } from "@/app/actions";
+import { formatDate, rupiah } from "@/lib/format";
+import { getSessionUser } from "@/lib/auth";
+import { isFullAccessRole } from "@/lib/rbac";
+import { checkBomQueue, confirmationQueue, positionColor, vendorInitials } from "@/lib/bom-stock";
+import { AccBomButton, BomButton, PurchasingButton } from "./BomPopups";
 
-export default async function BahanPage() {
-  const [{ materials, movements, consignments }, vendors] = await Promise.all([loadMaterials(), loadVendors()]);
-  const bolehKelola = can(await moduleLevel("Bahan"), "kelola");
-  const duplek = movements.filter((m) => m.materialSku === "DUPLEK-350");
+/**
+ * BOM dan Stock (Amir 2026-12-24, pengganti Bahan & Titipan di bawah
+ * Pesanan PO): atas antrean konfirmasi bahan Okta (PO, Produk, Daftar
+ * BOM, Stok semua posisi compact, Aksi), bawah daftar stok universal
+ * semua posisi (Gudang / Di Vendor X) thumbnail warna + legenda,
+ * harga rata-rata tertimbang tetap. Satu saldo per bahan per posisi.
+ */
+
+const th = "px-3 py-2 font-semibold";
+const td = "px-3 py-2";
+const statusBadge: Record<string, string> = {
+  "belum-bom": "bg-orange-100 text-orange-800",
+  cukup: "bg-emerald-100 text-emerald-800",
+  kurang: "bg-rose-100 text-rose-800",
+  sebagian: "bg-amber-100 text-amber-800",
+};
+
+export default async function BahanPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string; posisi?: string; sort?: string; dir?: string }>;
+}) {
+  const params = await searchParams;
+  const [{ materials, consignments, movements, positions }, pos, vendors, user] =
+    await Promise.all([loadMaterials(), loadPos(), loadVendors(), getSessionUser()]);
+  const materialOptions = materials.map((m) => ({ id: m.id, sku: m.sku, name: m.name, unit: m.unit }));
+  const vendorOptions = vendors.filter((v) => v.active);
+  const isOkta = !!user && (isFullAccessRole(user.role) || user.role === "Purchasing");
+  const queue = confirmationQueue(pos);
+  const checks = checkBomQueue(queue, positions);
+  const totalStock = materials.reduce((s, m) => s + m.qtyOnHand, 0);
+  const totalValue = materials.reduce((s, m) => s + m.totalValue, 0);
+  const vendorNames = [...new Set(positions.map((x) => x.vendor).filter(Boolean))].sort();
+
+  const q = (params.q ?? "").trim().toLowerCase();
+  const posisi = params.posisi === "gudang" || vendorNames.includes(params.posisi ?? "") ? params.posisi! : "";
+  const sort = params.sort ?? "bahan";
+  const dir = params.dir === "desc" ? "desc" : "asc";
+  const shownMaterials = sortRows(
+    materials.filter((m) => {
+      if (q && !(m.name + " " + m.sku).toLowerCase().includes(q)) return false;
+      if (posisi) {
+        const mine = positions.filter((x) => x.materialId === m.id);
+        return posisi === "gudang"
+          ? mine.some((x) => x.vendor === "" && x.qty > 0)
+          : mine.some((x) => x.vendor === posisi && x.qty > 0);
+      }
+      return true;
+    }),
+    sort,
+    dir,
+    (m, k) =>
+      k === "stok" ? m.qtyOnHand : k === "rata" ? m.avgCost : k === "nilai" ? m.totalValue : m.name.toLowerCase(),
+  );
+  const head = (label: string, key: string, className = "") => (
+    <SortHeader label={label} sortKey={key} sort={sort} dir={dir} basePath="/bahan" params={params} className={className} />
+  );
 
   return (
     <div>
-      <PageTitle
-        title="Bahan & Titipan"
-        sub="Bahan baku dititipkan langsung di vendor awal / vendor cetak. Satu kali pengadaan tidak pasti habis untuk satu PO — sisanya tercatat di sini."
-        action={
-          bolehKelola && hasDb ? (
-            <div className="flex shrink-0 flex-wrap gap-2">
-              <InputPopup
-                buttonLabel="+ Bahan Baru"
-                title="Tambah bahan baru (SKU baru)"
-                submitLabel="Simpan bahan"
-                action={addMaterial}
-                variant="ghost"
-              >
-                <Field label="SKU *">
-                  <input name="sku" required className={inputCls} placeholder="mis. DUPLEK-250" />
-                </Field>
-                <Field label="Nama bahan *">
-                  <input name="name" required className={inputCls} placeholder="mis. Duplek 250gr" />
-                </Field>
-                <Field label="Satuan">
-                  <input name="unit" defaultValue="lembar" className={inputCls} />
-                </Field>
-              </InputPopup>
-              <InputPopup
-                buttonLabel="+ Titip ke Vendor"
-                title="Titip bahan ke vendor"
-                sub="Titipan bukan pembelian baru — stok tidak berubah, hanya pindah tempat ke vendor."
-                submitLabel="Simpan titipan"
-                action={addConsignment}
-                variant="ghost"
-              >
-                <Field label="Bahan">
-                  <select name="sku" className={inputCls}>
-                    {materials.map((m) => (
-                      <option key={m.sku} value={m.sku}>
-                        {m.name} — stok {m.qtyOnHand.toLocaleString("id-ID")} {m.unit}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-                <Field label="Vendor penerima">
-                  <MasterSearch
-                    name="vendorId"
-                    options={vendors.map((v) => ({ id: String(v.id), label: v.name }))}
-                    placeholder="Ketik nama vendor…"
-                    required
-                  />
-                </Field>
-                <Field label="Jumlah titip">
-                  <input name="qty" type="number" min="1" required className={inputCls} />
-                </Field>
-                <Field label="Tanggal">
-                  <input name="date" type="date" className={inputCls} />
-                </Field>
-                <div className="sm:col-span-2">
-                  <Field label="Catatan">
-                    <input name="note" className={inputCls} />
-                  </Field>
-                </div>
-              </InputPopup>
-              <InputPopup
-                buttonLabel="+ Bahan Masuk"
-                title="Bahan masuk (pembelian)"
-                submitLabel="Simpan bahan masuk"
-                action={receiveMaterial}
-              >
-                <div className="sm:col-span-2">
-                  <Field label="Bahan">
-                    <select name="sku" className={inputCls}>
-                      {materials.map((m) => (
-                        <option key={m.sku} value={m.sku}>
-                          {m.name} ({m.sku})
-                        </option>
-                      ))}
-                    </select>
-                  </Field>
-                </div>
-                <Field label="Jumlah masuk">
-                  <input name="qty" type="number" min="1" required className={inputCls} />
-                </Field>
-                <Field label="Harga beli / satuan (Rp)">
-                  <input name="unitCost" type="number" min="0" required className={inputCls} />
-                </Field>
-                <div className="sm:col-span-2">
-                  <Field label="Catatan">
-                    <input name="note" className={inputCls} placeholder="mis. Pembelian dari Kledo" />
-                  </Field>
-                </div>
-              </InputPopup>
-            </div>
-          ) : undefined
-        }
-      />
+      <div className={stickyTopCls}>
+        <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
+          <div className="min-w-0">
+            <h1 className="text-xl font-bold tracking-tight text-slate-900">BOM dan Stock</h1>
+            <p className="mt-0.5 max-w-3xl text-xs leading-relaxed text-slate-600">
+              BOM hanya bahan kertas terdaftar yang dibeli sendiri (finishing terima jadi dari vendor). Okta mengisi BOM,
+              memeriksa stok semua posisi (Gudang dan Di Vendor), lalu ACC naik ke Desain — stok berkurang otomatis sejumlah
+              BOM — atau Purchasing pesan bahan bila kurang.
+            </p>
+          </div>
+          <div className="ml-auto flex shrink-0 flex-wrap gap-2">
+            <InputPopup
+              buttonLabel="+ Bahan Baru"
+              title="Input Bahan Baru"
+              sub="Bahan kertas terdaftar yang dibeli sendiri."
+              action={addMaterial}
+            >
+              <Field label="Nama bahan *"><input name="name" required className={inputCls} placeholder="mis. Duplek 350gr" /></Field>
+              <Field label="SKU *"><input name="sku" required className={inputCls} placeholder="mis. DUP-350" /></Field>
+              <Field label="Satuan"><input name="unit" className={inputCls} placeholder="lembar" /></Field>
+            </InputPopup>
+            <InputPopup buttonLabel="Bahan Masuk" title="Input Bahan Masuk" sub="Stok masuk ke Gudang (atau langsung Di Vendor) dan harga rata-rata tertimbang diperbarui." action={receiveMaterial}>
+              <Field label="Bahan *">
+                <MasterSearch name="sku" required options={materialOptions.map((m) => ({ id: m.sku, label: m.name, hint: m.sku }))} placeholder="Ketik nama bahan…" />
+              </Field>
+              <Field label="Jumlah *"><input name="qty" type="number" min={1} required className={inputCls} /></Field>
+              <Field label="Harga per satuan (Rp) *"><input name="unitCost" type="number" min={0} required className={inputCls} /></Field>
+              <Field label="Posisi masuk">
+                <select name="vendorId" className={inputCls} defaultValue="">
+                  <option value="">Gudang</option>
+                  {vendorOptions.map((v) => (
+                    <option key={v.id} value={v.id}>Di Vendor {v.name}</option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Catatan"><input name="note" className={inputCls} /></Field>
+            </InputPopup>
+            <InputPopup buttonLabel="Titip ke Vendor" title="Titip Bahan ke Vendor" sub="Stok berpindah dari Gudang ke posisi Di Vendor — total stok tidak berubah." action={addConsignment} variant="ghost">
+              <Field label="Bahan *">
+                <MasterSearch name="sku" required options={materialOptions.map((m) => ({ id: m.sku, label: m.name, hint: m.sku }))} placeholder="Ketik nama bahan…" />
+              </Field>
+              <Field label="Vendor *">
+                <select name="vendorId" required className={inputCls} defaultValue="">
+                  <option value="" disabled>Pilih vendor…</option>
+                  {vendorOptions.map((v) => (
+                    <option key={v.id} value={v.id}>{v.name}</option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Jumlah *"><input name="qty" type="number" min={1} required className={inputCls} /></Field>
+              <Field label="Tanggal"><input name="date" type="date" className={inputCls} /></Field>
+              <Field label="Catatan"><input name="note" className={inputCls} /></Field>
+            </InputPopup>
+            <InputPopup buttonLabel="Bahan Terpakai" title="Catat Bahan Terpakai" sub="Pemakaian di luar ACC BOM — stok posisi terpilih berkurang, snapshot rata-rata untuk Register." action={useMaterial} variant="ghost">
+              <Field label="Bahan *">
+                <MasterSearch name="sku" required options={materialOptions.map((m) => ({ id: m.sku, label: m.name, hint: m.sku }))} placeholder="Ketik nama bahan…" />
+              </Field>
+              <Field label="Untuk PO *">
+                <MasterSearch name="poId" required options={pos.map((p) => ({ id: p.id, label: p.kledoNo || p.id, hint: p.product }))} placeholder="Ketik nomor PO/SO…" />
+              </Field>
+              <Field label="Posisi terpakai">
+                <select name="vendorId" className={inputCls} defaultValue="">
+                  <option value="">Gudang</option>
+                  {vendorOptions.map((v) => (
+                    <option key={v.id} value={v.id}>Di Vendor {v.name}</option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Jumlah terpakai *"><input name="qty" type="number" min={1} required className={inputCls} /></Field>
+              <Field label="Catatan"><input name="note" className={inputCls} /></Field>
+            </InputPopup>
+          </div>
+        </div>
+        <form method="get" className={filterBarCls}>
+          <Field label="Cari stok">
+            <AutoSearchInput name="q" defaultValue={params.q ?? ""} placeholder="Cari bahan / SKU…" className={inputCls} />
+          </Field>
+          <Field label="Posisi">
+            <AutoSelect name="posisi" defaultValue={posisi} className={inputCls}>
+              <option value="">Semua posisi</option>
+              <option value="gudang">Gudang</option>
+              {vendorNames.map((v) => (
+                <option key={v} value={v}>Di Vendor {v}</option>
+              ))}
+            </AutoSelect>
+          </Field>
+          <a href="/bahan" className={resetBtnCls}>Reset</a>
+          <span className="self-center text-xs font-semibold text-blue-800">
+            {checks.length} PO menunggu konfirmasi bahan
+          </span>
+        </form>
+      </div>
 
-      <Card className="mb-4">
-        <CardHeader title="Stok bahan — harga rata-rata tertimbang (average) per SKU" />
-        <CardBody>
+      <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <StatCard label="Menunggu konfirmasi" value={`${checks.length} PO`} sub="antrean Cek Bahan, urut deadline" tone="orange" />
+        <StatCard label="BOM belum diisi" value={`${checks.filter((c) => c.state === "belum-bom").length} PO`} sub="diisi Okta di halaman ini" tone="red" />
+        <StatCard label="Total stok semua posisi" value={totalStock.toLocaleString("id-ID")} sub="Gudang + Di Vendor" tone="blue" />
+        <StatCard label="Nilai stok" value={rupiah(totalValue)} sub="harga rata-rata tertimbang" tone="green" />
+      </div>
+
+      <Card className="mt-4">
+        <CardHeader title="Antrean Konfirmasi Bahan (Okta)" sub="Stok cukup → ACC naik ke Desain, stok berkurang otomatis sejumlah BOM. Stok kurang → Purchasing pesan bahan." />
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
+          <table className="w-full min-w-[860px] text-left text-sm">
             <thead>
-              <tr className="border-b border-slate-200 text-left text-xs text-slate-500 uppercase">
-                <th className="py-2 pr-2">Bahan (SKU)</th>
-                <th className="py-2 pr-2">Stok</th>
-                <th className="py-2 pr-2">Rata-rata / satuan</th>
-                <th className="py-2">Nilai stok</th>
+              <tr className="border-b border-slate-200 bg-slate-50 text-xs tracking-wide text-slate-500 uppercase">
+                <th className={th}>PO</th>
+                <th className={th}>Produk</th>
+                <th className={th}>Daftar BOM</th>
+                <th className={th}>Stok</th>
+                <th className={th}>Aksi Okta</th>
               </tr>
             </thead>
             <tbody>
-              {materials.map((m) => (
-                <tr key={m.sku} className="border-b border-slate-100 last:border-0">
-                  <td className="py-2 pr-2 font-semibold">
-                    {m.name} <span className="font-normal text-slate-500">({m.sku})</span>
+              {checks.map(({ po, lines, state, canAcc }) => (
+                <tr key={po.id} className="border-b border-slate-100 align-top hover:bg-blue-50/60">
+                  <td className={`${td} whitespace-nowrap`}>
+                    <Link href={`/po/${encodeURIComponent(po.id)}`} className="font-bold text-blue-800 hover:underline">
+                      {po.kledoNo && po.kledoNo !== po.id ? po.kledoNo : po.id}
+                    </Link>
+                    {po.kledoNo && po.kledoNo !== po.id && <span className="block text-xs text-slate-500">PO: {po.id}</span>}
+                    <span className="block text-xs text-slate-500">
+                      {po.customer} • {po.qty.toLocaleString("id-ID")} {po.unit}
+                    </span>
+                    <span className="block text-xs text-slate-500">Harus selesai {po.dueDate ? formatDate(po.dueDate) : "—"}</span>
                   </td>
-                  <td className="py-2 pr-2">
-                    {m.qtyOnHand.toLocaleString("id-ID")} {m.unit}
+                  <td className={`${td} font-semibold text-slate-900`}>{po.product}</td>
+                  <td className={td}>
+                    {po.bomItems.length === 0 ? (
+                      <span className="rounded-full bg-orange-100 px-2 py-0.5 text-xs font-bold text-orange-800">BOM belum diisi</span>
+                    ) : (
+                      <ul className="space-y-0.5 text-xs">
+                        {po.bomItems.map((b) => (
+                          <li key={b.materialId}>
+                            <strong>{b.material}</strong>: {b.qty.toLocaleString("id-ID")} {b.unit}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    <span className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[11px] font-bold ${statusBadge[state]}`}>
+                      {state === "belum-bom"
+                        ? "BOM belum diisi"
+                        : state === "cukup"
+                          ? "Stok cukup"
+                          : state === "sebagian"
+                            ? "Sebagian kurang"
+                            : "Stok kurang"}
+                    </span>
+                    {po.purchasingStatus === "dipesan" && (
+                      <span className="mt-1 ml-1 inline-block rounded-full bg-orange-100 px-2 py-0.5 text-[11px] font-bold text-orange-800">
+                        Dipesan — menunggu bahan datang
+                      </span>
+                    )}
                   </td>
-                  <td className="py-2 pr-2">
-                    <Money value={m.avgCost} />
+                  <td className={`${td} text-xs`}>
+                    {lines.length === 0 ? (
+                      <span className="text-slate-500">Isi BOM dulu untuk melihat kecukupan stok.</span>
+                    ) : (
+                      lines.map((l) => (
+                        <div key={l.item.materialId} className="mb-1.5">
+                          <p className="font-semibold text-slate-800">
+                            {l.item.material}: total {l.totalStock.toLocaleString("id-ID")} {l.item.unit}
+                            {l.reservedBefore > 0 && (
+                              <span className="font-normal text-slate-500">
+                                {" "}(cadangan PO di atasnya {l.reservedBefore.toLocaleString("id-ID")})
+                              </span>
+                            )}
+                            {l.short > 0 ? (
+                              <span className="font-bold text-rose-700"> • kurang {l.short.toLocaleString("id-ID")}</span>
+                            ) : (
+                              <span className="font-bold text-emerald-700"> • cukup</span>
+                            )}
+                          </p>
+                          <p className="text-slate-600">
+                            {l.positions.length === 0
+                              ? "Tidak ada stok di posisi mana pun."
+                              : l.positions
+                                  .map((x) => `${x.vendor ? `Di Vendor ${x.vendor}` : "Gudang"} ${x.qty.toLocaleString("id-ID")}`)
+                                  .join(" • ")}
+                          </p>
+                        </div>
+                      ))
+                    )}
                   </td>
-                  <td className="py-2">
-                    <Money value={m.totalValue} />
+                  <td className={td}>
+                    {isOkta ? (
+                      <div className="flex flex-col items-start gap-1.5">
+                        {po.bomItems.length === 0 ? (
+                          <BomButton poId={po.id} soLabel={po.kledoNo || po.id} existing={po.bomItems} materials={materialOptions} label="Input BOM" />
+                        ) : (
+                          <BomButton poId={po.id} soLabel={po.kledoNo || po.id} existing={po.bomItems} materials={materialOptions} label="Ubah BOM" variant="small" />
+                        )}
+                        {canAcc && <AccBomButton poId={po.id} />}
+                        {!canAcc && po.bomItems.length > 0 && po.purchasingStatus !== "dipesan" && (
+                          <PurchasingButton poId={po.id} />
+                        )}
+                        {po.purchasingStatus === "dipesan" && (
+                          <span className="text-xs text-slate-600">Bahan datang → catat Bahan Masuk, lalu ACC.</span>
+                        )}
+                      </div>
+                    ) : (
+                      <span className="text-xs text-slate-500">Aksi hanya Okta (Purchasing).</span>
+                    )}
                   </td>
                 </tr>
               ))}
+              {checks.length === 0 && (
+                <tr>
+                  <td colSpan={5} className="px-3 py-6 text-center text-sm text-slate-500">
+                    Tidak ada PO menunggu konfirmasi bahan — semua sudah ACC naik ke Desain.
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
-        <div className="mt-4 rounded-xl bg-slate-50 p-4 text-sm">
-          <p className="font-bold">Contoh perhitungan — Duplek 350gr (dari data contoh):</p>
-          <ol className="mt-1 list-decimal space-y-1 pl-5 text-slate-600">
-            <li>
-              Masuk 1.000 lembar @ Rp100 → stok 1.000 lembar, rata-rata <strong>Rp100</strong>/lembar.
-            </li>
-            <li>
-              Masuk lagi 1.000 lembar @ Rp200 → stok 2.000 lembar, rata-rata{" "}
-              <strong>Rp150</strong>/lembar = (1.000×100 + 1.000×200) / 2.000.
-            </li>
-            <li>
-              Dipakai 1.000 lembar (PO-001) + 500 lembar (PO-002) → stok tinggal 500 lembar, rata-rata <strong>tetap Rp150</strong>, nilai stok
-              Rp75.000.
-            </li>
-          </ol>
-          <p className="mt-2 text-slate-600">
-            Pemakaian mengurangi stok, tapi rata-rata per satuan tidak berubah sampai ada pembelian baru. Biaya bahan di Register HPP memakai
-            rata-rata saat bahan itu dipakai.
-          </p>
-        </div>
-        </CardBody>
       </Card>
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card>
-          <CardHeader title="Riwayat masuk / pakai" />
-          <CardBody>
-          <ul className="space-y-2 text-sm">
-            {movements.map((m, i) => (
-              <li key={i} className="border-b border-slate-100 pb-2 last:border-0">
-                <span className={`mr-2 rounded-full px-2 py-0.5 text-xs font-bold ${m.type === "masuk" ? "bg-emerald-100 text-emerald-900" : "bg-amber-100 text-amber-900"}`}>
-                  {m.type === "masuk" ? "Masuk" : "Pakai"}
-                </span>
-                <strong>{m.material}</strong> — {m.qty.toLocaleString("id-ID")} @ <Money value={m.unitCost} />
-                <br />
-                <span className="text-slate-500">
-                  {formatDate(m.date)} • rata-rata {m.avgBefore.toLocaleString("id-ID")} → {m.avgAfter.toLocaleString("id-ID")} • stok{" "}
-                  {m.qtyBefore.toLocaleString("id-ID")} → {m.qtyAfter.toLocaleString("id-ID")}
-                  {m.poId ? ` • ${m.poId}` : ""} {m.note ? ` • ${m.note}` : ""}
-                </span>
-              </li>
-            ))}
-          </ul>
-          {duplek.length > 0 && <p className="mt-2 text-xs text-slate-500">Riwayat Duplek 350gr di atas adalah bukti contoh average: 100 → 150.</p>}
-          </CardBody>
-        </Card>
+      <Card className="mt-4">
+        <CardHeader title="Stok Bahan — Semua Posisi" sub="Satu saldo per bahan per posisi; totalnya stok universal. Harga rata-rata tertimbang per SKU." />
+        <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 px-3 py-2 text-[11px] font-semibold text-slate-600">
+          <span>Legenda:</span>
+          <span className="inline-flex items-center gap-1">
+            <span className="inline-flex h-5 w-5 items-center justify-center rounded text-[10px] font-bold text-white" style={{ background: positionColor("").bg }}>⌂</span>
+            Gudang
+          </span>
+          {vendorNames.map((v) => (
+            <span key={v} className="inline-flex items-center gap-1">
+              <span className="inline-flex h-5 min-w-5 items-center justify-center rounded px-0.5 text-[10px] font-bold text-white" style={{ background: positionColor(v).bg }}>
+                {vendorInitials(v)}
+              </span>
+              Di Vendor {v}
+            </span>
+          ))}
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[760px] text-left text-sm">
+            <thead>
+              <tr className="border-b border-slate-200 bg-slate-50 text-xs tracking-wide text-slate-500 uppercase">
+                {head("Bahan", "bahan")}
+                {head("Total stok", "stok", "text-right")}
+                <th className={th}>Posisi di mana saja</th>
+                {head("Rata-rata", "rata", "text-right")}
+                {head("Nilai stok", "nilai", "text-right")}
+              </tr>
+            </thead>
+            <tbody>
+              {shownMaterials.map((m) => {
+                const mine = positions
+                  .filter((x) => x.materialId === m.id)
+                  .sort((a, b) => (a.vendor === "" ? -1 : b.vendor === "" ? 1 : a.vendor.localeCompare(b.vendor, "id")));
+                return (
+                  <tr key={m.sku} className="border-b border-slate-100 align-top hover:bg-blue-50/60">
+                    <td className={td}>
+                      <span className="font-semibold text-slate-900">{m.name}</span>
+                      <span className="block text-xs text-slate-500">{m.sku}</span>
+                    </td>
+                    <td className={`${td} text-right whitespace-nowrap tabular-nums`}>
+                      <strong>{m.qtyOnHand.toLocaleString("id-ID")}</strong> {m.unit}
+                    </td>
+                    <td className={td}>
+                      <span className="flex flex-wrap gap-1">
+                        {mine.length === 0 && <span className="text-xs text-slate-500">Belum ada posisi stok.</span>}
+                        {mine.map((x) => {
+                          const c = positionColor(x.vendor);
+                          return (
+                            <span
+                              key={x.vendor || "gudang"}
+                              className={`inline-flex items-center gap-1 rounded-full py-0.5 pr-2 pl-0.5 text-[11px] font-semibold ${x.qty === 0 ? "opacity-45" : ""}`}
+                              style={{ background: c.soft }}
+                              title={x.vendor ? `Di Vendor ${x.vendor}` : "Gudang"}
+                            >
+                              <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full px-0.5 text-[10px] font-bold text-white" style={{ background: c.bg }}>
+                                {x.vendor ? vendorInitials(x.vendor) : "⌂"}
+                              </span>
+                              {x.vendor ? `Di Vendor ${x.vendor}` : "Gudang"} {x.qty.toLocaleString("id-ID")}
+                            </span>
+                          );
+                        })}
+                      </span>
+                    </td>
+                    <td className={`${td} text-right whitespace-nowrap tabular-nums`}>{rupiah(m.avgCost)}</td>
+                    <td className={`${td} text-right whitespace-nowrap tabular-nums`}>{rupiah(m.totalValue)}</td>
+                  </tr>
+                );
+              })}
+              {shownMaterials.length === 0 && (
+                <tr><td colSpan={5} className="px-3 py-6 text-center text-sm text-slate-500">Tidak ada bahan yang cocok.</td></tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </Card>
 
+      <div className="mt-4 grid gap-4 xl:grid-cols-2">
         <Card>
-          <CardHeader title="Titipan bahan di vendor" />
-          <CardBody>
+          <CardHeader title="Riwayat Titipan ke Vendor" sub="Catatan perpindahan ke posisi Di Vendor; saldo resmi ada di daftar stok di atas." />
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="w-full min-w-[520px] text-left text-sm">
               <thead>
-                <tr className="border-b border-slate-200 text-left text-xs text-slate-500 uppercase">
-                  <th className="py-2 pr-2">Bahan</th>
-                  <th className="py-2 pr-2">Vendor</th>
-                  <th className="py-2 pr-2">Titip</th>
-                  <th className="py-2 pr-2">Terpakai</th>
-                  <th className="py-2">Sisa</th>
+                <tr className="border-b border-slate-200 bg-slate-50 text-xs tracking-wide text-slate-500 uppercase">
+                  <th className={th}>Tanggal</th><th className={th}>Bahan</th><th className={th}>Di Vendor</th>
+                  <th className={`${th} text-right`}>Dititip</th><th className={`${th} text-right`}>Terpakai</th><th className={`${th} text-right`}>Sisa</th>
                 </tr>
               </thead>
               <tbody>
                 {consignments.map((c, i) => (
-                  <tr key={i} className="border-b border-slate-100 last:border-0">
-                    <td className="py-2 pr-2 font-semibold">{c.material}</td>
-                    <td className="py-2 pr-2">{c.vendor}</td>
-                    <td className="py-2 pr-2">{c.qtyTitip.toLocaleString("id-ID")}</td>
-                    <td className="py-2 pr-2">{c.qtyTerpakai.toLocaleString("id-ID")}</td>
-                    <td className="py-2 font-bold">{c.sisa.toLocaleString("id-ID")} {c.unit}</td>
+                  <tr key={i} className="border-b border-slate-100">
+                    <td className={`${td} whitespace-nowrap`}>{formatDate(c.date)}</td>
+                    <td className={td}>{c.material}</td>
+                    <td className={td}><strong>{c.vendor}</strong></td>
+                    <td className={`${td} text-right tabular-nums`}>{c.qtyTitip.toLocaleString("id-ID")}</td>
+                    <td className={`${td} text-right tabular-nums`}>{c.qtyTerpakai.toLocaleString("id-ID")}</td>
+                    <td className={`${td} text-right font-semibold tabular-nums`}>{c.sisa.toLocaleString("id-ID")}</td>
                   </tr>
                 ))}
+                {consignments.length === 0 && (
+                  <tr><td colSpan={6} className="px-3 py-6 text-center text-sm text-slate-500">Belum ada titipan tercatat.</td></tr>
+                )}
               </tbody>
             </table>
           </div>
-
-          <p className="mt-3 text-sm text-slate-500">Titipan bukan pembelian baru — stok tidak berubah, hanya pindah tempat ke vendor. Catat titipan baru lewat tombol + Titip ke Vendor di atas.</p>
-          </CardBody>
+        </Card>
+        <Card>
+          <CardHeader title="Pergerakan Bahan Terakhir" sub="Masuk memperbarui rata-rata; ACC BOM dan pemakaian mengurangi stok." />
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[520px] text-left text-sm">
+              <thead>
+                <tr className="border-b border-slate-200 bg-slate-50 text-xs tracking-wide text-slate-500 uppercase">
+                  <th className={th}>Bahan</th><th className={th}>Jenis</th><th className={`${th} text-right`}>Jumlah</th>
+                  <th className={`${th} text-right`}>Rata-rata sesudah</th><th className={th}>PO / Catatan</th>
+                </tr>
+              </thead>
+              <tbody>
+                {movements.slice(0, 30).map((mv, i) => (
+                  <tr key={i} className="border-b border-slate-100">
+                    <td className={td}>{mv.material}</td>
+                    <td className={td}>{mv.type === "masuk" ? "Masuk" : "Terpakai"}</td>
+                    <td className={`${td} text-right tabular-nums`}>{mv.qty.toLocaleString("id-ID")}</td>
+                    <td className={`${td} text-right tabular-nums`}>{rupiah(mv.avgAfter)}</td>
+                    <td className={`${td} text-xs text-slate-600`}>{[mv.poId, mv.note].filter(Boolean).join(" • ") || "—"}</td>
+                  </tr>
+                ))}
+                {movements.length === 0 && (
+                  <tr><td colSpan={5} className="px-3 py-6 text-center text-sm text-slate-500">Belum ada pergerakan tercatat.</td></tr>
+                )}
+              </tbody>
+            </table>
+          </div>
         </Card>
       </div>
     </div>

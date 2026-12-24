@@ -6,9 +6,10 @@ import { PHASES, stageLabel, type QueueInfo } from "@/lib/pipeline";
 import { getSessionUser } from "@/lib/auth";
 
 /**
- * Dashboard pantau "sampai mana" (tahap 3 swimlane, 2026-12-23):
- * papan 5 fase meniru kolom bagan (PO & SPK → Bahan & cetak →
- * Finishing → QC & kirim → Tagih & bayar), Perhatian hari ini per
+ * Dashboard pantau "sampai mana" (rangkaian Amir 2026-12-24):
+ * papan fase PO & Cek Bahan → Desain & Cetak → Finishing & Pond →
+ * QC & Packing → Pengiriman (tanpa Tagih & Bayar; Register menunggu
+ * validasi Finance tampil sebagai catatan), Perhatian hari ini per
  * penanggung jawab dari pipeline nyata (antrean pengguna login
  * ditonjolkan paling atas), statistik nyambung pipeline. Isi lama
  * (PO berjalan, bahan hampir habis, invoice belum lunas, antrean
@@ -27,12 +28,11 @@ export default async function DashboardPage() {
   ]);
   const today = todayIso();
 
-  const aktif = pos.filter((p) => p.pipelineStage < 10);
+  const aktif = pos.filter((p) => p.pipelineStage < 9);
   const berjalan = pos.filter((p) => p.status === "berjalan");
   const terlambat = aktif.filter((p) => p.dueDate && p.dueDate < today);
-  const menungguQc = aktif.filter((p) => p.pipelineStage === 6 && p.qcStatus !== "reject");
-  const siapTagih = aktif.filter((p) => p.invoiceStatus === "siap_tagih");
-  const menungguValidasi = aktif.filter((p) => p.pipelineStage === 8);
+  const menungguBahan = aktif.filter((p) => p.pipelineStage <= 2);
+  const menungguValidasi = pos.filter((p) => p.pipelineStage >= 9 && !p.hppValidatedAt);
   const tersibuk = [...vendors].sort((a, b) => b.queue.length - a.queue.length)[0];
   const hampirHabis = bahan.consignments.filter((c) => c.sisa > 0 && c.sisa <= 500);
   const belumLunas = invoices.filter((i) => i.status === "belum");
@@ -68,7 +68,7 @@ export default async function DashboardPage() {
   return (
     <div>
       <div className={stickyTopCls}>
-        <PageTitle title="Dashboard" sub="Pantau semua PO sampai mana: papan 5 fase, antrean tiap penanggung jawab, dan yang perlu perhatian hari ini." />
+        <PageTitle title="Dashboard" sub="Pantau semua PO sampai mana: papan fase rangkaian produksi, antrean tiap penanggung jawab, dan yang perlu perhatian hari ini." />
 
         <div className={`${stickyStatsCls} lg:grid-cols-4`}>
           <StatCard
@@ -85,20 +85,20 @@ export default async function DashboardPage() {
           />
           <StatCard
             tone="orange"
-            label="Menunggu QC"
-            value={menungguQc.length}
-            sub={menungguQc.map((p) => p.id).join(", ") || "tidak ada antrean QC"}
+            label="Menunggu bahan / BOM"
+            value={menungguBahan.length}
+            sub={menungguBahan.map((p) => p.kledoNo || p.id).join(", ") || "tidak ada antrean Cek Bahan"}
           />
           <StatCard
             tone="green"
-            label="Siap tagih"
-            value={siapTagih.length}
-            sub={`${menungguValidasi.length} HPP menunggu validasi Finance`}
+            label="Register menunggu validasi"
+            value={menungguValidasi.length}
+            sub="PO Selesai, Register belum divalidasi Finance"
           />
         </div>
       </div>
 
-      {/* Papan 5 fase — klik fase untuk daftar PO fase itu. */}
+      {/* Papan fase rangkaian baru — klik fase untuk daftar PO fase itu. */}
       <div className="mt-4 flex gap-2 overflow-x-auto pb-1 lg:overflow-visible">
         {papan.map(({ fase, isi, telat, terlama }) => (
           <Link
@@ -141,7 +141,7 @@ export default async function DashboardPage() {
 
       <div className="mt-4 grid gap-4 lg:grid-cols-2">
         <Card>
-          <CardHeader title="PO sedang berjalan" sub="Klik PO untuk riwayat lengkap 9 tahapnya." />
+          <CardHeader title="PO sedang berjalan" sub="Klik PO untuk riwayat lengkap 9 tahapannya." />
           <CardBody>
             {berjalan.length === 0 && <p className="text-sm text-slate-500">Tidak ada PO berjalan.</p>}
             <ul className="divide-y divide-slate-100">
@@ -156,9 +156,9 @@ export default async function DashboardPage() {
                         {p.customer} • {p.qty.toLocaleString("id-ID")} {p.unit} • harus selesai {formatDate(p.dueDate)}
                       </p>
                       <p className="text-sm text-slate-600">
-                        Tahap {Math.min(p.pipelineStage, 9)}/9 <strong>{stageLabel(p.pipelineStage)}</strong> • di tangan{" "}
+                        Tahapan {Math.min(p.pipelineStage, 9)}/9 <strong>{stageLabel(p.pipelineStage)}</strong> • di tangan{" "}
                         <strong>{p.pipelineHolder}</strong>
-                        {p.agingDays !== null && p.agingDays > 0 ? ` • sudah ${p.agingDays} hari di tahap ini` : ""}
+                        {p.agingDays !== null && p.agingDays > 0 ? ` • sudah ${p.agingDays} hari di tahapan ini` : ""}
                       </p>
                     </div>
                     <PoStatusBadge status={p.status} />
@@ -219,7 +219,7 @@ export default async function DashboardPage() {
                   ))}
                   {hampirHabis.map((c, i) => (
                     <li key={i} className="rounded-xl bg-amber-50 px-3 py-2 text-amber-900">
-                      Bahan titipan <strong>{c.material}</strong> di <strong>{c.vendor}</strong> tinggal <strong>{c.sisa.toLocaleString("id-ID")} {c.unit}</strong>.
+                      Bahan <strong>{c.material}</strong> Di Vendor <strong>{c.vendor}</strong> tinggal <strong>{c.sisa.toLocaleString("id-ID")} {c.unit}</strong>.
                     </li>
                   ))}
                   {belumLunas.map((i) => (
@@ -283,7 +283,7 @@ export default async function DashboardPage() {
             </table>
           </div>
           <Link href="/bahan" className="mt-3 inline-block text-sm font-semibold text-blue-800 underline">
-            Buka Bahan &amp; Titipan →
+            Buka BOM dan Stock →
           </Link>
         </CardBody>
       </Card>

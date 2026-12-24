@@ -6,7 +6,6 @@ import { Card, CardBody, CardHeader, Field, btnGhost, btnPrimary, inputCls } fro
 import { PipelineMarker } from "@/components/PipelineMarker";
 import { InputPopup } from "@/components/InputPopup";
 import {
-  INVOICE_STATUS_LABEL,
   MATERIAL_STATUS_LABEL,
   PACKING_STATUS_LABEL,
   QC_STATUS_LABEL,
@@ -22,14 +21,13 @@ import {
   packingAction,
   qcRejectDecision,
   reworkDone,
-  setMaterialStatus,
   submitQc,
   validateHpp,
   type PipelineResult,
 } from "@/app/actions-pipeline";
 
 /**
- * Panel pipeline 9 tahap di detail PO: penanda tahap, kartu aksi per
+ * Panel rangkaian 9 tahapan di detail PO: penanda tahap, kartu aksi per
  * tahap (hanya tampil untuk yang berhak; yang lain melihat statusnya),
  * gerbang ditegakkan di server (actions-pipeline.ts).
  */
@@ -180,7 +178,7 @@ export function PipelinePanel({
         sub={`Tahapan terakhir: ${stageLabel(stage)} • PIC ${detail.pipelineHolder}${pl.spkNo ? ` • ${pl.spkNo}` : ""}`}
       />
       <CardBody>
-        <PipelineMarker stage={stage} holder={detail.pipelineHolder} detailed variant="pantau" />
+        <PipelineMarker stage={stage} holder={detail.pipelineHolder} detailed variant="pantau" vendor={detail.currentVendor} finishingChips={detail.finishingChips} />
         <div className="mt-4 space-y-2">
           <StageSection n={1} title="PO tercatat — Okta (Purchasing)" active={stage === 1} done={stage > 1}>
             <p>
@@ -189,7 +187,27 @@ export function PipelinePanel({
             </p>
           </StageSection>
 
-          <StageSection n={2} title="Desain & SPK — Dhani (ACC), Nella (SPK)" active={stage === 2} done={!!pl.spkNo}>
+          <StageSection n={2} title="Cek Bahan — Okta (Purchasing)" active={stage === 2} done={pl.materialStatus === "siap" || pl.materialStatus === "dititipkan"}>
+            {detail.bomItems.length === 0 ? (
+              <p><span className="rounded-full bg-orange-100 px-2 py-0.5 text-xs font-bold text-orange-800">BOM belum diisi</span>{" "}
+              Okta mengisi BOM di menu <Link href="/bahan" className="font-semibold text-blue-800 underline">BOM dan Stock</Link>.</p>
+            ) : (
+              <p>
+                BOM: {detail.bomItems.map((b) => `${b.material} ${b.qty.toLocaleString("id-ID")} ${b.unit}`).join(" • ")}
+              </p>
+            )}
+            <p>
+              Status: <strong>{MATERIAL_STATUS_LABEL[pl.materialStatus] ?? pl.materialStatus}</strong>
+              {detail.purchasingStatus === "dipesan" ? " • Dipesan — menunggu bahan datang" : ""}
+              {pl.materialNote ? ` — ${pl.materialNote}` : ""}
+            </p>
+            <p className="text-xs text-slate-500">
+              ACC naik ke Desain hanya di menu BOM dan Stock — stok berkurang otomatis sejumlah BOM.
+            </p>
+            <Link href="/bahan" className={btnGhost}>Buka BOM dan Stock →</Link>
+          </StageSection>
+
+          <StageSection n={3} title="Desain & SPK — Dhani (ACC), Nella (SPK)" active={stage === 3} done={!!pl.spkNo}>
             <ul className="space-y-1">
               <li>ACC pelanggan: {pl.designAccCustomerAt ? <strong>{stamp(pl.designAccCustomerAt, (e) => e === "Desain di-ACC pelanggan")} oleh {pl.designAccCustomerBy}</strong> : "belum tercatat"}</li>
               <li>ACC percetakan: {pl.designAccPrintAt ? <strong>{stamp(pl.designAccPrintAt, (e) => e === "Desain di-ACC percetakan")} oleh {pl.designAccPrintBy}</strong> : "belum tercatat"}</li>
@@ -224,41 +242,14 @@ export function PipelinePanel({
             {!can("Admin SPK & Tagih") && !pl.spkNo && <NoAccess who="Nella (SPK)" />}
           </StageSection>
 
-          <StageSection n={3} title="Kesiapan bahan — Okta (Purchasing)" active={stage === 3} done={pl.materialStatus === "siap" || pl.materialStatus === "dititipkan"}>
-            <p>
-              Status: <strong>{MATERIAL_STATUS_LABEL[pl.materialStatus] ?? pl.materialStatus}</strong>
-              {pl.materialNote ? ` — ${pl.materialNote}` : ""}
-              {(() => {
-                const at = evAt((e) => e.startsWith("Kesiapan bahan:"));
-                return at ? ` • terakhir diubah ${formatDateTimeWib(at)}` : "";
-              })()}
-            </p>
-            {can("Purchasing") ? (
-              <PPopup poId={detail.id} aksi="status-bahan" action={setMaterialStatus} buttonLabel="Ubah status bahan" title="Status kesiapan bahan" submitLabel="Simpan status bahan">
-                <Field label="Status bahan">
-                  <select name="materialStatus" defaultValue={pl.materialStatus} className={inputCls}>
-                    {Object.entries(MATERIAL_STATUS_LABEL).map(([v, label]) => (
-                      <option key={v} value={v}>{label}</option>
-                    ))}
-                  </select>
-                </Field>
-                <Field label="Catatan">
-                  <input name="materialNote" defaultValue={pl.materialNote} className={inputCls} placeholder="Mis. Duplek 350gr di Dasa AOP" />
-                </Field>
-              </PPopup>
-            ) : (
-              <NoAccess who="Okta (Purchasing)" />
-            )}
-          </StageSection>
-
-          <StageSection n={4} title="Cetak — Basith/Humam + vendor" active={stage === 4} done={stage > 4}>
+          <StageSection n={4} title="Cetak — PIC Basith, vendor terpantau" active={stage === 4} done={stage > 4}>
             <p>
               {pl.spkNo ? `SPK ${pl.spkNo} didistribusikan Basith/Humam ke vendor. ` : "Menunggu SPK. "}
               Tahap cetak/finishing vendor diatur di garis riwayat vendor di bawah — cetak ditolak server sebelum SPK terbit dan bahan siap.
             </p>
           </StageSection>
 
-          <StageSection n={5} title="Finishing — tahapan ditentukan Basith/Humam" active={stage === 5} done={stage > 5}>
+          <StageSection n={5} title="Finishing — kepingan proses susunan Basith, vendor terpantau" active={stage === 5} done={stage > 5}>
             <p>
               {detail.doneCount}/{detail.stageCount} tahap vendor selesai
               {detail.currentVendor ? ` • sekarang di ${detail.currentStage} (${detail.currentVendor})` : ""}.
@@ -266,7 +257,17 @@ export function PipelinePanel({
             </p>
           </StageSection>
 
-          <StageSection n={6} title={`QC — petugas ditunjuk: ${pl.qcOfficerName}`} active={stage === 6} done={pl.qcStatus === "lolos"}>
+          <StageSection n={6} title="Pond — PIC Basith, vendor terpantau" active={stage === 6} done={stage > 6}>
+            <p>
+              {detail.currentVendorStage && stage === 6
+                ? <>Pond di Vendor <strong>{detail.currentVendorStage.vendor}</strong> ({detail.currentVendorStage.status}).</>
+                : stage > 6
+                  ? "Pond selesai — lanjut QC & Packing."
+                  : "Pond selalu ada dalam rangkaian sesudah Finishing."}
+            </p>
+          </StageSection>
+
+          <StageSection n={7} title={`QC & Packing — petugas QC ditunjuk: ${pl.qcOfficerName}`} active={stage === 7} done={pl.qcStatus === "lolos"}>
             <p>
               Status: <strong>{QC_STATUS_LABEL[pl.qcStatus] ?? pl.qcStatus}</strong>
               {pl.qcAt ? ` • ${stamp(pl.qcAt, (e) => e.startsWith("QC lolos") || e.startsWith("QC reject"))} oleh ${pl.qcBy} • lolos ${pl.qcPassQty.toLocaleString("id-ID")} • reject ${pl.qcRejectQty.toLocaleString("id-ID")}` : ""}
@@ -317,6 +318,7 @@ export function PipelinePanel({
                     <select name="qcRejectTarget" className={inputCls} defaultValue="finishing">
                       <option value="cetak">Cetak (perbaikan)</option>
                       <option value="finishing">Finishing (perbaikan)</option>
+                      <option value="pond">Pond (perbaikan)</option>
                       <option value="qc">QC ulang langsung</option>
                     </select>
                   </Field>
@@ -337,7 +339,7 @@ export function PipelinePanel({
               ))}
           </StageSection>
 
-          <StageSection n={7} title="Packing & kirim — Fatma/Humam, surat jalan dari aplikasi" active={stage === 7} done={pl.packingStatus === "diterima"}>
+          <StageSection n={8} title="Pengiriman — PIC Humam, surat jalan dari aplikasi" active={stage === 8} done={pl.packingStatus === "diterima"}>
             <p>
               Status: <strong>{PACKING_STATUS_LABEL[pl.packingStatus] ?? pl.packingStatus}</strong>
               {pl.deliveryNoteNo ? ` • surat jalan ${pl.deliveryNoteNo} (${stamp(pl.deliveryNoteAt, (e) => e.startsWith("Surat jalan terbit"))})` : " • surat jalan belum terbit"}
@@ -358,7 +360,7 @@ export function PipelinePanel({
                   </PForm>
                   <PForm poId={detail.id} aksi="terjadwal" action={packingAction}>
                     <input type="hidden" name="packingAction" value="terjadwal" />
-                    <button type="submit" className={btnGhost}>Terjadwal kirim</button>
+                    <button type="submit" className={btnGhost}>Packing selesai — siap kirim</button>
                   </PForm>
                   {!pl.deliveryNoteNo && (
                     <PForm poId={detail.id} aksi="surat-jalan" action={packingAction}>
@@ -390,31 +392,28 @@ export function PipelinePanel({
                 )}
               </div>
             ) : (
-              <NoAccess who="Fatma/Humam (packing & kirim)" />
+              <NoAccess who="Humam (pengiriman)" />
             )}
           </StageSection>
 
-          <StageSection n={8} title="Validasi HPP & tagihan vendor — Finance" active={stage === 8} done={!!pl.hppValidatedAt}>
+          <StageSection n={9} title="Selesai — PIC Humam" active={stage === 9} done={stage === 9}>
             <p>
-              {pl.hppValidatedAt
-                ? `Tervalidasi ${stamp(pl.hppValidatedAt, (e) => e.startsWith("Register HPP"))} oleh ${pl.hppValidatedBy} — siap tagih.`
-                : "Register HPP di bawah menunggu validasi Finance sesudah bukti terima."}
+              {stage === 9
+                ? "Produksi dan pengiriman tuntas — bukti terima tercatat."
+                : "Selesai = produksi + pengiriman tuntas (bukti terima). Tagihan pelanggan wilayah Kledo/keuangan, tidak diurus di sini."}
             </p>
-            {can("Finance") && !pl.hppValidatedAt && (
+            <p>
+              Register HPP:{" "}
+              {pl.hppValidatedAt
+                ? <strong>tervalidasi Finance {stamp(pl.hppValidatedAt, (e) => e.startsWith("Register HPP"))} oleh {pl.hppValidatedBy}</strong>
+                : "menunggu validasi Finance (bukan tahapan rangkaian)."}
+            </p>
+            {can("Finance") && !pl.hppValidatedAt && stage === 9 && (
               <PForm poId={detail.id} aksi="validasi-hpp" action={validateHpp}>
-                <button type="submit" className={btnPrimary}>Validasi HPP & tagihan vendor</button>
+                <button type="submit" className={btnPrimary}>Validasi Register HPP</button>
               </PForm>
             )}
-            {!can("Finance") && !pl.hppValidatedAt && <NoAccess who="Finance" />}
-          </StageSection>
-
-          <StageSection n={9} title="Faktur, tagih & bayar — pantau Kledo (Nella + Finance)" active={stage === 9} done={pl.invoiceStatus === "lunas"}>
-            <p>
-              Status pantau: <strong>{INVOICE_STATUS_LABEL[pl.invoiceStatus] ?? pl.invoiceStatus}</strong>
-              {pl.customerInvoiceNo ? ` • faktur Kledo ${pl.customerInvoiceNo} (${stamp(pl.invoiceIssuedAt, (e) => e.startsWith("Faktur terbit"))})` : ""}
-              {pl.paidAt ? ` • lunas ${stamp(pl.paidAt, (e) => e.startsWith("Lunas"))}` : ""}
-              . Faktur & piutang resmi tetap di Kledo.
-            </p>
+            {!can("Finance") && !pl.hppValidatedAt && <NoAccess who="Finance (validasi Register)" />}
             {pl.complaint && (
               <div className="rounded-lg bg-rose-50 p-2 text-xs whitespace-pre-line text-rose-900">
                 <strong>Keluhan pelanggan:</strong>
@@ -422,36 +421,7 @@ export function PipelinePanel({
                 {pl.complaint}
               </div>
             )}
-            {can("Admin SPK & Tagih", "Finance") ? (
-              <div className="space-y-2">
-                {pl.invoiceStatus !== "terbit" && pl.invoiceStatus !== "sebagian" && pl.invoiceStatus !== "lunas" && (
-                  <PPopup poId={detail.id} aksi="faktur-terbit" action={invoiceAction} buttonLabel="Catat faktur terbit" title="Faktur Kledo terbit" sub="Faktur & piutang resmi tetap di Kledo — di sini hanya pantau." submitLabel="Catat faktur terbit" gridClassName="sm:grid-cols-1">
-                    <input type="hidden" name="invoiceAction" value="terbit" />
-                    <Field label="Nomor faktur Kledo *">
-                      <input name="customerInvoiceNo" required className={inputCls} placeholder="INV/2026/..." />
-                    </Field>
-                    {!pl.hppValidatedAt && <p className="text-xs font-semibold text-rose-700">Gerbang: ditolak sebelum HPP divalidasi Finance.</p>}
-                  </PPopup>
-                )}
-                {(pl.invoiceStatus === "terbit" || pl.invoiceStatus === "sebagian") && (
-                  <div className="flex flex-wrap gap-2">
-                    {pl.invoiceStatus === "terbit" && (
-                      <PForm poId={detail.id} aksi="terbayar-sebagian" action={invoiceAction}>
-                        <input type="hidden" name="invoiceAction" value="sebagian" />
-                        <button type="submit" className={btnGhost}>Terbayar sebagian</button>
-                      </PForm>
-                    )}
-                    <PForm poId={detail.id} aksi="lunas" action={invoiceAction}>
-                      <input type="hidden" name="invoiceAction" value="lunas" />
-                      <button type="submit" className={btnPrimary}>Lunas — tutup PO</button>
-                    </PForm>
-                  </div>
-                )}
-              </div>
-            ) : (
-              <NoAccess who="Nella/Finance (faktur & tagih)" />
-            )}
-            {can("Admin SPK & Tagih", "Finance", "Admin Produksi") && (
+            {can("Admin SPK & Tagih", "Finance", "Admin Produksi", "Koordinator Vendor") && (
               <PPopup poId={detail.id} aksi="keluhan" action={invoiceAction} buttonLabel="Catat keluhan pelanggan" title="Keluhan pelanggan" submitLabel="Simpan keluhan" variant="ghost" gridClassName="sm:grid-cols-1">
                 <input type="hidden" name="invoiceAction" value="keluhan" />
                 <Field label="Catat keluhan pelanggan">

@@ -1,45 +1,46 @@
 import { isFullAccessRole } from "./rbac";
 
 /**
- * Antrean Produksi (Amir 2026-12-24, usulan 1 kajian PrintPoint):
- * layar kerja per tahap — tiap tahap dipegang orang berbeda-beda
- * meskipun divendorkan. Dashboard tetap layar pantau; antrean tempat
- * bekerja. Tab yang tampil mengikuti kewenangan tahap role yang login,
- * sama dengan hak ubah tahap di panel pipeline detail PO.
+ * Antrean Produksi sebagai sub-menu sidebar (Amir 2026-12-24):
+ * Menunggu Bahan, Desain & SPK, Cetak, Finishing, Pond, QC & Packing,
+ * Pengiriman. Tiap sub-menu halaman sendiri; yang tampil mengikuti
+ * kewenangan tahapan role login (modul matriks tetap "Antrean").
+ * Menunggu Bahan dikawal purchasing (Okta) tanpa tombol ACC —
+ * konfirmasi BOM/ACC naik Desain di menu BOM dan Stock.
  */
 
 export type AntreanTab = {
   key: string;
   label: string;
-  /** Tahap pipeline 9 tahap yang masuk tab ini. */
+  href: string;
   stages: number[];
-  /** Role pemegang tahap ini (Admin/Konsultan Sistem selalu semua). */
   roles: string[];
   owner: string;
 };
 
 export const ANTREAN_TABS: AntreanTab[] = [
-  { key: "desain", label: "Desain & SPK", stages: [2], roles: ["Desain", "Admin SPK & Tagih"], owner: "Dhani (ACC) • Nella (SPK)" },
-  { key: "bahan", label: "Kesiapan Bahan", stages: [3], roles: ["Purchasing"], owner: "Okta" },
-  { key: "cetak", label: "Cetak", stages: [4], roles: ["Koordinator Vendor"], owner: "Basith/Humam + vendor cetak" },
-  { key: "finishing", label: "Finishing", stages: [5], roles: ["Koordinator Vendor"], owner: "Basith/Humam + vendor/internal" },
-  { key: "qc", label: "QC", stages: [6], roles: ["Koordinator Vendor"], owner: "Petugas QC yang ditunjuk" },
-  { key: "kirim", label: "Packing & Kirim", stages: [7], roles: ["Admin Produksi", "Koordinator Vendor"], owner: "Fatma/Humam" },
-  { key: "tagih", label: "Tagih & Bayar", stages: [8, 9], roles: ["Finance", "Admin SPK & Tagih"], owner: "Finance (validasi HPP) • Nella (tagih)" },
+  { key: "menunggu-bahan", label: "Menunggu Bahan", href: "/antrean/menunggu-bahan", stages: [1, 2], roles: ["Purchasing"], owner: "Purchasing (Okta)" },
+  { key: "desain", label: "Desain & SPK", href: "/antrean/desain", stages: [3], roles: ["Desain", "Admin SPK & Tagih"], owner: "Dhani (ACC) • Nella (SPK)" },
+  { key: "cetak", label: "Cetak", href: "/antrean/cetak", stages: [4], roles: ["Koordinator Vendor"], owner: "Basith — vendor terpantau" },
+  { key: "finishing", label: "Finishing", href: "/antrean/finishing", stages: [5], roles: ["Koordinator Vendor"], owner: "Basith — vendor terpantau" },
+  { key: "pond", label: "Pond", href: "/antrean/pond", stages: [6], roles: ["Koordinator Vendor"], owner: "Basith — vendor terpantau" },
+  { key: "qc-packing", label: "QC & Packing", href: "/antrean/qc-packing", stages: [7], roles: ["Koordinator Vendor", "Admin Produksi"], owner: "Petugas QC ditunjuk / Humam" },
+  { key: "pengiriman", label: "Pengiriman", href: "/antrean/pengiriman", stages: [8], roles: ["Admin Produksi", "Koordinator Vendor"], owner: "Humam" },
 ];
 
 export function antreanTabByKey(key: string): AntreanTab | null {
-  return ANTREAN_TABS.find((t) => t.key === key) ?? null;
+  const alias: Record<string, string> = {
+    bahan: "menunggu-bahan",
+    qc: "qc-packing",
+    kirim: "pengiriman",
+  };
+  const k = alias[key] ?? key;
+  return ANTREAN_TABS.find((t) => t.key === k) ?? null;
 }
 
-/**
- * Tab yang boleh dilihat pengguna: sesuai role pemegang tahap.
- * Petugas QC yang ditunjuk per PO juga melihat tab QC walau role-nya
- * bukan Koordinator (isQcOfficer dihitung dari PO tahap QC yang ada).
- */
 export function visibleAntreanTabs(role: string, isQcOfficer = false): AntreanTab[] {
   if (isFullAccessRole(role)) return ANTREAN_TABS;
   return ANTREAN_TABS.filter(
-    (t) => t.roles.includes(role) || (t.key === "qc" && isQcOfficer),
+    (t) => t.roles.includes(role) || (t.key === "qc-packing" && isQcOfficer),
   );
 }

@@ -31,15 +31,35 @@ async function roleAllowed(roles: string[]): Promise<boolean> {
 }
 
 function revalidateAll(poId?: string) {
-  revalidatePath("/");
-  revalidatePath("/po");
-  revalidatePath("/vendor");
-  revalidatePath("/bahan");
-  revalidatePath("/invoice");
-  revalidatePath("/hpp");
-  revalidatePath("/laporan");
-  revalidatePath("/master");
+  for (const path of [
+    "/", "/po", "/vendor", "/vendor/aktif", "/vendor/history", "/bahan",
+    "/invoice", "/hpp", "/laporan", "/master",
+    "/antrean/menunggu-bahan", "/antrean/desain", "/antrean/cetak",
+    "/antrean/finishing", "/antrean/pond", "/antrean/qc-packing", "/antrean/pengiriman",
+  ]) revalidatePath(path);
   if (poId) revalidatePath(`/po/${poId}`);
+}
+
+/** Tambah/kurang saldo satu posisi stok (Gudang bila vendorId kosong). */
+async function adjustPosition(materialId: number, vendorId: number | null, delta: number): Promise<boolean> {
+  if (!db) return false;
+  const key = vendorId ? `vendor:${vendorId}` : "gudang";
+  const rows = await db
+    .select()
+    .from(schema.materialStockPositions)
+    .where(and(eq(schema.materialStockPositions.materialId, materialId), eq(schema.materialStockPositions.positionKey, key)))
+    .limit(1);
+  const current = rows[0]?.qty ?? 0;
+  if (current + delta < 0) return false;
+  if (rows[0]) {
+    await db
+      .update(schema.materialStockPositions)
+      .set({ qty: current + delta, updatedAt: new Date() })
+      .where(eq(schema.materialStockPositions.id, rows[0].id));
+  } else {
+    await db.insert(schema.materialStockPositions).values({ materialId, vendorId, positionKey: key, qty: delta });
+  }
+  return true;
 }
 
 /* ------------------------- PO & tahap ------------------------- */
@@ -56,8 +76,16 @@ export async function addPo(formData: FormData): Promise<ActionResult> {
   const poDate = str(formData.get("poDate")) || todayIso();
   const dueDate = str(formData.get("dueDate"));
   if (!customer || !product || qty <= 0) return { ok: false, error: "Pelanggan, produk, dan jumlah wajib diisi." };
-  const count = (await db.select().from(schema.pos)).length;
-  const id = `PO-${new Date().getFullYear()}-${String(count + 1).padStart(3, "0")}`;
+  const existing = await db.select({ id: schema.pos.id }).from(schema.pos);
+  const requestedId = str(formData.get("poNo"));
+  if (requestedId && existing.some((x) => x.id.toLowerCase() === requestedId.toLowerCase())) {
+    return { ok: false, error: `Nomor PO ${requestedId} sudah ada — tidak boleh dobel.` };
+  }
+  const maxSuffix = existing.reduce((mx, x) => {
+    const m = x.id.match(/-(\d+)$/);
+    return m ? Math.max(mx, Number(m[1])) : mx;
+  }, 0);
+  const id = requestedId || `PO-${new Date().getFullYear()}-${String(maxSuffix + 1).padStart(3, "0")}`;
   try {
     await db.insert(schema.pos).values({
       id,
@@ -76,7 +104,7 @@ export async function addPo(formData: FormData): Promise<ActionResult> {
     const actor = await getSessionUser();
     await db.insert(schema.poStageEvents).values({
       poId: id, stage: 1, stageKey: "po",
-      event: "PO tercatat — masuk pipeline tahap Desain & SPK",
+      event: "PO tercatat — masuk Cek Bahan (BOM diisi Okta di menu BOM dan Stock)",
       actorName: actor?.name ?? "", actorRole: actor?.role ?? "",
     });
     revalidateAll(id);
@@ -123,8 +151,8 @@ export async function addStage(formData: FormData): Promise<ActionResult> {
     await db.insert(schema.poStages).values({ poId, seq, processId, vendorId, status: "dikirim", dateIn: nowStampIso(), qtyIn: 0 });
     const actor = await getSessionUser();
     await db.insert(schema.poStageEvents).values({
-      poId, stage: processName.toLowerCase() === "cetak" ? 4 : 5,
-      stageKey: processName.toLowerCase() === "cetak" ? "cetak" : "finishing",
+      poId, stage: processName.toLowerCase() === "cetak" ? 4 : processName.toLowerCase() === "pond" ? 6 : 5,
+      stageKey: processName.toLowerCase() === "cetak" ? "cetak" : processName.toLowerCase() === "pond" ? "pond" : "finishing",
       event: `Tahap ${processName} ditambahkan — vendor ${vendRows[0]?.name ?? ""} (SPK didistribusikan)`,
       actorName: actor?.name ?? "", actorRole: actor?.role ?? "",
     });
@@ -195,8 +223,8 @@ export async function updateStage(formData: FormData): Promise<ActionResult> {
       const procRows = await db.select().from(schema.processes).where(eq(schema.processes.id, stageRow.processId)).limit(1);
       const processName = procRows[0]?.name ?? "Proses";
       await db.insert(schema.poStageEvents).values({
-        poId, stage: processName.toLowerCase() === "cetak" ? 4 : 5,
-        stageKey: processName.toLowerCase() === "cetak" ? "cetak" : "finishing",
+        poId, stage: processName.toLowerCase() === "cetak" ? 4 : processName.toLowerCase() === "pond" ? 6 : 5,
+        stageKey: processName.toLowerCase() === "cetak" ? "cetak" : processName.toLowerCase() === "pond" ? "pond" : "finishing",
         event: `Tahap ${processName} → ${status}`,
         fromValue: stageRow.status, toValue: status,
         actorName: actor?.name ?? "", actorRole: actor?.role ?? "",
@@ -229,7 +257,7 @@ export async function markPoShipped(formData: FormData): Promise<ActionResult> {
     const actor = await getSessionUser();
     await db.update(schema.pos).set({ status: "terkirim", shipDate, packingStatus: "terkirim", shippedBy: actor?.name ?? "" }).where(eq(schema.pos.id, poId));
     await db.insert(schema.poStageEvents).values({
-      poId, stage: 7, stageKey: "kirim",
+      poId, stage: 8, stageKey: "pengiriman",
       event: `Terkirim ke pelanggan (surat jalan ${po.deliveryNoteNo})`,
       actorName: actor?.name ?? "", actorRole: actor?.role ?? "",
     });
@@ -250,6 +278,7 @@ export async function receiveMaterial(formData: FormData): Promise<ActionResult>
   const qty = num(formData.get("qty"));
   const unitCost = num(formData.get("unitCost"));
   const note = str(formData.get("note"));
+  const vendorId = num(formData.get("vendorId"));
   if (!sku || qty <= 0 || unitCost < 0) return { ok: false, error: "SKU, jumlah, dan harga per satuan wajib diisi." };
   try {
     const rows = await db.select().from(schema.materials).where(eq(schema.materials.sku, sku)).limit(1);
@@ -257,6 +286,13 @@ export async function receiveMaterial(formData: FormData): Promise<ActionResult>
     const m = rows[0];
     const r = applyReceipt({ qty: m.qtyOnHand, avgCost: m.avgCost, totalValue: m.totalValue }, qty, unitCost);
     await db.update(schema.materials).set({ qtyOnHand: r.qty, avgCost: r.avgCost, totalValue: r.totalValue }).where(eq(schema.materials.id, m.id));
+    await adjustPosition(m.id, vendorId || null, qty);
+    if (vendorId) {
+      await db.insert(schema.consignments).values({
+        materialId: m.id, vendorId, qtyTitip: qty, qtyTerpakai: 0,
+        date: todayIso(), note: note || "Bahan masuk langsung Di Vendor",
+      });
+    }
     await db.insert(schema.materialMovements).values({
       materialId: m.id,
       type: "masuk",
@@ -266,9 +302,11 @@ export async function receiveMaterial(formData: FormData): Promise<ActionResult>
       avgAfter: r.avgAfter,
       qtyBefore: r.qtyBefore,
       qtyAfter: r.qtyAfter,
+      vendorId: vendorId || null,
       note,
     });
     revalidatePath("/bahan");
+    revalidatePath("/antrean/menunggu-bahan");
     return { ok: true };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "Gagal mencatat bahan masuk" };
@@ -300,6 +338,9 @@ export async function useMaterial(formData: FormData): Promise<ActionResult> {
       r = applyUsage({ qty: m.qtyOnHand, avgCost: m.avgCost, totalValue: m.totalValue }, qty);
     } catch (e) {
       return { ok: false, error: e instanceof Error ? e.message : "Stok tidak cukup" };
+    }
+    if (!(await adjustPosition(m.id, vendorId || null, -qty))) {
+      return { ok: false, error: `Stok di posisi ${vendorId ? "vendor itu" : "Gudang"} tidak cukup untuk pemakaian ini.` };
     }
     await db.update(schema.materials).set({ qtyOnHand: r.qty, avgCost: r.avgCost, totalValue: r.totalValue }).where(eq(schema.materials.id, m.id));
     await db.insert(schema.materialMovements).values({
@@ -358,6 +399,10 @@ export async function addConsignment(formData: FormData): Promise<ActionResult> 
   try {
     const rows = await db.select().from(schema.materials).where(eq(schema.materials.sku, sku)).limit(1);
     if (rows.length === 0) return { ok: false, error: `Bahan ${sku} tidak ditemukan.` };
+    if (!(await adjustPosition(rows[0].id, null, -qty))) {
+      return { ok: false, error: "Stok di Gudang tidak cukup untuk dititipkan sebanyak itu." };
+    }
+    await adjustPosition(rows[0].id, vendorId, qty);
     await db.insert(schema.consignments).values({ materialId: rows[0].id, vendorId, qtyTitip: qty, qtyTerpakai: 0, date, note: str(formData.get("note")) });
     revalidatePath("/bahan");
     return { ok: true };
@@ -381,6 +426,20 @@ export async function addInvoice(formData: FormData): Promise<ActionResult> {
   const amount = num(formData.get("amount"));
   if (!invoiceNo || !vendorId || !poId || amount <= 0) return { ok: false, error: "Nomor invoice, vendor, PO, dan jumlah wajib diisi." };
   try {
+    const dupe = await db
+      .select({ id: schema.vendorInvoices.id })
+      .from(schema.vendorInvoices)
+      .where(eq(schema.vendorInvoices.invoiceNo, invoiceNo))
+      .limit(1);
+    if (dupe.length > 0) return { ok: false, error: `Invoice ${invoiceNo} sudah tercatat — tidak boleh dobel.` };
+    let processName = str(formData.get("processName"));
+    if (stageId && !processName) {
+      const st = await db.select().from(schema.poStages).where(eq(schema.poStages.id, stageId)).limit(1);
+      if (st[0]) {
+        const pr = await db.select().from(schema.processes).where(eq(schema.processes.id, st[0].processId)).limit(1);
+        processName = pr[0]?.name ?? "";
+      }
+    }
     await db.insert(schema.vendorInvoices).values({
       invoiceNo,
       vendorId,
@@ -390,6 +449,8 @@ export async function addInvoice(formData: FormData): Promise<ActionResult> {
       amount,
       status: "belum",
       note: str(formData.get("note")),
+      processName,
+      source: "manual",
     });
     revalidateAll(poId);
     return { ok: true };

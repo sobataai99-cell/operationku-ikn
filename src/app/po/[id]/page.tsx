@@ -65,8 +65,8 @@ export default async function PoDetailPage({
       </Link>
       <div className="mt-2 flex flex-wrap items-start justify-between gap-3">
         <PageTitle
-          title={`${detail.id} — ${detail.product}`}
-          sub={`${detail.customer} • No. Kledo ${detail.kledoNo} • ${detail.qty.toLocaleString("id-ID")} ${detail.unit} • PO ${formatDate(detail.poDate)}${detail.dueDate ? ` • harus selesai ${formatDate(detail.dueDate)}` : ""}`}
+          title={`${detail.kledoNo && detail.kledoNo !== detail.id ? detail.kledoNo : detail.id} — ${detail.product}`}
+          sub={`${detail.customer} • PO: ${detail.id}${detail.kledoNo ? "" : " • SO Kledo belum ada"} • ${detail.qty.toLocaleString("id-ID")} ${detail.unit} • PO ${formatDate(detail.poDate)}${detail.dueDate ? ` • harus selesai ${formatDate(detail.dueDate)}` : ""}`}
         />
         <PoStatusBadge status={detail.status} />
       </div>
@@ -88,13 +88,17 @@ export default async function PoDetailPage({
       {/* Log perpindahan tahap (papan pantau, Amir 2026-12-24) */}
       <Card className="mb-4">
         <CardHeader
-          title="Log Perpindahan Tahap"
-          sub="Tiap perpindahan/aksi tahapan tercatat: dari mana ke mana, PIC yang mengubah, tanggal, dan jam. Terbaru di atas."
+          title="Log Perpindahan Tahapan"
+          sub="Tiap perubahan tercatat: PIC, tanggal, jam, dan selisih waktu dari perubahan sebelumnya. Terbaru di atas."
         />
         <CardBody>
           {detail.events.length === 0 && <p className="text-sm text-slate-500">Belum ada perpindahan tahapan tercatat.</p>}
           <ol className="space-y-2">
-            {[...detail.events].reverse().map((e) => (
+            {[...detail.events].reverse().map((e, idx, arr) => {
+              const prev = arr[idx + 1];
+              const selisihMs = prev ? new Date(e.createdAt).getTime() - new Date(prev.createdAt).getTime() : null;
+              const selisih = selisihMs === null || !Number.isFinite(selisihMs) || selisihMs < 0 ? "" : selisihMs < 3600000 ? `${Math.max(1, Math.round(selisihMs / 60000))} menit dari perubahan sebelumnya` : selisihMs < 86400000 ? `${Math.round(selisihMs / 360000) / 10} jam dari perubahan sebelumnya` : `${Math.round(selisihMs / 8640000) / 10} hari dari perubahan sebelumnya`;
+              return (
               <li key={e.id} className="flex gap-3 text-sm">
                 <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-blue-800 text-[11px] font-bold text-white">{e.stage}</span>
                 <div className="min-w-0">
@@ -104,10 +108,12 @@ export default async function PoDetailPage({
                     {e.actorRole ? ` (${e.actorRole})` : ""} • {formatDateTimeWib(e.createdAt)}
                     {e.fromValue || e.toValue ? ` • ${e.fromValue || "—"} → ${e.toValue || "—"}` : ""}
                   </p>
+                  {selisih && <p className="text-xs font-semibold text-blue-800">Selisih: {selisih}</p>}
                   {e.note && <p className="text-xs text-slate-600">{e.note}</p>}
                 </div>
               </li>
-            ))}
+              );
+            })}
           </ol>
         </CardBody>
       </Card>

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { loadVendorById, loadVendors, recommendVendors, STAGE_LABEL } from "@/lib/data";
 import { Card, CardBody, CardHeader, PageTitle } from "@/components/ui";
-import { formatDateTimeWib } from "@/lib/format";
+import { formatDateTimeWib, rupiah } from "@/lib/format";
 
 export default async function VendorDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -19,8 +19,8 @@ export default async function VendorDetailPage({ params }: { params: Promise<{ i
 
   return (
     <div>
-      <Link href="/vendor" className="text-sm font-semibold text-slate-600 hover:underline">
-        ← Kembali ke Vendor
+      <Link href="/vendor/history" className="text-sm font-semibold text-slate-600 hover:underline">
+        ← Kembali ke History
       </Link>
       <PageTitle title={vendor.name} sub={vendor.processes.map((p) => p.name + (p.starred ? " ★" : "")).join(" • ") || "Belum ada proses"} />
       <p className="-mt-1 mb-4 text-sm text-slate-600">
@@ -88,7 +88,8 @@ export default async function VendorDetailPage({ params }: { params: Promise<{ i
                 <th className="py-2 pr-2">Selesai</th>
                 <th className="py-2 pr-2">Lama</th>
                 <th className="py-2 pr-2">Jadi</th>
-                <th className="py-2">Reject</th>
+                <th className="py-2 pr-2">Reject</th>
+                <th className="py-2">Nilai invoice</th>
               </tr>
             </thead>
             <tbody>
@@ -105,7 +106,8 @@ export default async function VendorDetailPage({ params }: { params: Promise<{ i
                   <td className="py-2 pr-2">{formatDateTimeWib(h.dateOut)}</td>
                   <td className="py-2 pr-2">{h.days !== null ? `${h.days} hari` : "—"}</td>
                   <td className="py-2 pr-2">{h.qtyDone.toLocaleString("id-ID")}</td>
-                  <td className="py-2">{h.qtyReject.toLocaleString("id-ID")}</td>
+                  <td className="py-2 pr-2">{h.qtyReject.toLocaleString("id-ID")}</td>
+                  <td className="py-2">{h.invoiceAmount > 0 ? rupiah(h.invoiceAmount) : "—"}</td>
                 </tr>
               ))}
             </tbody>

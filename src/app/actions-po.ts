@@ -124,9 +124,24 @@ export async function importPos(formData: FormData): Promise<PoImportResult> {
         isExample: false,
       });
       await db.insert(schema.hppRegisters).values({ poId: r.id, shippingCost: 0, otherCost: 0 });
+      if (r.bomText) {
+        const mats = await db.select().from(schema.materials);
+        for (const part of r.bomText.split(";")) {
+          const [namePart, qtyPart] = part.split(":").map((x) => x?.trim() ?? "");
+          const qty = Number(String(qtyPart).replace(/[^0-9]/g, ""));
+          const mat = mats.find(
+            (m) => m.name.toLowerCase() === namePart.toLowerCase() || m.sku.toLowerCase() === namePart.toLowerCase(),
+          );
+          if (!mat || qty <= 0) throw new Error(`BOM "${part.trim()}" tidak terbaca / bahan tidak terdaftar`);
+          await db
+            .insert(schema.poBomItems)
+            .values({ poId: r.id, materialId: mat.id, qty, unit: mat.unit })
+            .onConflictDoNothing();
+        }
+      }
       await db.insert(schema.poStageEvents).values({
         poId: r.id, stage: 1, stageKey: "po",
-        event: "PO tercatat dari impor templat — masuk pipeline tahap Desain & SPK",
+        event: "PO tercatat dari impor templat — masuk Cek Bahan",
         actorName: actor?.name ?? "", actorRole: actor?.role ?? "",
       });
       result.masuk++;
@@ -150,5 +165,7 @@ export async function importPos(formData: FormData): Promise<PoImportResult> {
   }
   revalidatePath("/");
   revalidatePath("/po");
+  revalidatePath("/bahan");
+  revalidatePath("/antrean/menunggu-bahan");
   return result;
 }

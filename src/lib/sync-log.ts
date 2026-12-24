@@ -1,4 +1,4 @@
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import * as schema from "@/db/schema";
 
@@ -19,9 +19,11 @@ import * as schema from "@/db/schema";
  */
 
 export type SyncSource = "kledo" | "impor-file";
+export type SyncKind = "po" | "invoice-vendor";
 
 export type SyncLogEntry = {
   source: SyncSource;
+  kind: SyncKind;
   syncedAt: Date;
   poCount: number;
   lastPoNo: string;
@@ -32,6 +34,7 @@ export type SyncLogEntry = {
 /** Catat satu kejadian sinkron/impor yang memasukkan PO. Gagal catat tidak menggagalkan proses utama. */
 export async function recordSyncLog(entry: {
   source: SyncSource;
+  kind?: SyncKind;
   poCount: number;
   lastPoNo: string;
   note?: string;
@@ -41,6 +44,7 @@ export async function recordSyncLog(entry: {
   try {
     await db.insert(schema.syncLog).values({
       source: entry.source,
+      kind: entry.kind ?? "po",
       syncedAt: new Date(),
       poCount: entry.poCount,
       lastPoNo: entry.lastPoNo,
@@ -62,19 +66,20 @@ export async function recordKledoSync(entry: {
   await recordSyncLog({ source: "kledo", ...entry });
 }
 
-async function latestBySource(source: SyncSource): Promise<SyncLogEntry | null> {
+async function latestBySource(source: SyncSource, kind: SyncKind = "po"): Promise<SyncLogEntry | null> {
   if (!db) return null;
   try {
     const rows = await db
       .select()
       .from(schema.syncLog)
-      .where(eq(schema.syncLog.source, source))
+      .where(and(eq(schema.syncLog.source, source), eq(schema.syncLog.kind, kind)))
       .orderBy(desc(schema.syncLog.syncedAt), desc(schema.syncLog.id))
       .limit(1);
     if (rows.length === 0) return null;
     const r = rows[0];
     return {
       source,
+      kind,
       syncedAt: r.syncedAt instanceof Date ? r.syncedAt : new Date(r.syncedAt),
       poCount: r.poCount,
       lastPoNo: r.lastPoNo,
@@ -87,11 +92,11 @@ async function latestBySource(source: SyncSource): Promise<SyncLogEntry | null> 
 }
 
 /** Kejadian terakhir per sumber untuk keterangan di halaman PO. */
-export async function loadLatestSync(): Promise<{
+export async function loadLatestSync(kind: SyncKind = "po"): Promise<{
   kledo: SyncLogEntry | null;
   imporFile: SyncLogEntry | null;
 }> {
-  const [kledo, imporFile] = await Promise.all([latestBySource("kledo"), latestBySource("impor-file")]);
+  const [kledo, imporFile] = await Promise.all([latestBySource("kledo", kind), latestBySource("impor-file", kind)]);
   return { kledo, imporFile };
 }
 
