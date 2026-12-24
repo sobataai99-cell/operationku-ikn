@@ -102,7 +102,7 @@ export function PageTitle({ title, sub, action }: { title: string; sub?: string;
  * latar halaman (#e8eef7) supaya isi di bawahnya tidak tembus.
  */
 export const stickyTopCls =
-  "sticky top-[65px] z-30 -mx-4 bg-[#e8eef7]/95 px-4 pt-2 pb-2 shadow-[0_10px_16px_-12px_rgba(15,23,42,0.35)] backdrop-blur max-lg:[&_h1]:text-base max-lg:[&>div:first-child_p]:hidden sm:-mx-6 sm:px-6 lg:top-0";
+  "sticky top-[65px] z-30 -mx-3 bg-[#e8eef7]/95 px-3 pt-2 pb-2 shadow-[0_10px_16px_-12px_rgba(15,23,42,0.35)] backdrop-blur max-lg:[&_h1]:text-base max-lg:[&>div:first-child_p]:hidden sm:-mx-[22px] sm:px-[22px] lg:top-0";
 
 /**
  * Kepala + filter + card ringkasan menempel saat scroll di PC
@@ -110,9 +110,9 @@ export const stickyTopCls =
  * halaman compact yang menempel (stickyHeadCls) supaya tidak berlebihan.
  */
 export const stickySummaryCls =
-  "lg:sticky lg:top-0 lg:z-30 lg:-mx-6 lg:bg-[#e8eef7]/95 lg:px-6 lg:pt-2 lg:pb-3 lg:shadow-[0_10px_16px_-12px_rgba(15,23,42,0.35)] lg:backdrop-blur";
+  "lg:sticky lg:top-0 lg:z-30 lg:-mx-[22px] lg:bg-[#e8eef7]/95 lg:px-[22px] lg:pt-2 lg:pb-3 lg:shadow-[0_10px_16px_-12px_rgba(15,23,42,0.35)] lg:backdrop-blur";
 export const stickyHeadCls =
-  "sticky top-[65px] z-30 -mx-4 bg-[#e8eef7]/95 px-4 pt-2 pb-2 shadow-[0_10px_16px_-12px_rgba(15,23,42,0.35)] backdrop-blur max-lg:[&_h1]:text-base max-lg:[&>div:first-child_p]:hidden sm:-mx-6 sm:px-6 lg:static lg:mx-0 lg:bg-transparent lg:p-0 lg:shadow-none lg:backdrop-blur-none";
+  "sticky top-[65px] z-30 -mx-3 bg-[#e8eef7]/95 px-3 pt-2 pb-2 shadow-[0_10px_16px_-12px_rgba(15,23,42,0.35)] backdrop-blur max-lg:[&_h1]:text-base max-lg:[&>div:first-child_p]:hidden sm:-mx-[22px] sm:px-[22px] lg:static lg:mx-0 lg:bg-transparent lg:p-0 lg:shadow-none lg:backdrop-blur-none";
 
 /**
  * Bar filter compact satu baris (standar ERP, Amir 2026-12-21): Cari,

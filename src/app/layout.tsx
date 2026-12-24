@@ -37,8 +37,11 @@ async function Shell({ children }: { children: React.ReactNode }) {
         <SidebarLoader />
       </Suspense>
       <div className="pb-16 lg:pb-0 lg:pl-64">
-        <main className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:py-8">{children}</main>
-        <footer className="mx-auto w-full max-w-6xl px-4 pb-8 text-xs leading-relaxed text-slate-400 sm:px-6">
+        {/* Wadah isi full selebar area kanan menu seperti pratinjau
+            (Amir 2026-12-25 pilihan 1): tanpa lebar maksimum, padding
+            sisi 22px PC / 12px HP persis .main pratinjau. */}
+        <main className="w-full px-3 pt-3.5 pb-8 sm:px-[22px] sm:pt-5 sm:pb-10">{children}</main>
+        <footer className="w-full px-3 pb-8 text-xs leading-relaxed text-slate-400 sm:px-[22px]">
           OperationKu untuk IKN (percetakan box). Kledo tetap mengurus uang dan stok secara resmi;
           OperationKu melengkapinya dari sudut produksi. Data contoh awal ditandai sebagai contoh —
           ganti dengan data asli IKN saat sinkron Kledo tersambung. Vendor tidak punya akses.
