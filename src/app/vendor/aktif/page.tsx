@@ -1,15 +1,17 @@
 import Link from "next/link";
 import { loadVendors } from "@/lib/data";
-import { Card, CardHeader, Field, StatCard, filterBarCls, inputCls, resetBtnCls, stickyTopCls } from "@/components/ui";
+import { Card, CardBody, CardHeader, Field, inputCls, stickyTopCls } from "@/components/ui";
 import { AutoSearchInput, AutoSelect } from "@/components/AutoFilter";
 import { SortHeader, sortRows } from "@/components/SortHeader";
 import { formatDate } from "@/lib/format";
 
 /**
- * Vendor Aktif (Amir 2026-12-24): pekerjaan vendor yang sedang
- * berjalan — berapa PO dan berapa pcs — tampil By Vendor / By
- * Pekerjaan. Diturunkan dari tahapan vendor PO yang sama dengan
- * antrean Cetak/Finishing/Pond, bukan tabel dobel.
+ * Vendor Aktif (Amir 2026-12-24, disamakan pratinjau 2026-12-25):
+ * pekerjaan vendor yang sedang berjalan — berapa PO dan berapa pcs —
+ * tampil By Vendor / By Pekerjaan dalam satu kartu kepala oranye,
+ * filter di dalam kartu. Statistik menghitung semua pekerjaan
+ * berjalan tanpa filter. Diturunkan dari tahapan vendor PO yang sama
+ * dengan antrean Cetak/Finishing/Pond, bukan tabel dobel.
  */
 
 type Row = {
@@ -26,11 +28,15 @@ type Row = {
   unit: string;
 };
 
+/** Status gaya pratinjau: dikirim = menunggu diterima vendor. */
 const statusLabel: Record<string, string> = {
-  dikirim: "Dikirim ke vendor",
-  diterima: "Diterima vendor",
-  dikerjakan: "Dikerjakan",
+  dikirim: "Menunggu diterima vendor",
+  diterima: "Sedang dikerjakan",
+  dikerjakan: "Sedang dikerjakan",
 };
+
+const th = "px-3 py-2 font-semibold";
+const td = "px-3 py-2";
 
 export default async function VendorAktifPage({
   searchParams,
@@ -62,33 +68,72 @@ export default async function VendorAktifPage({
     sort,
     dir,
     (r, k) =>
-      k === "po" ? (r.kledoNo || r.poId).toLowerCase()
-      : k === "produk" ? r.product.toLowerCase()
-      : k === "proses" ? r.process.toLowerCase()
+      k === "proses" ? r.process.toLowerCase()
       : k === "pcs" ? r.qty
-      : k === "sejak" ? r.dateIn
       : r.vendor.toLowerCase(),
   );
 
-  const vendorAktif = new Set(rows.map((r) => r.vendor)).size;
-  const poAktif = new Set(rows.map((r) => r.poId)).size;
-  const totalPcs = rows.reduce((s, r) => s + r.qty, 0);
-  const pekerjaan = new Set(rows.map((r) => r.process)).size;
+  // Statistik: semua pekerjaan berjalan, tanpa filter (pratinjau).
+  const stats = [
+    { label: "VENDOR AKTIF", value: `${new Set(allRows.map((r) => r.vendor)).size} vendor` },
+    { label: "PO DI VENDOR", value: `${new Set(allRows.map((r) => r.poId)).size} PO` },
+    { label: "TOTAL PCS DI VENDOR", value: `${allRows.reduce((s, r) => s + r.qty, 0).toLocaleString("id-ID")} pcs` },
+    { label: "PEKERJAAN BERJALAN", value: `${allRows.length} pekerjaan` },
+  ];
 
   const groups = new Map<string, Row[]>();
   for (const r of rows) {
     const key = tampil === "vendor" ? r.vendor : r.process;
     groups.set(key, [...(groups.get(key) ?? []), r]);
   }
-  const groupList = [...groups.entries()].sort((a, b) => a[0].localeCompare(b[0], "id"));
+  const groupList = [...groups.entries()].sort((a, b) => {
+    if (sort === "pcs") {
+      const d = a[1].reduce((s, r) => s + r.qty, 0) - b[1].reduce((s, r) => s + r.qty, 0);
+      return dir === "desc" ? -d : d;
+    }
+    const d = a[0].localeCompare(b[0], "id");
+    return dir === "desc" && (sort === "vendor" || sort === "proses") ? -d : d;
+  });
 
   const head = (label: string, key: string, className = "") => (
     <SortHeader label={label} sortKey={key} sort={sort} dir={dir} basePath="/vendor/aktif" params={params} className={className} />
   );
-  const toggleCls = (active: boolean) =>
-    `rounded-lg px-3 py-1.5 text-sm font-bold whitespace-nowrap shadow-[0_2px_8px_rgba(15,23,42,0.15)] ${
-      active ? "bg-gradient-to-r from-[#f97316] to-[#ea580c] text-white" : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+  const modeHref = (mode: string) => {
+    const sp = new URLSearchParams();
+    sp.set("tampil", mode);
+    if (params.q) sp.set("q", params.q);
+    if (proses) sp.set("proses", proses);
+    if (vendor) sp.set("vendor", vendor);
+    return `/vendor/aktif?${sp.toString()}`;
+  };
+  const modeCls = (active: boolean) =>
+    `rounded-lg px-3.5 py-1.5 text-[12.5px] font-extrabold whitespace-nowrap ${
+      active
+        ? "bg-gradient-to-br from-[#1d4ed8] to-[#1e40af] text-white"
+        : "text-slate-600 hover:text-slate-900"
     }`;
+
+  const rincian = (items: Row[], tampilVendor: boolean) => (
+    <div className="text-xs leading-relaxed text-slate-600">
+      {items.map((r) => (
+        <div key={`${r.vendorId}-${r.poId}-${r.process}`}>
+          <Link href={`/po/${encodeURIComponent(r.poId)}`} className="font-bold text-[#1d4ed8] hover:underline">
+            {r.kledoNo && r.kledoNo !== r.poId ? r.kledoNo : r.poId}
+          </Link>{" "}
+          {r.product} —{" "}
+          {tampilVendor ? (
+            <>
+              Vendor <strong className="text-slate-900">{r.vendor}</strong>
+            </>
+          ) : (
+            r.process
+          )}{" "}
+          • {r.qty.toLocaleString("id-ID")} pcs • {statusLabel[r.status] ?? r.status} • sejak{" "}
+          {r.dateIn ? formatDate(r.dateIn) : "—"}
+        </div>
+      ))}
+    </div>
+  );
 
   return (
     <div>
@@ -97,101 +142,123 @@ export default async function VendorAktifPage({
           <div>
             <h1 className="text-xl font-bold tracking-tight text-slate-900">Vendor — Vendor Aktif</h1>
             <p className="mt-0.5 max-w-2xl text-xs leading-relaxed text-slate-600">
-              Pekerjaan yang sedang di tangan vendor: berapa PO dan berapa pcs. Data yang sama dengan antrean
-              Cetak/Finishing/Pond.
+              Pekerjaan vendor yang sedang berjalan saat ini: berapa PO, berapa pcs. PIC Koordinator Vendor; vendor
+              yang mengerjakan terpantau.
             </p>
           </div>
-          <div className="ml-auto flex shrink-0 gap-1.5">
-            <Link href="/vendor/aktif?tampil=vendor" className={toggleCls(tampil === "vendor")}>By Vendor</Link>
-            <Link href="/vendor/aktif?tampil=pekerjaan" className={toggleCls(tampil === "pekerjaan")}>By Pekerjaan</Link>
+          <div className="ml-auto inline-flex shrink-0 gap-1 rounded-[10px] bg-slate-200 p-1">
+            <Link href={modeHref("vendor")} className={modeCls(tampil === "vendor")}>By Vendor</Link>
+            <Link href={modeHref("pekerjaan")} className={modeCls(tampil === "pekerjaan")}>By Pekerjaan</Link>
           </div>
         </div>
-        <form method="get" className={filterBarCls}>
-          <input type="hidden" name="tampil" value={tampil} />
-          <Field label="Cari">
-            <AutoSearchInput name="q" defaultValue={params.q ?? ""} placeholder="Cari vendor, SO, PO, produk…" className={inputCls} />
-          </Field>
-          <Field label="Pekerjaan">
-            <AutoSelect name="proses" defaultValue={proses} className={inputCls}>
-              <option value="">Semua pekerjaan</option>
-              {prosesOptions.map((x) => <option key={x} value={x}>{x}</option>)}
-            </AutoSelect>
-          </Field>
-          <Field label="Vendor">
-            <AutoSelect name="vendor" defaultValue={vendor} className={inputCls}>
-              <option value="">Semua vendor</option>
-              {vendorOptions.map((x) => <option key={x} value={x}>{x}</option>)}
-            </AutoSelect>
-          </Field>
-          <Link href="/vendor/aktif" className={resetBtnCls}>Reset</Link>
-        </form>
       </div>
 
       <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard label="Vendor aktif" value={`${vendorAktif} vendor`} sub="sedang mengerjakan" tone="blue" />
-        <StatCard label="PO berjalan di vendor" value={`${poAktif} PO`} sub="tahapan vendor terbuka" tone="orange" />
-        <StatCard label="Total pcs" value={totalPcs.toLocaleString("id-ID")} sub="jumlah PO di vendor" tone="green" />
-        <StatCard label="Jenis pekerjaan" value={`${pekerjaan} pekerjaan`} sub="cetak, finishing, pond, dst" tone="purple" />
+        {stats.map((st) => (
+          <div key={st.label} className="rounded-xl border-t-[5px] border-[#f97316] bg-white p-4 shadow-[0_1px_3px_rgba(15,23,42,0.06)] sm:p-5">
+            <p className="text-[10.5px] font-extrabold tracking-wide text-slate-500 uppercase">{st.label}</p>
+            <p className="mt-0.5 text-[clamp(1rem,5vw,1.625rem)] leading-tight font-extrabold break-words text-[#1e40af]">
+              {st.value}
+            </p>
+          </div>
+        ))}
       </div>
 
-      {groupList.length === 0 ? (
-        <Card className="mt-4">
-          <CardHeader title="Tidak ada pekerjaan vendor berjalan" sub="Sesuai saringan yang dipilih." />
-        </Card>
-      ) : (
-        groupList.map(([key, items]) => {
-          const pcs = items.reduce((s, r) => s + r.qty, 0);
-          const poCount = new Set(items.map((r) => r.poId)).size;
-          return (
-            <Card key={key} className="mt-4">
-              <CardHeader
-                title={tampil === "vendor" ? `Vendor ${key}` : key}
-                sub={`${poCount} PO • ${pcs.toLocaleString("id-ID")} pcs${tampil === "pekerjaan" ? ` • ${new Set(items.map((r) => r.vendor)).size} vendor` : ""}`}
-              />
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[720px] text-left text-sm">
-                  <thead>
-                    <tr className="border-b border-slate-200 bg-slate-50 text-xs tracking-wide text-slate-500 uppercase">
-                      {tampil === "pekerjaan" && head("Vendor", "vendor")}
-                      {head("No. SO / PO", "po")}
-                      {head("Produk", "produk")}
-                      {tampil === "vendor" && head("Pekerjaan", "proses")}
-                      {head("Jumlah", "pcs", "text-right")}
-                      <th className="px-3 py-2 font-semibold whitespace-nowrap">Status</th>
-                      {head("Sejak", "sejak")}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {items.map((r) => (
-                      <tr key={`${r.vendorId}-${r.poId}-${r.process}`} className="border-b border-slate-100 hover:bg-blue-50/60">
-                        {tampil === "pekerjaan" && (
-                          <td className="px-3 py-2">
-                            <Link href={`/vendor/${r.vendorId}`} className="font-bold text-blue-800 hover:underline">{r.vendor}</Link>
-                          </td>
-                        )}
-                        <td className="px-3 py-2 whitespace-nowrap">
-                          <Link href={`/po/${encodeURIComponent(r.poId)}`} className="font-bold text-blue-800 hover:underline">
-                            {r.kledoNo && r.kledoNo !== r.poId ? r.kledoNo : r.poId}
+      <Card className="mt-4">
+        <CardHeader
+          color="orange"
+          title={tampil === "vendor" ? "Pekerjaan Aktif per Vendor" : "Pekerjaan Aktif per Pekerjaan"}
+        />
+        <CardBody>
+          <form method="get" className="mb-2 flex flex-nowrap items-end gap-2 overflow-x-auto lg:flex-wrap [&>*]:shrink-0">
+            <input type="hidden" name="tampil" value={tampil} />
+            <Field label="Cari">
+              <AutoSearchInput name="q" defaultValue={params.q ?? ""} placeholder="Cari vendor, PO, produk…" className={inputCls} />
+            </Field>
+            <Field label="Proses">
+              <AutoSelect name="proses" defaultValue={proses} className={inputCls}>
+                <option value="">Semua proses</option>
+                {prosesOptions.map((x) => <option key={x} value={x}>{x}</option>)}
+              </AutoSelect>
+            </Field>
+            <Field label="Vendor">
+              <AutoSelect name="vendor" defaultValue={vendor} className={inputCls}>
+                <option value="">Semua vendor</option>
+                {vendorOptions.map((x) => <option key={x} value={x}>{x}</option>)}
+              </AutoSelect>
+            </Field>
+            <span className="self-center text-xs font-semibold whitespace-nowrap text-slate-500">
+              {rows.length} dari {allRows.length} pekerjaan
+            </span>
+          </form>
+
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[720px] text-left text-sm">
+              <thead>
+                <tr className="border-b border-slate-200 bg-slate-50 text-xs tracking-wide text-slate-500 uppercase">
+                  {tampil === "vendor" ? (
+                    <>
+                      {head("Vendor", "vendor")}
+                      <th className={th}>PO Aktif</th>
+                      {head("Total Pcs", "pcs")}
+                      <th className={th}>Rincian PO + Proses</th>
+                    </>
+                  ) : (
+                    <>
+                      {head("Pekerjaan", "proses")}
+                      <th className={th}>Vendor</th>
+                      <th className={th}>PO Aktif</th>
+                      {head("Total Pcs", "pcs")}
+                      <th className={th}>Rincian PO</th>
+                    </>
+                  )}
+                </tr>
+              </thead>
+              <tbody>
+                {groupList.map(([key, items]) => {
+                  const pcs = items.reduce((s, r) => s + r.qty, 0);
+                  const poCount = new Set(items.map((r) => r.poId)).size;
+                  return (
+                    <tr key={key} className="border-b border-slate-100 align-top hover:bg-blue-50/60">
+                      {tampil === "vendor" ? (
+                        <td className={td}>
+                          Vendor{" "}
+                          <Link href={`/vendor/${items[0].vendorId}`} className="font-bold text-slate-900 hover:underline">
+                            {key}
                           </Link>
-                          {r.kledoNo && r.kledoNo !== r.poId && <span className="block text-xs text-slate-500">PO: {r.poId}</span>}
                         </td>
-                        <td className="px-3 py-2 font-semibold text-slate-900">{r.product}</td>
-                        {tampil === "vendor" && <td className="px-3 py-2">{r.process}</td>}
-                        <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums">{r.qty.toLocaleString("id-ID")} {r.unit}</td>
-                        <td className="px-3 py-2 whitespace-nowrap">{statusLabel[r.status] ?? r.status}</td>
-                        <td className="px-3 py-2 whitespace-nowrap text-slate-700">
-                          {r.dateIn ? formatDate(r.dateIn) : "—"}
-                          {r.daysRunning !== null && r.daysRunning > 0 ? ` • ${r.daysRunning} hari` : ""}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </Card>
-          );
-        })
-      )}
+                      ) : (
+                        <>
+                          <td className={td}><strong>{key}</strong></td>
+                          <td className={td}>
+                            {[...new Map(items.map((r) => [r.vendor, r.vendorId])).entries()].map(([name, id], i) => (
+                              <span key={name}>
+                                {i > 0 && ", "}
+                                Vendor{" "}
+                                <Link href={`/vendor/${id}`} className="font-bold text-slate-900 hover:underline">
+                                  {name}
+                                </Link>
+                              </span>
+                            ))}
+                          </td>
+                        </>
+                      )}
+                      <td className={`${td} whitespace-nowrap`}><strong>{poCount} PO</strong></td>
+                      <td className={`${td} whitespace-nowrap tabular-nums`}>
+                        <strong>{pcs.toLocaleString("id-ID")} pcs</strong>
+                      </td>
+                      <td className={td}>{rincian(items, tampil === "pekerjaan")}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          {groupList.length === 0 && (
+            <p className="mt-2 text-xs text-slate-500">Tidak ada pekerjaan aktif yang cocok dengan filter.</p>
+          )}
+        </CardBody>
+      </Card>
     </div>
   );
 }

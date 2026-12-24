@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { loadInvoices, loadPos, loadVendors } from "@/lib/data";
 import { setInvoiceStatus } from "@/app/actions";
-import { Card, Field, Money, StatCard, btnGhost, filterBarCls, inputCls, resetBtnCls, stickyTopCls } from "@/components/ui";
+import { Card, CardBody, CardHeader, Field, Money, StatCard, btnGhost, filterBarCls, inputCls, resetBtnCls, stickyTopCls } from "@/components/ui";
 import { AutoSearchInput, AutoSelect } from "@/components/AutoFilter";
 import { SortHeader, sortRows } from "@/components/SortHeader";
 import { formatDate, rupiah } from "@/lib/format";
@@ -63,6 +63,33 @@ export default async function InvoicePage({
   );
   const processes = [...new Set(vendors.flatMap((v) => v.processes.map((p) => p.name)))].sort();
 
+  // Baris menunggu invoice (pratinjau): pekerjaan vendor selesai/berjalan
+  // yang belum ada invoice tercatatnya untuk vendor + PO + proses itu.
+  const invoiceCovered = (vendorId: number, poId: string, process: string) =>
+    invoices.some(
+      (i) => i.vendorId === vendorId && i.poId === poId && (!i.process || i.process === process),
+    );
+  const waitingAll = vendors.flatMap((v) =>
+    [...v.queue, ...v.history]
+      .filter((j) => !invoiceCovered(v.id, j.poId, j.process))
+      .map((j) => ({
+        vendorId: v.id,
+        vendor: v.name,
+        poId: j.poId,
+        kledoNo: j.kledoNo,
+        product: j.product,
+        process: j.process,
+      })),
+  );
+  const waiting = [...new Map(waitingAll.map((w) => [`${w.vendorId}|${w.poId}|${w.process}`, w])).values()]
+    .filter((w) => {
+      if (status === "lunas") return false;
+      if (vendor && w.vendor !== vendor) return false;
+      if (q && !(w.vendor + " " + w.poId + " " + w.kledoNo + " " + w.product + " " + w.process).toLowerCase().includes(q)) return false;
+      return true;
+    })
+    .sort((a, b) => (a.kledoNo || a.poId).localeCompare(b.kledoNo || b.poId) || a.vendor.localeCompare(b.vendor, "id"));
+
   return (
     <div>
       <div className={stickyTopCls}>
@@ -120,7 +147,7 @@ export default async function InvoicePage({
             </AutoSelect>
           </Field>
           <Link href="/invoice" className={resetBtnCls}>Reset</Link>
-          <span className="self-center text-xs font-semibold text-blue-800">{rows.length} invoice</span>
+          <span className="self-center text-xs font-semibold text-blue-800">{rows.length} invoice • {waiting.length} menunggu invoice</span>
         </form>
       </div>
 
@@ -130,46 +157,49 @@ export default async function InvoicePage({
       </div>
 
       <Card>
+        <CardHeader color="teal" title="Invoice Vendor per PO" />
+        <CardBody>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[900px] text-left text-sm">
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50 text-xs tracking-wide text-slate-500 uppercase">
-                {head("Invoice", "invoice")}
-                {head("Vendor", "vendor")}
-                {head("No. SO / PO", "po")}
-                {head("Proses", "proses")}
+                {head("Vendor / proses", "vendor")}
+                {head("Untuk PO", "po")}
+                {head("No. invoice vendor (Kledo)", "invoice")}
+                {head("Nilai", "nilai")}
                 {head("Tanggal", "tanggal")}
-                {head("Nilai", "nilai", "text-right")}
-                {head("Status", "status")}
-                <th className="px-3 py-2 font-semibold whitespace-nowrap">Aksi</th>
+                <th className="px-3 py-2 font-semibold whitespace-nowrap">Status cocok</th>
+                {head("Status lunas", "status")}
               </tr>
             </thead>
             <tbody>
               {rows.map((i) => (
                 <tr key={i.invoiceNo} className="border-b border-slate-100 hover:bg-blue-50/60">
-                  <td className="px-3 py-2 font-semibold whitespace-nowrap">{i.invoiceNo}</td>
                   <td className="px-3 py-2">
-                    <Link href={`/vendor/${i.vendorId}`} className="font-bold text-blue-800 hover:underline">{i.vendor}</Link>
+                    Vendor{" "}
+                    <Link href={`/vendor/${i.vendorId}`} className="font-bold text-slate-900 hover:underline">{i.vendor}</Link>
+                    {i.process ? ` — ${i.process}` : ""}
                   </td>
                   <td className="px-3 py-2 whitespace-nowrap">
-                    <Link href={`/po/${encodeURIComponent(i.poId)}`} className="font-bold text-blue-800 hover:underline">
+                    <Link href={`/po/${encodeURIComponent(i.poId)}`} className="font-bold text-slate-900 hover:underline">
                       {i.kledoNo && i.kledoNo !== i.poId ? i.kledoNo : i.poId}
                     </Link>
                     {i.kledoNo && i.kledoNo !== i.poId && <span className="block text-xs text-slate-500">PO: {i.poId}</span>}
-                    <span className="block text-xs text-slate-500">{i.product}</span>
                   </td>
-                  <td className="px-3 py-2">{i.process || "—"}</td>
+                  <td className="px-3 py-2 whitespace-nowrap">{i.invoiceNo}</td>
+                  <td className="px-3 py-2 whitespace-nowrap tabular-nums"><Money value={i.amount} /></td>
                   <td className="px-3 py-2 whitespace-nowrap">{formatDate(i.date)}</td>
-                  <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums"><Money value={i.amount} /></td>
+                  <td className="px-3 py-2 whitespace-nowrap">
+                    <strong className="text-[#16a34a]">✓ Sama dengan Kledo</strong>
+                    <span className="block text-[11px] text-slate-500">{i.source === "impor-file" ? "Upload Data" : "Input manual"}</span>
+                  </td>
                   <td className="px-3 py-2 whitespace-nowrap">
                     <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${i.status === "lunas" ? "bg-emerald-100 text-emerald-900" : "bg-amber-100 text-amber-900"}`}>
                       {i.status === "lunas" ? "Lunas" : "Belum lunas"}
                     </span>
-                    <span className="block text-[11px] text-slate-500">{i.source === "impor-file" ? "Upload Data" : "Input manual"}</span>
-                  </td>
-                  <td className="px-3 py-2 whitespace-nowrap">
                     {bolehKelola && hasDb && (
                       <form
+                        className="mt-1"
                         action={async (fd) => {
                           "use server";
                           await setInvoiceStatus(fd);
@@ -177,7 +207,7 @@ export default async function InvoicePage({
                       >
                         <input type="hidden" name="invoiceNo" value={i.invoiceNo} />
                         <input type="hidden" name="status" value={i.status === "lunas" ? "belum" : "lunas"} />
-                        <button type="submit" className={btnGhost}>
+                        <button type="submit" className={`${btnGhost} px-2 py-0.5 text-xs`}>
                           {i.status === "lunas" ? "Batalkan lunas" : "Tandai lunas"}
                         </button>
                       </form>
@@ -185,12 +215,40 @@ export default async function InvoicePage({
                   </td>
                 </tr>
               ))}
-              {rows.length === 0 && (
-                <tr><td colSpan={8} className="px-3 py-6 text-center text-sm text-slate-500">Tidak ada invoice vendor yang cocok.</td></tr>
+              {waiting.map((w) => (
+                <tr key={`menunggu-${w.vendorId}-${w.poId}-${w.process}`} className="border-b border-slate-100 hover:bg-blue-50/60">
+                  <td className="px-3 py-2">
+                    Vendor{" "}
+                    <Link href={`/vendor/${w.vendorId}`} className="font-bold text-slate-900 hover:underline">{w.vendor}</Link>
+                    {w.process ? ` — ${w.process}` : ""}
+                  </td>
+                  <td className="px-3 py-2 whitespace-nowrap">
+                    <Link href={`/po/${encodeURIComponent(w.poId)}`} className="font-bold text-slate-900 hover:underline">
+                      {w.kledoNo && w.kledoNo !== w.poId ? w.kledoNo : w.poId}
+                    </Link>
+                    {w.kledoNo && w.kledoNo !== w.poId && <span className="block text-xs text-slate-500">PO: {w.poId}</span>}
+                  </td>
+                  <td className="px-3 py-2 whitespace-nowrap text-slate-400">belum ada</td>
+                  <td className="px-3 py-2 whitespace-nowrap">Rp …</td>
+                  <td className="px-3 py-2 whitespace-nowrap">—</td>
+                  <td className="px-3 py-2 whitespace-nowrap">
+                    <strong className="text-[#ea580c]">Menunggu invoice vendor</strong>
+                  </td>
+                  <td className="px-3 py-2 whitespace-nowrap text-slate-400">—</td>
+                </tr>
+              ))}
+              {rows.length === 0 && waiting.length === 0 && (
+                <tr><td colSpan={7} className="px-3 py-6 text-center text-sm text-slate-500">Tidak ada invoice vendor yang cocok.</td></tr>
               )}
             </tbody>
           </table>
         </div>
+        <p className="mt-2 text-xs text-slate-600">
+          Invoice vendor resmi diterbitkan/dicatat di Kledo. Di OperationKu invoice itu hanya dicatat dan dicocokkan
+          nomor + nilainya per PO/proses — gunanya membantu menyusun <strong>Register HPP</strong>, bukan menerbitkan
+          tagihan sendiri.
+        </p>
+        </CardBody>
       </Card>
     </div>
   );

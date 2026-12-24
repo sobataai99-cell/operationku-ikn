@@ -73,7 +73,7 @@ export default async function LaporanPage({
       </p>
 
       <Card className="mb-4">
-        <CardHeader title="Lama pengerjaan per PO" />
+        <CardHeader color="blue" title="Lama pengerjaan per PO" />
         <CardBody>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
@@ -115,7 +115,7 @@ export default async function LaporanPage({
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
-          <CardHeader title="Kemampuan vendor" />
+          <CardHeader color="blue" title="Kemampuan vendor" />
           <CardBody>
           <ul className="space-y-2 text-sm">
             {vendors
@@ -134,7 +134,7 @@ export default async function LaporanPage({
         </Card>
 
         <Card>
-          <CardHeader title="Reject & ringkasan Register HPP" />
+          <CardHeader color="blue" title="Reject & ringkasan Register HPP" />
           <CardBody>
           <p className="text-sm">
             Total reject semua PO: <strong>{totalReject}</strong>
@@ -154,8 +154,8 @@ export default async function LaporanPage({
           <ul className="mt-2 space-y-1 text-sm">
             {hppList.map(({ po, hpp }) => (
               <li key={po.id} className="flex justify-between border-b border-slate-100 pb-1 last:border-0">
-                <Link href={`/po/${po.id}`} className="font-semibold text-blue-800 hover:underline">
-                  {po.id} — {po.product}
+                <Link href={`/po/${encodeURIComponent(po.id)}`} className="font-semibold text-blue-800 hover:underline">
+                  {po.kledoNo && po.kledoNo !== po.id ? po.kledoNo : po.id} — {po.product}
                 </Link>
                 <span>
                   <Money value={hpp.total} /> (<Money value={hpp.perBox} />/box)

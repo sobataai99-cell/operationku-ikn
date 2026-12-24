@@ -21,10 +21,10 @@ import { PisauFields } from "./PisauFields";
 
 const th = "px-3 py-2 font-semibold";
 const td = "px-3 py-2";
-const conditionBadge: Record<string, string> = {
-  baik: "bg-emerald-100 text-emerald-800",
-  perlu_servis: "bg-amber-100 text-amber-800",
-  rusak: "bg-rose-100 text-rose-800",
+const conditionText: Record<string, string> = {
+  baik: "text-[#16a34a]",
+  perlu_servis: "text-[#ea580c]",
+  rusak: "text-[#dc2626]",
 };
 
 export default async function PisauPondPage({
@@ -131,6 +131,7 @@ export default async function PisauPondPage({
 
       <Card className="mt-4">
         <CardHeader
+          color="blue"
           title="Stok Bahan dan Peralatan — Pisau Pond"
           sub="Posisi terakhir tiap pisau, sejak kapan, dan sedang dipakai PO apa. Klik Riwayat untuk melihat perpindahannya."
         />
@@ -153,9 +154,7 @@ export default async function PisauPondPage({
                 <tr key={p.id} className="border-b border-slate-100 align-top hover:bg-blue-50/60">
                   <td className={`${td} whitespace-nowrap`}>
                     <strong className="text-blue-800">{p.sku}</strong>
-                    {p.isExample && (
-                      <span className="ml-1 rounded-full bg-slate-200 px-1.5 py-0.5 text-[10px] font-bold text-slate-600">contoh</span>
-                    )}
+                    {p.isExample && <small className="ml-1 text-slate-500">contoh</small>}
                   </td>
                   <td className={`${td} font-semibold text-slate-900`}>
                     {p.name}
@@ -166,9 +165,9 @@ export default async function PisauPondPage({
                     <span className="block text-xs text-slate-500">{p.size || "—"}</span>
                   </td>
                   <td className={td}>
-                    <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${conditionBadge[p.condition] ?? "bg-slate-100 text-slate-700"}`}>
+                    <strong className={conditionText[p.condition] ?? "text-slate-700"}>
                       {pisauConditionLabel(p.condition)}
-                    </span>
+                    </strong>
                   </td>
                   <td className={`${td} whitespace-nowrap`}>
                     <strong>{p.positionLabel}</strong>
@@ -184,7 +183,7 @@ export default async function PisauPondPage({
                     )}
                   </td>
                   <td className={td}>
-                    <div className="flex flex-wrap items-start gap-1.5">
+                    <div className="flex flex-wrap items-start gap-1.5 [&_button]:border-0 [&_button]:bg-gradient-to-br [&_button]:from-[#1d4ed8] [&_button]:to-[#1e40af] [&_button]:font-bold [&_button]:text-white [&_summary]:border-0 [&_summary]:bg-gradient-to-br [&_summary]:from-[#1d4ed8] [&_summary]:to-[#1e40af] [&_summary]:font-bold [&_summary]:text-white">
                       {bolehUbah && (
                         <>
                           <InputPopup

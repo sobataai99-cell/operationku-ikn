@@ -36,14 +36,17 @@ function sortValue(p: PoView, key: SortKey): string | number {
   }
 }
 
-function deadlineLabel(p: PoView, today: string): { text: string; cls: string } | null {
-  if (!p.dueDate || p.pipelineStage >= 9) return null;
+/** Deadline satu baris tebal berwarna persis pratinjau: "Deadline <tgl> • lewat N hari/H-N". */
+function deadlineLabel(p: PoView, today: string): { text: string; cls: string } {
+  if (!p.dueDate) return { text: "Deadline —", cls: "text-slate-500" };
+  const base = `Deadline ${formatDate(p.dueDate)}`;
+  if (p.pipelineStage >= 9) return { text: base, cls: "text-slate-600" };
   const diff = daysBetween(today, p.dueDate);
-  if (diff === null) return null;
-  if (diff < 0) return { text: `lewat ${Math.abs(diff)} hari`, cls: "bg-red-100 text-red-800" };
-  if (diff === 0) return { text: "H-0 — hari ini", cls: "bg-red-100 text-red-800" };
-  if (diff <= 3) return { text: `H-${diff}`, cls: "bg-orange-100 text-orange-800" };
-  return { text: `H-${diff}`, cls: "bg-emerald-100 text-emerald-800" };
+  if (diff === null) return { text: base, cls: "text-slate-600" };
+  if (diff < 0) return { text: `${base} • lewat ${Math.abs(diff)} hari`, cls: "text-[#dc2626]" };
+  if (diff === 0) return { text: `${base} • H-0`, cls: "text-[#dc2626]" };
+  if (diff <= 4) return { text: `${base} • H-${diff}`, cls: "text-[#ea580c]" };
+  return { text: `${base} • H-${diff}`, cls: "text-[#15803d]" };
 }
 
 export default async function PoListPage({
@@ -113,8 +116,10 @@ export default async function PoListPage({
           <div className="min-w-0">
             <h1 className="text-xl font-bold tracking-tight text-slate-900">Pesanan (PO)</h1>
             <p className="mt-0.5 max-w-2xl text-xs leading-relaxed text-slate-600">
-              Papan pantau semua PO: tahapan terakhir, PIC, deadline, dan log perubahan terakhir. Input PO lewat tombol di
-              kanan atas; pengerjaan tahapan lewat menu Antrean Produksi. Klik kepala kolom untuk menyortir.
+              Papan pantau semua PO: tahapan terakhir, PIC, deadline, dan log perubahan terakhir. Rangkaian tiap PO
+              hanya menampilkan tahapan yang dilalui PO itu — tahapan yang tidak dicentang sejak Input PO tidak tampil
+              dan tidak masuk antrean tahapannya. Pengerjaan tahapan lewat menu Antrean Produksi. Klik kepala kolom
+              untuk menyortir.
             </p>
           </div>
           {bolehKelola && (
@@ -183,9 +188,44 @@ export default async function PoListPage({
         </form>
       </div>
 
-      <Card className="mt-2">
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[820px] text-left text-sm">
+      {/* Kolom Tahapan Terakhir/PIC ±38% (table-layout fixed di PC);
+          HP ≤820px tiap baris jadi card selebar layar, thead sembunyi,
+          tahapan full-width, tanpa geser samping — persis pratinjau. */}
+      <style>{`
+        .po-pantau table { table-layout: fixed; min-width: 1020px; width: 100%; }
+        .po-pantau th:nth-child(1), .po-pantau td:nth-child(1) { width: 12%; }
+        .po-pantau th:nth-child(2), .po-pantau td:nth-child(2) { width: 12%; }
+        .po-pantau th:nth-child(3), .po-pantau td:nth-child(3) { width: 11%; }
+        .po-pantau th:nth-child(4), .po-pantau td:nth-child(4) { width: 7%; }
+        .po-pantau th:nth-child(5), .po-pantau td:nth-child(5) { width: 8%; }
+        .po-pantau th:nth-child(6), .po-pantau td:nth-child(6) { width: 12%; }
+        .po-pantau th:nth-child(7), .po-pantau td:nth-child(7) { width: 38%; }
+        .po-pantau th { white-space: normal; }
+        .po-pantau td { overflow-wrap: break-word; }
+        @media (max-width: 820px) {
+          .po-pantau { background: transparent; border: 0; box-shadow: none; overflow: visible; }
+          .po-pantau .po-pantau-wrap { overflow: visible; }
+          .po-pantau table, .po-pantau tbody { display: block; min-width: 0; width: 100%; }
+          .po-pantau thead { display: none; }
+          .po-pantau tbody tr { display: grid; grid-template-columns: minmax(0,1.15fr) minmax(0,.85fr); gap: 1px 10px; background: #fff; border: 1px solid #cbd5e1; border-radius: 12px; box-shadow: 0 2px 8px rgba(15,23,42,0.12); padding: 11px 12px; margin-bottom: 10px; width: 100%; }
+          .po-pantau td { display: block; width: auto !important; padding: 1px 0; border-bottom: 0; min-width: 0; overflow-wrap: break-word; }
+          .po-pantau td:nth-child(1) { grid-column: 1; grid-row: 1; }
+          .po-pantau td:nth-child(6) { grid-column: 2; grid-row: 1; text-align: right; }
+          .po-pantau td:nth-child(2) { grid-column: 1; grid-row: 2; }
+          .po-pantau td:nth-child(3) { grid-column: 2; grid-row: 2; color: #475569; font-size: 12.5px; }
+          .po-pantau td:nth-child(4) { grid-column: 1; grid-row: 3; color: #475569; font-size: 12.5px; text-align: left; }
+          .po-pantau td:nth-child(4)::before { content: "Jumlah "; color: #94a3b8; }
+          .po-pantau td:nth-child(5) { grid-column: 2; grid-row: 3; color: #475569; font-size: 12.5px; }
+          .po-pantau td:nth-child(5)::before { content: "Tgl PO "; color: #94a3b8; }
+          .po-pantau td:nth-child(7) { grid-column: 1 / -1; grid-row: 4; margin-top: 7px; border-top: 1px solid #eef2f7; padding-top: 8px; }
+          .po-pantau td[colspan] { grid-column: 1 / -1; grid-row: auto; }
+          .po-pantau .po-deadline { font-size: 11px; }
+          .po-pantau .po-pantau-foot { border-top: 0; padding: 2px 2px 0; }
+        }
+      `}</style>
+      <Card className="po-pantau mt-2">
+        <div className="po-pantau-wrap overflow-x-auto">
+          <table className="w-full text-left text-sm">
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50 text-xs tracking-wide text-slate-500 uppercase">
                 {head("No. SO (Kledo) / PO", "so")}
@@ -219,19 +259,17 @@ export default async function PoListPage({
                       {p.qty.toLocaleString("id-ID")} {p.unit}
                     </td>
                     <td className="px-3 py-2 whitespace-nowrap text-slate-700">{formatDate(p.poDate)}</td>
-                    <td className="px-3 py-2 whitespace-nowrap text-slate-700">
-                      {p.dueDate ? formatDate(p.dueDate) : "—"}
-                      {dl && (
-                        <span className={`mt-0.5 block w-fit rounded-full px-2 py-0.5 text-[11px] font-bold ${dl.cls}`}>{dl.text}</span>
-                      )}
+                    <td className="px-3 py-2 text-slate-700">
+                      <span className={`po-deadline block text-[12.5px] leading-snug font-bold ${dl.cls}`}>{dl.text}</span>
                     </td>
-                    <td className="min-w-[260px] px-3 py-2 text-slate-600">
+                    <td className="px-3 py-2 text-slate-600">
                       <PipelineMarker
                         stage={p.pipelineStage}
                         holder={p.pipelineHolder}
                         vendor={p.currentVendor}
                         finishingChips={p.finishingChips}
                         selectedStages={p.selectedStages}
+                        sederhana
                         variant="pantau"
                       />
                       <span className="mt-0.5 block text-xs">
@@ -282,7 +320,7 @@ export default async function PoListPage({
             </tbody>
           </table>
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 px-3 py-2 text-xs text-slate-600">
+        <div className="po-pantau-foot flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 px-3 py-2 text-xs text-slate-600">
           <span>
             Menampilkan {from}–{to} dari {total} PO
             {perPage !== "semua" && totalPages > 1 ? ` • halaman ${page} dari ${totalPages}` : ""}

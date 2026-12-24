@@ -226,14 +226,35 @@ export function pipelineHolder(stage: number, qcOfficerName: string, _currentVen
   }
 }
 
-/* Dashboard: fase mengikuti rangkaian baru, tanpa Tagih & Bayar. */
+/**
+ * Dashboard: fase pratinjau papan pantau (Amir 2026-12-25) — PO & Cek
+ * Bahan jadi satu titik awal, rangkaian 8 titik. Register HPP bukan
+ * fase/tahapan (menunggu validasi Finance), kartunya terpisah ungu di
+ * Dashboard dan tidak ikut filter fase daftar PO.
+ */
 export const PHASES = [
   { key: "po-cek-bahan", label: "PO & Cek Bahan", stages: [1, 2], gradient: "from-[#2563eb] to-[#1e3a8a]" },
-  { key: "desain-cetak", label: "Desain & Cetak", stages: [3, 4], gradient: "from-[#0891b2] to-[#164e63]" },
-  { key: "finishing-pond", label: "Finishing & Pond", stages: [5, 6], gradient: "from-[#9333ea] to-[#581c87]" },
-  { key: "qc-packing", label: "QC & Packing", stages: [7], gradient: "from-[#f97316] to-[#9a3412]" },
-  { key: "pengiriman", label: "Pengiriman", stages: [8], gradient: "from-[#16a34a] to-[#14532d]" },
+  { key: "desain", label: "Desain", stages: [3], gradient: "from-[#0891b2] to-[#164e63]" },
+  { key: "cetak", label: "Cetak", stages: [4], gradient: "from-[#4f46e5] to-[#312e81]" },
+  { key: "finishing-pond", label: "Finishing & Pond", stages: [5, 6], gradient: "from-[#db2777] to-[#831843]" },
+  { key: "qc-packing-kirim", label: "QC, Packing & Kirim", stages: [7, 8], gradient: "from-[#16a34a] to-[#14532d]" },
 ] as const;
+
+/** Nomor titik rangkaian 8 titik: PO & Cek Bahan = titik 1, Selesai = titik 8. */
+export const pointOfStage = (stage: number): number => (stage <= 2 ? 1 : stage - 1);
+
+/**
+ * Posisi PO dalam rangkaian titik yang dilaluinya (hitungan "/8" bila
+ * tahapan lengkap): titik awal PO & Cek Bahan satu, tahapan tidak
+ * dicentang tidak dihitung, Selesai titik terakhir.
+ */
+export function pipelinePoint(stage: number, selectedStages: number[]): { index: number; total: number } {
+  const tengah = selectedStages.filter((n) => n >= 3 && n <= 8);
+  const total = tengah.length + 2;
+  if (stage <= 2) return { index: 1, total };
+  if (stage >= 9) return { index: total, total };
+  return { index: 2 + tengah.filter((n) => n < stage).length, total };
+}
 
 export type PhaseKey = (typeof PHASES)[number]["key"];
 
@@ -245,10 +266,13 @@ export function phaseByKey(key: string): (typeof PHASES)[number] | null {
   // Tautan fase lama tetap diarahkan ke fase terdekat.
   const alias: Record<string, string> = {
     "po-spk": "po-cek-bahan",
-    "bahan-cetak": "desain-cetak",
+    "bahan-cetak": "desain",
+    "desain-cetak": "desain",
     finishing: "finishing-pond",
-    "qc-kirim": "qc-packing",
-    "tagih-bayar": "pengiriman",
+    "qc-packing": "qc-packing-kirim",
+    pengiriman: "qc-packing-kirim",
+    "qc-kirim": "qc-packing-kirim",
+    "tagih-bayar": "qc-packing-kirim",
   };
   const k = alias[key] ?? key;
   return PHASES.find((p) => p.key === k) ?? null;

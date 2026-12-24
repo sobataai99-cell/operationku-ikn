@@ -22,12 +22,6 @@ import { AccBomButton, BomButton, PurchasingButton } from "./BomPopups";
 
 const th = "px-3 py-2 font-semibold";
 const td = "px-3 py-2";
-const statusBadge: Record<string, string> = {
-  "belum-bom": "bg-orange-100 text-orange-800",
-  cukup: "bg-emerald-100 text-emerald-800",
-  kurang: "bg-rose-100 text-rose-800",
-  sebagian: "bg-amber-100 text-amber-800",
-};
 
 export default async function BahanPage({
   searchParams,
@@ -65,7 +59,7 @@ export default async function BahanPage({
     sort,
     dir,
     (m, k) =>
-      k === "stok" ? stockOf(m.id) : k === "rata" ? m.avgCost : k === "nilai" ? m.totalValue : m.name.toLowerCase(),
+      k === "stok" ? stockOf(m.id) : k === "rata" ? m.avgCost : m.name.toLowerCase(),
   );
   const head = (label: string, key: string, className = "") => (
     <SortHeader label={label} sortKey={key} sort={sort} dir={dir} basePath="/bahan" params={params} className={className} />
@@ -174,7 +168,7 @@ export default async function BahanPage({
       </div>
 
       <Card className="mt-4">
-        <CardHeader title="Antrean Konfirmasi Bahan (Purchasing)" sub="Pesan bahan dan ACC naik ke Desain paralel asal BOM terisi. ACC memotong stok yang ada; kekurangan tetap terpantau di sini dan Menunggu Bahan sampai bahan datang tercatat." />
+        <CardHeader color="green" title="Menunggu konfirmasi bahan (Cek Bahan)" sub="Pesan bahan dan ACC naik ke Desain paralel asal BOM terisi. ACC memotong stok yang ada; kekurangan tetap terpantau di sini dan Menunggu Bahan sampai bahan datang tercatat." />
         <div className="overflow-x-auto">
           <table className="w-full min-w-[860px] text-left text-sm">
             <thead>
@@ -187,39 +181,36 @@ export default async function BahanPage({
               </tr>
             </thead>
             <tbody>
-              {checks.map(({ po, lines, state, canAcc, alreadyAcc }) => (
+              {checks.map(({ po, lines, canAcc, alreadyAcc }) => (
                 <tr key={po.id} className="border-b border-slate-100 align-top hover:bg-blue-50/60">
                   <td className={`${td} whitespace-nowrap`}>
                     <Link href={`/po/${encodeURIComponent(po.id)}`} className="font-bold text-blue-800 hover:underline">
                       {po.kledoNo && po.kledoNo !== po.id ? po.kledoNo : po.id}
                     </Link>
                     {po.kledoNo && po.kledoNo !== po.id && <span className="block text-xs text-slate-500">PO: {po.id}</span>}
-                    <span className="block text-xs text-slate-500">
-                      {po.customer} • {po.qty.toLocaleString("id-ID")} {po.unit}
-                    </span>
+                    <span className="block text-xs text-slate-500">{po.customer}</span>
                     <span className="block text-xs text-slate-500">Harus selesai {po.dueDate ? formatDate(po.dueDate) : "—"}</span>
                   </td>
-                  <td className={`${td} font-semibold text-slate-900`}>{po.product}</td>
+                  <td className={td}>
+                    <strong className="text-slate-900">{po.product}</strong>
+                    <span className="block text-xs text-slate-500">
+                      {po.qty.toLocaleString("id-ID")} {po.unit}
+                    </span>
+                  </td>
                   <td className={td}>
                     {po.bomItems.length === 0 ? (
+                      <>
                       <span className="rounded-full bg-orange-100 px-2 py-0.5 text-xs font-bold text-orange-800">BOM belum diisi</span>
+                      <span className="mt-1 block text-xs text-slate-500">daftar BOM masih kosong</span>
+                      </>
                     ) : (
-                      <ul className="space-y-0.5 text-xs">
+                      <div className="text-[13px] leading-relaxed">
                         {po.bomItems.map((b) => (
-                          <li key={b.materialId}>
-                            <strong>{b.material}</strong>: {b.qty.toLocaleString("id-ID")} {b.unit}
-                          </li>
+                          <div key={b.materialId}>
+                            {b.material} — <strong>{b.qty.toLocaleString("id-ID")} {b.unit}</strong>
+                          </div>
                         ))}
-                      </ul>
-                    )}
-                    {po.bomItems.length > 0 && (
-                    <span className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[11px] font-bold ${statusBadge[state]}`}>
-                      {state === "cukup"
-                          ? "Stok cukup"
-                          : state === "sebagian"
-                            ? "Sebagian kurang"
-                            : "Stok kurang"}
-                    </span>
+                      </div>
                     )}
                     {po.purchasingStatus === "dipesan" && (
                       <span className="mt-1 ml-1 inline-block rounded-full bg-orange-100 px-2 py-0.5 text-[11px] font-bold text-orange-800">
@@ -229,33 +220,45 @@ export default async function BahanPage({
                   </td>
                   <td className={`${td} text-xs`}>
                     {lines.length === 0 ? (
-                      <span className="text-slate-500">Isi BOM dulu untuk melihat kecukupan stok.</span>
+                      <span className="text-slate-400">— stok dihitung sesudah BOM diisi —</span>
                     ) : (
-                      lines.map((l) => (
-                        <div key={l.item.materialId} className="mb-1.5">
-                          <p className="font-semibold text-slate-800">
-                            {l.item.material}: stok riil {l.totalStock.toLocaleString("id-ID")} {l.item.unit} • bebas untuk PO ini{" "}
-                            {Math.max(l.free, 0).toLocaleString("id-ID")} {l.item.unit}
-                            {l.reservedBefore > 0 && (
-                              <span className="font-normal text-slate-500">
-                                {" "}(cadangan PO antre di atasnya {l.reservedBefore.toLocaleString("id-ID")})
-                              </span>
-                            )}
-                            {l.short > 0 ? (
-                              <span className="font-bold text-rose-700"> • kurang {l.short.toLocaleString("id-ID")}</span>
-                            ) : (
-                              <span className="font-bold text-emerald-700"> • cukup</span>
-                            )}
-                          </p>
-                          <p className="text-slate-600">
-                            {l.positions.length === 0
-                              ? "Tidak ada stok di posisi mana pun."
-                              : l.positions
-                                  .map((x) => `${x.vendor ? `Di Vendor ${x.vendor}` : "Gudang"} ${x.qty.toLocaleString("id-ID")}`)
-                                  .join(" • ")}
-                          </p>
-                        </div>
-                      ))
+                      lines.map((l) => {
+                        const need = alreadyAcc ? Math.max(l.item.qty - l.item.deductedQty, 0) : l.item.qty;
+                        return (
+                          <div key={l.item.materialId} className="mb-1.5 last:mb-0">
+                            <strong>{l.item.material}</strong> — kebutuhan {need.toLocaleString("id-ID")} {l.item.unit}
+                            <span className="block text-slate-600">
+                              {l.positions.length === 0 ? (
+                                "Tidak ada stok di posisi mana pun."
+                              ) : (
+                                <>
+                                  {l.positions.map((x, i) => (
+                                    <span key={x.vendor || "gudang"} className={x.qty === 0 ? "opacity-45" : ""}>
+                                      {i > 0 && " • "}
+                                      {x.vendor ? (
+                                        <>Di Vendor <strong>{x.vendor}</strong> {x.qty.toLocaleString("id-ID")}</>
+                                      ) : (
+                                        <>Gudang {x.qty.toLocaleString("id-ID")}</>
+                                      )}
+                                    </span>
+                                  ))}{" "}
+                                  {l.item.unit}
+                                </>
+                              )}
+                            </span>
+                            <span className="block text-slate-600">
+                              Total stok <strong>{l.totalStock.toLocaleString("id-ID")} {l.item.unit}</strong>
+                              {l.reservedBefore > 0 &&
+                                ` (bebas ${Math.max(l.free, 0).toLocaleString("id-ID")} sesudah PO di atasnya)`}{" "}
+                              {l.short > 0 ? (
+                                <strong className="text-red-600">kurang {l.short.toLocaleString("id-ID")} {l.item.unit}</strong>
+                              ) : (
+                                <strong className="text-green-700">✓ cukup</strong>
+                              )}
+                            </span>
+                          </div>
+                        );
+                      })
                     )}
                   </td>
                   <td className={td}>
@@ -300,31 +303,33 @@ export default async function BahanPage({
       </Card>
 
       <Card className="mt-4">
-        <CardHeader title="Stok Bahan dan Peralatan" sub="Bahan: satu saldo per bahan per posisi, totalnya stok universal, harga rata-rata tertimbang per SKU. Peralatan pisau pond dipantau di sub-menu Pisau Pond." />
-        <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 px-3 py-2 text-[11px] font-semibold text-slate-600">
-          <span>Legenda:</span>
-          <span className="inline-flex items-center gap-1">
-            <span className="inline-flex h-5 w-5 items-center justify-center rounded text-[10px] font-bold text-white" style={{ background: positionColor("").bg }}>⌂</span>
+        <CardHeader color="blue" title="Stok Bahan dan Peralatan" sub="Bahan: satu saldo per bahan per posisi, totalnya stok universal, harga rata-rata tertimbang per SKU. Peralatan pisau pond dipantau di sub-menu Pisau Pond." />
+        <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 px-3 pt-2 text-[11.5px] text-slate-500">
+          <span><strong className="text-slate-600">Tanda posisi:</strong></span>
+          <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+            <span className="inline-flex h-[18px] w-[18px] items-center justify-center rounded-[5px] text-white" style={{ background: positionColor("").bg }}>
+              <svg viewBox="0 0 24 24" aria-hidden="true" className="h-[13px] w-[13px] fill-current"><path d="M3 21V9.5L12 3l9 6.5V21h-6.5v-7h-5v7H3zm9-13.2L5.5 11v8h1.8v-6.2h9.4V19h1.8v-8L12 7.8z" /></svg>
+            </span>
             Gudang
           </span>
           {vendorNames.map((v) => (
-            <span key={v} className="inline-flex items-center gap-1">
-              <span className="inline-flex h-5 min-w-5 items-center justify-center rounded px-0.5 text-[10px] font-bold text-white" style={{ background: positionColor(v).bg }}>
+            <span key={v} className="inline-flex items-center gap-1.5 whitespace-nowrap">
+              <span className="inline-flex h-[18px] w-[18px] items-center justify-center rounded-[5px] text-[8.5px] font-extrabold text-white" style={{ background: positionColor(v).bg }}>
                 {vendorInitials(v)}
               </span>
-              Di Vendor {v}
+              Di <strong>{v}</strong>
             </span>
           ))}
+          <span>warna sama = posisi/vendor sama</span>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[760px] text-left text-sm">
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50 text-xs tracking-wide text-slate-500 uppercase">
                 {head("Bahan", "bahan")}
-                {head("Total stok", "stok", "text-right")}
-                <th className={th}>Posisi di mana saja</th>
-                {head("Rata-rata", "rata", "text-right")}
-                {head("Nilai stok", "nilai", "text-right")}
+                {head("Total qty stok", "stok")}
+                <th className={th}>Posisi stok di mana saja</th>
+                {head("Harga rata-rata", "rata")}
               </tr>
             </thead>
             <tbody>
@@ -335,40 +340,45 @@ export default async function BahanPage({
                 return (
                   <tr key={m.sku} className="border-b border-slate-100 align-top hover:bg-blue-50/60">
                     <td className={td}>
-                      <span className="font-semibold text-slate-900">{m.name}</span>
-                      <span className="block text-xs text-slate-500">{m.sku}</span>
+                      <strong className="text-slate-900">{m.name}</strong>
                     </td>
-                    <td className={`${td} text-right whitespace-nowrap tabular-nums`}>
-                      <strong>{stockOf(m.id).toLocaleString("id-ID")}</strong> {m.unit}
+                    <td className={`${td} whitespace-nowrap tabular-nums`}>
+                      <strong>{stockOf(m.id).toLocaleString("id-ID")} {m.unit}</strong>
                     </td>
                     <td className={td}>
-                      <span className="flex flex-wrap gap-1">
+                      <span className="flex flex-col gap-1">
                         {mine.length === 0 && <span className="text-xs text-slate-500">Belum ada posisi stok.</span>}
                         {mine.map((x) => {
                           const c = positionColor(x.vendor);
                           return (
                             <span
                               key={x.vendor || "gudang"}
-                              className={`inline-flex items-center gap-1 rounded-full py-0.5 pr-2 pl-0.5 text-[11px] font-semibold ${x.qty === 0 ? "opacity-45" : ""}`}
-                              style={{ background: c.soft }}
+                              className={`flex items-center gap-1.5 rounded-r-lg border-l-4 py-0.5 pr-2 pl-1.5 text-xs leading-tight ${x.qty === 0 ? "opacity-45" : ""}`}
+                              style={{ background: c.soft, borderLeftColor: c.bg }}
                               title={x.vendor ? `Di Vendor ${x.vendor}` : "Gudang"}
                             >
-                              <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full px-0.5 text-[10px] font-bold text-white" style={{ background: c.bg }}>
-                                {x.vendor ? vendorInitials(x.vendor) : "⌂"}
+                              <span className="inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-md text-[9.5px] font-extrabold text-white" style={{ background: c.bg }}>
+                                {x.vendor ? (
+                                  vendorInitials(x.vendor)
+                                ) : (
+                                  <svg viewBox="0 0 24 24" aria-hidden="true" className="h-[13px] w-[13px] fill-current"><path d="M3 21V9.5L12 3l9 6.5V21h-6.5v-7h-5v7H3zm9-13.2L5.5 11v8h1.8v-6.2h9.4V19h1.8v-8L12 7.8z" /></svg>
+                                )}
                               </span>
-                              {x.vendor ? `Di Vendor ${x.vendor}` : "Gudang"} {x.qty.toLocaleString("id-ID")}
+                              <span>{x.vendor ? <>Di Vendor <strong>{x.vendor}</strong></> : "Gudang"}</span>
+                              <span className="ml-auto pl-2.5 font-bold whitespace-nowrap tabular-nums">
+                                {x.qty.toLocaleString("id-ID")} {m.unit}
+                              </span>
                             </span>
                           );
                         })}
                       </span>
                     </td>
-                    <td className={`${td} text-right whitespace-nowrap tabular-nums`}>{rupiah(m.avgCost)}</td>
-                    <td className={`${td} text-right whitespace-nowrap tabular-nums`}>{rupiah(m.totalValue)}</td>
+                    <td className={`${td} whitespace-nowrap tabular-nums`}>{rupiah(m.avgCost)} / {m.unit}</td>
                   </tr>
                 );
               })}
               {shownMaterials.length === 0 && (
-                <tr><td colSpan={5} className="px-3 py-6 text-center text-sm text-slate-500">Tidak ada bahan yang cocok.</td></tr>
+                <tr><td colSpan={4} className="px-3 py-6 text-center text-sm text-slate-500">Tidak ada bahan yang cocok.</td></tr>
               )}
             </tbody>
           </table>
@@ -377,7 +387,7 @@ export default async function BahanPage({
 
       <div className="mt-4 grid gap-4 xl:grid-cols-2">
         <Card>
-          <CardHeader title="Riwayat Titipan ke Vendor" sub="Catatan perpindahan ke posisi Di Vendor; saldo resmi ada di daftar stok di atas." />
+          <CardHeader color="blue" title="Riwayat Titipan ke Vendor" sub="Catatan perpindahan ke posisi Di Vendor; saldo resmi ada di daftar stok di atas." />
           <div className="overflow-x-auto">
             <table className="w-full min-w-[520px] text-left text-sm">
               <thead>
@@ -405,7 +415,7 @@ export default async function BahanPage({
           </div>
         </Card>
         <Card>
-          <CardHeader title="Pergerakan Bahan Terakhir" sub="Masuk memperbarui rata-rata; ACC BOM dan pemakaian mengurangi stok." />
+          <CardHeader color="blue" title="Pergerakan Bahan Terakhir" sub="Masuk memperbarui rata-rata; ACC BOM dan pemakaian mengurangi stok." />
           <div className="overflow-x-auto">
             <table className="w-full min-w-[520px] text-left text-sm">
               <thead>

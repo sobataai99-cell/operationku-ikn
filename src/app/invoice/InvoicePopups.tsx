@@ -122,26 +122,26 @@ export function InvoiceInputButtons({
       <button type="button" onClick={() => setOpen("input")} className={btnBlue}>+ Input Invoice Vendor</button>
 
       {open === "input" && (
-        <Popup title="Input Invoice Vendor" sub="Invoice resmi tetap di Kledo — catatan ini mengisi komponen proses Register HPP." onClose={closeAll}>
+        <Popup title="Input Invoice Vendor" sub="Input manual invoice vendor yang resmi tercatat di Kledo — dicatat/dicocokkan nomor + nilainya per PO/proses untuk Register HPP." onClose={closeAll}>
           <form onSubmit={onSubmitInput} className="flex min-h-0 flex-1 flex-col">
             <div className="grid flex-1 grid-cols-1 gap-3 overflow-y-auto p-4 sm:grid-cols-2">
-              <Field label="No. Invoice Vendor *">
-                <input name="invoiceNo" required className={inputCls} placeholder="mis. INV-VND-001" />
+              <Field label="No. Invoice Vendor (Kledo) *">
+                <input name="invoiceNo" required className={inputCls} placeholder="mis. INV/VND/2026/12/053" />
               </Field>
-              <Field label="Vendor *">
+              <Field label="Vendor * — ketik untuk mencari">
                 <MasterSearch name="vendorId" required options={vendors.map((v) => ({ id: String(v.id), label: v.name }))} placeholder="Ketik nama vendor…" />
               </Field>
-              <Field label="PO/SO Terkait *">
+              <Field label="PO / SO Terkait *">
                 <MasterSearch name="poId" required options={pos.map((p) => ({ id: p.id, label: p.kledoNo || p.id, hint: p.product }))} placeholder="Ketik nomor SO/PO…" />
               </Field>
-              <Field label="Proses">
-                <select name="processName" className={inputCls} defaultValue="">
-                  <option value="">Pilih proses…</option>
+              <Field label="Proses *">
+                <select name="processName" required className={inputCls} defaultValue="">
+                  <option value="" disabled>Pilih proses…</option>
                   {processes.map((x) => <option key={x} value={x}>{x}</option>)}
                 </select>
               </Field>
               <Field label="Nilai (Rp) *">
-                <input name="amount" type="number" min={1} required className={inputCls} placeholder="mis. 1500000" />
+                <input name="amount" type="number" min={1} required className={inputCls} placeholder="mis. 350000" />
               </Field>
               <Field label="Tanggal">
                 <input name="date" type="date" className={inputCls} />
@@ -162,7 +162,7 @@ export function InvoiceInputButtons({
       )}
 
       {open === "upload" && (
-        <Popup title="Upload Data Invoice Vendor" sub="Unduh templat, lengkapi dari Kledo, unggah kembali. Nomor invoice sama dilewati, tidak dobel." onClose={closeAll}>
+        <Popup title="Upload Data — Invoice Vendor dari Kledo" sub="Upload file ekspor invoice vendor dari Kledo (Excel/CSV). Invoice yang nomornya sudah tercatat dicocokkan (tidak dobel), yang baru masuk sebagai catatan untuk menyusun Register HPP." onClose={closeAll}>
           <div className="flex min-h-0 flex-1 flex-col">
             <div className="flex-1 space-y-3 overflow-y-auto p-4 text-sm">
               <div className="flex flex-wrap gap-2">
@@ -170,9 +170,9 @@ export function InvoiceInputButtons({
                 <a href="/invoice/templat?format=csv" className={btnGhost}>Unduh Templat CSV</a>
               </div>
               <p className="text-xs text-slate-600">
-                Kolom: No. Invoice Vendor *, Vendor *, PO/SO Terkait *, Proses, Nilai *, Tanggal.
+                Templat / contoh kolom invoice vendor dari Kledo (kolom bertanda * wajib): No. Invoice Vendor *, Vendor *, PO / SO Terkait *, Proses *, Nilai *, Tanggal *.
               </p>
-              <Field label="File templat terisi (.xlsx / .csv)">
+              <Field label="File ekspor Kledo (Excel/CSV)">
                 <input ref={fileRef} type="file" accept=".xlsx,.csv" onChange={onFileChosen} className={inputCls} />
               </Field>
               {fileName && <p className="text-xs font-semibold text-slate-700">{fileName}</p>}
@@ -218,7 +218,7 @@ export function InvoiceInputButtons({
                   disabled={uploadBusy || !preview?.ok || preview.siap === 0}
                   className={`${btnOrange} disabled:opacity-60`}
                 >
-                  {uploadBusy ? "Mengimpor…" : `Impor ${preview?.siap ?? 0} Invoice`}
+                  {uploadBusy ? "Mengupload…" : "Upload & Cocokkan"}
                 </button>
               )}
             </div>

@@ -103,20 +103,30 @@ function APopup({
   );
 }
 
-/** Tombol status tahap vendor: dikirim → diterima → dikerjakan → selesai. */
+/**
+ * Tombol status tahap vendor: dikirim → diterima → dikerjakan →
+ * selesai. Label spesifik persis pratinjau (Diterima Vendor / Mulai
+ * Dikerjakan / Selesai Cetak / Selesaikan Kepingan / Selesai Pond);
+ * warna tombol standar live tetap (selesai oranye, lainnya ghost).
+ */
 function VendorStageButtons({
   detail,
   stage,
   tabKey,
+  banyak = false,
 }: {
   detail: PoDetail;
   stage: StageView;
   tabKey: string;
+  /** Lebih dari satu tahap vendor berjalan: nama proses ikut disebut. */
+  banyak?: boolean;
 }) {
+  const selesaiLabel =
+    tabKey === "cetak" ? "Selesai Cetak" : tabKey === "pond" ? "Selesai Pond" : "Selesaikan Kepingan";
   const next: Record<string, { status: string; label: string }> = {
-    dikirim: { status: "diterima", label: `Vendor terima (${stage.process})` },
-    diterima: { status: "dikerjakan", label: `Mulai dikerjakan (${stage.process})` },
-    dikerjakan: { status: "selesai", label: `Tandai selesai (${stage.process})` },
+    dikirim: { status: "diterima", label: "Diterima Vendor" },
+    diterima: { status: "dikerjakan", label: "Mulai Dikerjakan" },
+    dikerjakan: { status: "selesai", label: selesaiLabel },
   };
   const n = next[stage.status];
   if (!n) return null;
@@ -141,8 +151,8 @@ function VendorStageButtons({
       <input type="hidden" name="qtyReject" value={stage.qtyReject} />
       <input type="hidden" name="note" value={stage.note} />
       <input type="hidden" name="vendorNote" value={stage.vendorNote} />
-      <button type="submit" className={n.status === "selesai" ? btnPrimary : btnGhost}>
-        {n.label}
+      <button type="submit" className={n.status === "selesai" ? btnPrimary : btnGhost} title={`${stage.process} — Vendor ${stage.vendor}`}>
+        {banyak ? `${n.label} (${stage.process})` : n.label}
       </button>
     </form>
   );
@@ -229,8 +239,8 @@ export function AntreanActions({
       {(tabKey === "cetak" || tabKey === "finishing" || tabKey === "pond") && (
         <>
           {can("Koordinator Vendor") &&
-            (tabKey === "cetak" ? cetakStages : tabKey === "pond" ? pondStages : finishingStages).map((s) => (
-              <VendorStageButtons key={s.id} detail={detail} stage={s} tabKey={tabKey} />
+            (tabKey === "cetak" ? cetakStages : tabKey === "pond" ? pondStages : finishingStages).map((s, _i, arr) => (
+              <VendorStageButtons key={s.id} detail={detail} stage={s} tabKey={tabKey} banyak={arr.length > 1} />
             ))}
           {tabKey === "pond" &&
             can("Koordinator Vendor") &&

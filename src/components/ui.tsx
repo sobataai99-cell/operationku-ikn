@@ -35,8 +35,38 @@ export function Card({ children, className = "" }: { children: ReactNode; classN
   );
 }
 
-export function CardHeader({ title, sub, action }: { title: string; sub?: string; action?: ReactNode }) {
-  const gradient = HEADER_GRADIENTS[hashOf(title) % HEADER_GRADIENTS.length];
+/** Warna kepala kartu eksplisit (pratinjau); tanpa color = hash judul lama. */
+const HEADER_COLORS = {
+  blue: "bg-gradient-to-r from-[#1d4ed8] to-[#1e40af]",
+  orange: "bg-gradient-to-r from-[#ea580c] to-[#f97316]",
+  purple: "bg-gradient-to-r from-[#7c3aed] to-[#8b5cf6]",
+  green: "bg-gradient-to-r from-[#16a34a] to-[#22c55e]",
+  cyan: "bg-gradient-to-r from-[#0891b2] to-[#0e7490]",
+  teal: "bg-gradient-to-r from-[#0f766e] to-[#14b8a6]",
+  rose: "bg-gradient-to-r from-[#e11d48] to-[#be123c]",
+  indigo: "bg-gradient-to-r from-[#4f46e5] to-[#4338ca]",
+  amber: "bg-gradient-to-r from-[#d97706] to-[#b45309]",
+} as const;
+
+export function CardHeader({
+  title,
+  sub,
+  action,
+  color,
+  gradient: gradientProp,
+}: {
+  title: string;
+  sub?: string;
+  action?: ReactNode;
+  /** Warna kepala eksplisit; kosong = hash judul lama, kartu lain tak berubah. */
+  color?: keyof typeof HEADER_COLORS;
+  /** Kelas gradien Tailwind eksplisit (alternatif color). */
+  gradient?: string;
+}) {
+  const gradient =
+    (color ? HEADER_COLORS[color] : undefined) ??
+    gradientProp ??
+    HEADER_GRADIENTS[hashOf(title) % HEADER_GRADIENTS.length];
   return (
     <div className={`flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-white ${gradient}`}>
       <div className="min-w-0">

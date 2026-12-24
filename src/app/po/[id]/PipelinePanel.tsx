@@ -179,7 +179,7 @@ export function PipelinePanel({
         sub={`Tahapan terakhir: ${stageLabel(stage)} • PIC ${detail.pipelineHolder}${pl.spkNo ? ` • ${pl.spkNo}` : ""}`}
       />
       <CardBody>
-        <PipelineMarker stage={stage} holder={detail.pipelineHolder} detailed variant="pantau" vendor={detail.currentVendor} finishingChips={detail.finishingChips} selectedStages={detail.selectedStages} />
+        <PipelineMarker stage={stage} holder={detail.pipelineHolder} detailed variant="pantau" vendor={detail.currentVendor} finishingChips={detail.finishingChips} selectedStages={detail.selectedStages} sederhana />
         <div className="mt-4 space-y-2">
           <StageSection n={1} title="PO tercatat — Purchasing" active={stage === 1} done={stage > 1}>
             <p>

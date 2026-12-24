@@ -95,33 +95,42 @@ export default async function PoDetailPage({
 
       <PipelinePanel detail={detail} user={user} users={users} />
 
-      {/* Log perpindahan tahap (papan pantau, Amir 2026-12-24) */}
+      {/* Log perpindahan tahap bentuk live (Amir 2026-12-25: halaman
+          Pesanan (PO) jangan diotak-atik, sudah oke). */}
       <Card className="mb-4">
-        <CardHeader
-          title="Log Perpindahan Tahapan"
-          sub="Tiap perubahan tercatat: PIC, tanggal, jam, dan selisih waktu dari perubahan sebelumnya. Terbaru di atas."
-        />
-        <CardBody>
-          {detail.events.length === 0 && <p className="text-sm text-slate-500">Belum ada perpindahan tahapan tercatat.</p>}
-          <ol className="space-y-2">
+        <CardHeader title="Log Perpindahan Tahap" />
+        <CardBody className="px-0 py-0">
+          {detail.events.length === 0 && (
+            <p className="px-4 py-3 text-sm text-slate-500">Belum ada perpindahan tahapan tercatat.</p>
+          )}
+          <ol>
             {[...detail.events].reverse().map((e, idx, arr) => {
               const prev = arr[idx + 1];
-              const selisihMs = prev ? new Date(e.createdAt).getTime() - new Date(prev.createdAt).getTime() : null;
-              const selisih = selisihMs === null || !Number.isFinite(selisihMs) || selisihMs < 0 ? "" : selisihMs < 3600000 ? `${Math.max(1, Math.round(selisihMs / 60000))} menit dari perubahan sebelumnya` : selisihMs < 86400000 ? `${Math.round(selisihMs / 360000) / 10} jam dari perubahan sebelumnya` : `${Math.round(selisihMs / 8640000) / 10} hari dari perubahan sebelumnya`;
+              const selisih = (() => {
+                if (!prev) return "";
+                const ms = new Date(e.createdAt).getTime() - new Date(prev.createdAt).getTime();
+                if (!Number.isFinite(ms) || ms < 0) return "";
+                const menit = Math.round(ms / 60000);
+                const hari = Math.floor(menit / 1440);
+                const jam = Math.floor((menit % 1440) / 60);
+                if (hari > 0) return jam > 0 ? `${hari} hari ${jam} jam` : `${hari} hari`;
+                if (jam > 0) return `${jam} jam`;
+                return menit > 0 ? `${menit} menit` : "kurang dari 1 menit";
+              })();
               return (
-              <li key={e.id} className="flex gap-3 text-sm">
-                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-blue-800 text-[11px] font-bold text-white">{e.stage}</span>
-                <div className="min-w-0">
-                  <p className="font-semibold text-slate-900">{e.event}</p>
-                  <p className="text-xs text-slate-500">
-                    {stageLabel(e.stage)} • PIC <strong className="text-slate-700">{e.actorName || "Sistem"}</strong>
+                <li key={e.id} className="border-b border-slate-100 px-4 py-3 text-sm last:border-b-0">
+                  <p className="font-bold text-slate-900">
+                    {e.event}
+                    <span className="font-semibold text-slate-500"> • {stageLabel(e.stage)}</span>
+                  </p>
+                  <p className="mt-0.5 text-[12.5px] text-slate-500">
+                    {e.actorName || "Sistem"}
                     {e.actorRole ? ` (${e.actorRole})` : ""} • {formatDateTimeWib(e.createdAt)}
                     {e.fromValue || e.toValue ? ` • ${e.fromValue || "—"} → ${e.toValue || "—"}` : ""}
+                    {selisih ? ` • selisih dari perubahan sebelumnya ${selisih}` : ""}
                   </p>
-                  {selisih && <p className="text-xs font-semibold text-blue-800">Selisih: {selisih}</p>}
-                  {e.note && <p className="text-xs text-slate-600">{e.note}</p>}
-                </div>
-              </li>
+                  {e.note && <p className="mt-0.5 text-[12.5px] text-slate-500">{e.note}</p>}
+                </li>
               );
             })}
           </ol>

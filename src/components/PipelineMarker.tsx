@@ -1,14 +1,35 @@
+import { Fragment } from "react";
 import { PIPELINE_STAGES, stageLabel } from "@/lib/pipeline";
 
 /**
  * Penanda rangkaian tahapan papan pantau persis pratinjau (Amir
- * 2026-12-24/25): titik berlabel PO → Cek Bahan → Desain → Cetak →
- * Finishing → Pond → QC & Packing → Pengiriman → Selesai, hanya
- * tahapan yang dicentang sejak PO yang tampil (dilewati tidak tampil).
- * Tahapan aktif oranye menonjol, lewat hijau. Keterangan tahapan bold
- * + PIC jabatan; vendor terpantau "Vendor <b>nama</b>"; kepingan
- * Finishing tampil berurutan sejak PO (vendor ditentukan belakangan).
+ * 2026-12-25): PO & Cek Bahan SATU titik awal (label dua baris
+ * "PO & / Cek Bahan"; bila Cek Bahan tidak dicentang titiknya "PO"
+ * saja) → Desain → Cetak → Finishing → Pond → QC & Packing →
+ * Pengiriman → Selesai = 8 titik bila lengkap. Hanya tahapan yang
+ * dicentang sejak PO yang tampil. Label utuh membungkus terkendali
+ * dua baris, titik aktif lebih besar dengan ring oranye, tiap titik
+ * berbobot flex sesuai panjang labelnya. Judul tahapan Finishing
+ * menyebut proses yang berjalan; vendor tetap terpantau; kepingan
+ * Finishing berbingkai putih/hijau/oranye + ring.
  */
+
+const WEIGHT: Record<number, number> = {
+  1: 0.65, // PO saja (Cek Bahan tidak dicentang)
+  2: 1.3, // PO & Cek Bahan
+  3: 0.85, // Desain
+  4: 0.75, // Cetak
+  5: 1.25, // Finishing
+  6: 0.65, // Pond
+  7: 1.05, // QC & Packing
+  8: 1.45, // Pengiriman
+  9: 0.95, // Selesai
+};
+
+const LABEL_LINES: Record<number, string[]> = {
+  7: ["QC &", "Packing"],
+};
+
 export function PipelineMarker({
   stage,
   holder,
@@ -17,6 +38,8 @@ export function PipelineMarker({
   vendor = "",
   finishingChips = [],
   selectedStages,
+  estimasiBahan = "",
+  sederhana = false,
 }: {
   stage: number;
   holder?: string;
@@ -26,54 +49,108 @@ export function PipelineMarker({
   finishingChips?: { process: string; vendor: string; status: string }[];
   /** Nomor tahapan 2-8 yang dilalui; kosong/undefined = lengkap. */
   selectedStages?: number[];
+  /** Kotak biru estimasi bahan dari BOM; kosong = tidak tampil. */
+  estimasiBahan?: string;
+  /** Bentuk live halaman Pesanan (PO) (Amir 2026-12-25 jangan diotak-atik):
+   * judul tahapan polos, kepingan finishing teks polos, tanpa kotak
+   * estimasi. Perbaikan yang dipertahankan hanya PO & Cek Bahan satu
+   * titik + label utuh. Menu lain tetap bentuk pratinjau. */
+  sederhana?: boolean;
 }) {
   void variant;
   void detailed;
   const pic = holder && holder !== "—" ? holder : "";
-  const shown = PIPELINE_STAGES.filter(
-    (s) => s.n === 1 || s.n === 9 || !selectedStages || selectedStages.includes(s.n),
-  );
+  const selected = selectedStages ?? PIPELINE_STAGES.filter((s) => s.n >= 2 && s.n <= 8).map((s) => s.n);
+  const cekBahan = selected.includes(2);
+
+  type Point = { key: string; n: number; lines: string[]; title: string; weight: number };
+  const points: Point[] = [
+    cekBahan
+      ? { key: "po-cek-bahan", n: 2, lines: ["PO &", "Cek Bahan"], title: "PO & Cek Bahan", weight: WEIGHT[2] }
+      : { key: "po", n: 1, lines: ["PO"], title: "PO", weight: WEIGHT[1] },
+    ...PIPELINE_STAGES.filter((s) => s.n >= 3 && s.n <= 8 && selected.includes(s.n)).map((s) => ({
+      key: s.key,
+      n: s.n,
+      lines: LABEL_LINES[s.n] ?? [s.label],
+      title: s.label,
+      weight: WEIGHT[s.n],
+    })),
+    { key: "selesai", n: 9, lines: ["Selesai"], title: "Selesai", weight: WEIGHT[9] },
+  ];
+  const pointState = (p: Point): "lewat" | "aktif" | "berikutnya" => {
+    if (p.n === 1 || p.n === 2) return stage <= 2 ? "aktif" : "lewat";
+    return p.n < stage ? "lewat" : p.n === stage ? "aktif" : "berikutnya";
+  };
+
+  const chipState = finishingChips.map((c, i) => {
+    const done = c.status === "selesai" || c.status === "lanjut";
+    const running =
+      !done &&
+      c.status !== "rencana" &&
+      finishingChips.slice(0, i).every((x) => x.status === "selesai" || x.status === "lanjut");
+    return done ? "done" : running ? "now" : "wait";
+  });
+  const prosesBerjalan =
+    stage === 5
+      ? (finishingChips[chipState.indexOf("now")]?.process ??
+        finishingChips.find((c) => c.status !== "selesai" && c.status !== "lanjut")?.process ??
+        "")
+      : "";
+  const judul =
+    stage <= 2
+      ? cekBahan
+        ? "PO & Cek Bahan"
+        : "PO"
+      : !sederhana && stage === 5 && prosesBerjalan
+        ? `Finishing — ${prosesBerjalan}`
+        : stageLabel(stage);
+
   return (
     <div>
-      <p className="text-xs text-slate-600">
-        <strong className="text-sm text-slate-900">{stageLabel(stage)}</strong>
+      <p className="text-[14.5px] leading-snug font-extrabold text-slate-900">
+        {judul}
         {pic ? (
           <>
-            {" "}• PIC <strong className="text-slate-800">{pic}</strong>
-          </>
-        ) : null}
-        {vendor && stage >= 4 && stage <= 6 ? (
-          <>
-            {" "}• Vendor <strong className="text-slate-900">{vendor}</strong>
+            {" "}• <span className="font-bold text-[#1e40af]">PIC {pic}</span>
           </>
         ) : null}
       </p>
+      {vendor && stage >= 4 && stage <= 6 && (
+        <p className="mt-px text-[12.5px] text-slate-600">
+          Vendor <strong className="text-slate-900">{vendor}</strong>
+        </p>
+      )}
+      {!sederhana && estimasiBahan && (
+        <p className="mt-[5px] w-fit max-w-full rounded-lg border border-blue-200 bg-blue-50 px-[9px] py-1.5 text-[12.5px] text-slate-700">
+          <strong>Estimasi bahan:</strong> {estimasiBahan}
+        </p>
+      )}
       {finishingChips.length > 0 && (
-        <p className="mt-1 flex flex-wrap items-center gap-1 text-[11px]">
-          <span className="font-bold tracking-wide text-slate-500 uppercase">
+        <p className="mt-[7px] flex flex-wrap items-center gap-1.5 text-[11.5px]">
+          <span className="text-[11px] font-extrabold tracking-wide text-slate-500 uppercase max-[820px]:basis-full">
             Proses finishing{finishingChips.length > 1 ? ` (${finishingChips.length})` : ""}:
           </span>
           {finishingChips.map((c, i) => {
-            const done = c.status === "selesai" || c.status === "lanjut";
-            const running =
-              !done &&
-              c.status !== "rencana" &&
-              finishingChips
-                .slice(0, i)
-                .every((x) => x.status === "selesai" || x.status === "lanjut");
+            const state = chipState[i];
             return (
-              <span key={`${c.process}-${i}`} className="inline-flex items-center gap-1">
-                {i > 0 && <span className="text-slate-400">→</span>}
+              <span key={`${c.process}-${i}`} className="inline-flex max-w-full items-center gap-1.5">
+                {i > 0 && <span className="text-slate-300">→</span>}
                 <span
-                  className={`rounded-full px-2 py-0.5 font-semibold ${
-                    done
-                      ? "bg-emerald-100 text-emerald-900"
-                      : running
-                        ? "bg-orange-100 text-orange-900 ring-1 ring-orange-300"
-                        : "bg-slate-100 text-slate-500"
-                  }`}
+                  className={
+                    sederhana
+                      ? `max-w-full leading-[1.3] font-bold break-words ${
+                          state === "done" ? "text-[#15803d]" : state === "now" ? "text-[#c2410c]" : "text-slate-400"
+                        }`
+                      : `max-w-full rounded-full border-[1.5px] px-2.5 py-[3px] leading-[1.3] font-bold break-words ${
+                          state === "done"
+                            ? "border-[#16a34a] bg-[#f0fdf4] text-[#15803d]"
+                            : state === "now"
+                              ? "border-[#ea580c] bg-[#fff7ed] text-[#c2410c] shadow-[0_0_0_3px_rgba(249,115,22,0.18)]"
+                              : "border-slate-300 bg-white text-slate-400"
+                        }`
+                  }
                 >
-                  {done ? "✓ " : ""}
+                  {state === "done" ? "✓ " : ""}
                   {c.process}
                   {c.vendor ? (
                     <>
@@ -85,49 +162,57 @@ export function PipelineMarker({
             );
           })}
           {finishingChips.some((c) => !c.vendor) && (
-            <span className="text-slate-500">vendor ditentukan Koordinator Vendor</span>
+            <span className="text-[11.5px] text-slate-400">vendor ditentukan Koordinator Vendor</span>
           )}
         </p>
       )}
       <div
-        className="mt-1.5 flex items-start"
+        className="mt-2 flex w-full items-start"
         role="img"
-        aria-label={`Tahapan terakhir: ${stageLabel(stage)}`}
+        aria-label={`Tahapan terakhir: ${judul}`}
       >
-        {shown.map((s, i) => {
-          const state = s.n < stage ? "lewat" : s.n === stage ? "aktif" : "berikutnya";
+        {points.map((p, i) => {
+          const state = pointState(p);
           return (
-            <span key={s.key} className="flex min-w-0 flex-1 items-start last:flex-none">
-              <span className="flex w-10 shrink-0 flex-col items-center gap-0.5 sm:w-12" title={s.label}>
+            <Fragment key={p.key}>
+              <span
+                className="flex min-w-0 flex-col items-center"
+                style={{ flexGrow: p.weight, flexBasis: 0 }}
+                title={p.title}
+              >
                 <span
-                  className={`rounded-full ${
+                  className={`shrink-0 rounded-full border-2 ${
                     state === "aktif"
-                      ? "h-3.5 w-3.5 bg-gradient-to-r from-[#f97316] to-[#ea580c] ring-2 ring-orange-200"
+                      ? "h-[19px] w-[19px] border-[#ea580c] bg-[#f97316] shadow-[0_0_0_4px_rgba(249,115,22,0.22)]"
                       : state === "lewat"
-                        ? "h-2.5 w-2.5 bg-emerald-500"
-                        : "h-2.5 w-2.5 bg-slate-300"
+                        ? "mt-0.5 h-[15px] w-[15px] border-[#16a34a] bg-[#16a34a]"
+                        : "mt-0.5 h-[15px] w-[15px] border-slate-300 bg-slate-200"
                   }`}
                 />
                 <span
-                  className={`text-center text-[10px] leading-tight ${
+                  className={`mt-[3px] min-h-[22px] w-full text-center leading-[1.15] break-words ${
                     state === "aktif"
-                      ? "font-bold text-orange-700"
+                      ? "text-[10.5px] font-extrabold text-[#ea580c] max-[820px]:text-[9px]"
                       : state === "lewat"
-                        ? "font-semibold text-emerald-700"
-                        : "font-semibold text-slate-400"
+                        ? "text-[9.5px] font-bold text-[#15803d] max-[820px]:text-[8.5px]"
+                        : "text-[9.5px] font-semibold text-slate-400 max-[820px]:text-[8.5px]"
                   }`}
                 >
-                  {s.label}
+                  {p.lines.map((line, j) => (
+                    <span key={j} className="block">
+                      {line}
+                    </span>
+                  ))}
                 </span>
               </span>
-              {i < shown.length - 1 && (
+              {i < points.length - 1 && (
                 <span
-                  className={`mt-1.5 h-0.5 min-w-2 flex-1 rounded-full ${
-                    s.n < stage ? "bg-emerald-500" : "bg-slate-200"
+                  className={`mt-[7px] h-[3px] min-w-1 shrink basis-3 rounded-full ${
+                    state === "lewat" ? "bg-[#16a34a]" : "bg-slate-200"
                   }`}
                 />
               )}
-            </span>
+            </Fragment>
           );
         })}
       </div>

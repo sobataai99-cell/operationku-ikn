@@ -2,17 +2,17 @@ import Link from "next/link";
 import { loadPos, loadVendors, loadMaterials, loadInvoices, type PoView } from "@/lib/data";
 import { Card, CardBody, CardHeader, PageTitle, PoStatusBadge, StatCard, stickyStatsCls, stickyTopCls } from "@/components/ui";
 import { formatDate, rupiah, todayIso } from "@/lib/format";
-import { PHASES, stageLabel, type QueueInfo } from "@/lib/pipeline";
+import { PHASES, pipelinePoint, pointOfStage, stageLabel, type QueueInfo } from "@/lib/pipeline";
 import { getSessionUser } from "@/lib/auth";
 
 /**
- * Dashboard pantau "sampai mana" (rangkaian Amir 2026-12-24):
- * papan fase PO & Cek Bahan → Desain & Cetak → Finishing & Pond →
- * QC & Packing → Pengiriman (tanpa Tagih & Bayar; Register menunggu
- * validasi Finance tampil sebagai catatan), Perhatian hari ini per
- * penanggung jawab dari pipeline nyata (antrean pengguna login
- * ditonjolkan paling atas), statistik nyambung pipeline. Isi lama
- * (PO berjalan, bahan hampir habis, invoice belum lunas, antrean
+ * Dashboard pantau "sampai mana" (fase pratinjau Amir 2026-12-25):
+ * papan fase PO & Cek Bahan → Desain → Cetak → Finishing & Pond →
+ * QC, Packing & Kirim (8 titik rangkaian), ditambah kartu Register
+ * HPP ungu — menunggu validasi Finance, bukan tahapan PO. Perhatian
+ * hari ini per penanggung jawab dari pipeline nyata (antrean pengguna
+ * login ditonjolkan paling atas), statistik nyambung pipeline. Isi
+ * lama (PO berjalan, bahan hampir habis, invoice belum lunas, antrean
  * vendor, stok bahan) dipertahankan.
  */
 
@@ -37,7 +37,7 @@ export default async function DashboardPage() {
   const hampirHabis = bahan.consignments.filter((c) => c.sisa > 0 && c.sisa <= 500);
   const belumLunas = invoices.filter((i) => i.status === "belum");
 
-  /* Papan 5 fase: jumlah PO aktif, terlambat, terlama diam. */
+  /* Papan 5 fase pratinjau: jumlah PO aktif, terlambat, terlama diam. */
   const papan = PHASES.map((fase) => {
     const isi = aktif.filter((p) => (fase.stages as readonly number[]).includes(p.pipelineStage));
     const telat = isi.filter((p) => p.dueDate && p.dueDate < today);
@@ -98,19 +98,19 @@ export default async function DashboardPage() {
         </div>
       </div>
 
-      {/* Papan fase rangkaian baru — klik fase untuk daftar PO fase itu. */}
-      <div className="mt-4 flex gap-2 overflow-x-auto pb-1 lg:overflow-visible">
+      {/* Papan fase pratinjau — klik fase untuk daftar PO fase itu. */}
+      <div className="mt-4 grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-2">
         {papan.map(({ fase, isi, telat, terlama }) => (
           <Link
             key={fase.key}
             href={`/po?fase=${fase.key}`}
-            className="min-w-[11rem] flex-1 overflow-hidden rounded-xl border border-slate-300 bg-white shadow-[0_2px_8px_rgba(15,23,42,0.12)] transition hover:ring-2 hover:ring-blue-300"
+            className="overflow-hidden rounded-xl border border-slate-300 bg-white shadow-[0_2px_8px_rgba(15,23,42,0.12)] transition hover:ring-2 hover:ring-blue-300"
             title={`Lihat PO fase ${fase.label}`}
           >
             <div className={`bg-gradient-to-r px-3 py-2 text-white ${fase.gradient}`}>
               <p className="text-xs font-bold tracking-wide uppercase">{fase.label}</p>
               <p className="text-[11px] text-white/85">
-                Tahap {fase.stages.join("–")} dari 9
+                Titik {[...new Set(fase.stages.map(pointOfStage))].join("–")} dari 8
               </p>
             </div>
             <div className="px-3 py-2.5">
@@ -137,11 +137,40 @@ export default async function DashboardPage() {
             </div>
           </Link>
         ))}
+        {/* Register HPP: ungu, menunggu validasi Finance — bukan tahapan PO. */}
+        <Link
+          href="/hpp"
+          className="overflow-hidden rounded-xl border border-slate-300 bg-white shadow-[0_2px_8px_rgba(15,23,42,0.12)] transition hover:ring-2 hover:ring-purple-300"
+          title="Lihat Register HPP"
+        >
+          <div className="bg-gradient-to-r from-[#7c3aed] to-[#581c87] px-3 py-2 text-white">
+            <p className="text-xs font-bold tracking-wide uppercase">Register HPP</p>
+            <p className="text-[11px] text-white/85">Bukan tahapan PO</p>
+          </div>
+          <div className="px-3 py-2.5">
+            <p className="text-[clamp(1rem,5vw,1.875rem)] leading-tight font-bold break-words text-[#7c3aed]">
+              {menungguValidasi.length} <span className="text-sm font-semibold text-slate-500">PO</span>
+            </p>
+            <p className="mt-1 text-[11px] font-semibold text-purple-800">
+              menunggu validasi Finance — bukan tahapan PO
+            </p>
+            {menungguValidasi.length > 0 ? (
+              <p className="mt-1.5 text-xs text-slate-600">
+                PO Selesai belum divalidasi:{" "}
+                <strong className="text-slate-900">
+                  {menungguValidasi.map((p) => p.kledoNo || p.id).join(", ")}
+                </strong>
+              </p>
+            ) : (
+              <p className="mt-1.5 text-xs text-slate-400">Tidak ada yang menunggu validasi</p>
+            )}
+          </div>
+        </Link>
       </div>
 
       <div className="mt-4 grid gap-4 lg:grid-cols-2">
         <Card>
-          <CardHeader title="PO sedang berjalan" sub="Klik PO untuk riwayat lengkap 9 tahapannya." />
+          <CardHeader title="PO sedang berjalan" sub="Klik PO untuk riwayat lengkap 8 titik tahapannya." />
           <CardBody>
             {berjalan.length === 0 && <p className="text-sm text-slate-500">Tidak ada PO berjalan.</p>}
             <ul className="divide-y divide-slate-100">
@@ -156,7 +185,14 @@ export default async function DashboardPage() {
                         {p.customer} • {p.qty.toLocaleString("id-ID")} {p.unit} • harus selesai {formatDate(p.dueDate)}
                       </p>
                       <p className="text-sm text-slate-600">
-                        Tahapan {Math.min(p.pipelineStage, 9)}/9 <strong>{stageLabel(p.pipelineStage)}</strong> • di tangan{" "}
+                        Tahapan {pipelinePoint(p.pipelineStage, p.selectedStages).index}/
+                        {pipelinePoint(p.pipelineStage, p.selectedStages).total}{" "}
+                        <strong>
+                          {p.pipelineStage <= 2 && p.selectedStages.includes(2)
+                            ? "PO & Cek Bahan"
+                            : stageLabel(p.pipelineStage)}
+                        </strong>{" "}
+                        • di tangan{" "}
                         <strong>{p.pipelineHolder}</strong>
                         {p.agingDays !== null && p.agingDays > 0 ? ` • sudah ${p.agingDays} hari di tahapan ini` : ""}
                       </p>
