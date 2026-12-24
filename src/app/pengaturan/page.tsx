@@ -118,19 +118,19 @@ export default async function PengaturanPage() {
                 <td className="py-2">Semua menu penuh, mengatur pengguna, hak akses, dan sambungan Kledo.</td>
               </tr>
               <tr className="border-b border-slate-100">
-                <td className="py-2 pr-2 font-semibold">Purchasing (Okta)</td>
+                <td className="py-2 pr-2 font-semibold">Purchasing</td>
                 <td className="py-2">Buat/catat PO, kesiapan bahan, titipan bahan.</td>
               </tr>
               <tr className="border-b border-slate-100">
-                <td className="py-2 pr-2 font-semibold">Koordinator Vendor (Basith, Humam)</td>
+                <td className="py-2 pr-2 font-semibold">Koordinator Vendor</td>
                 <td className="py-2">Distribusi SPK ke vendor, menentukan tahapan pengerjaan, data master vendor–proses.</td>
               </tr>
               <tr className="border-b border-slate-100">
-                <td className="py-2 pr-2 font-semibold">Admin SPK &amp; Tagih (Nella) · Finance</td>
+                <td className="py-2 pr-2 font-semibold">Admin SPK &amp; Tagih · Finance</td>
                 <td className="py-2">SPK, invoice vendor, Register HPP, laporan.</td>
               </tr>
               <tr className="border-b border-slate-100">
-                <td className="py-2 pr-2 font-semibold">Desain (Dhani) · Sales · Produksi Internal</td>
+                <td className="py-2 pr-2 font-semibold">Desain · Sales · Produksi Internal</td>
                 <td className="py-2">Melihat dashboard dan progres PO sesuai pekerjaannya.</td>
               </tr>
               <tr>

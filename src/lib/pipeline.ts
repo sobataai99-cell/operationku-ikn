@@ -10,15 +10,15 @@
  */
 
 export const PIPELINE_STAGES = [
-  { n: 1, key: "po", label: "PO", owner: "Okta" },
-  { n: 2, key: "cek-bahan", label: "Cek Bahan", owner: "Okta" },
-  { n: 3, key: "desain", label: "Desain", owner: "Dhani/Nella" },
-  { n: 4, key: "cetak", label: "Cetak", owner: "Basith" },
-  { n: 5, key: "finishing", label: "Finishing", owner: "Basith" },
-  { n: 6, key: "pond", label: "Pond", owner: "Basith" },
-  { n: 7, key: "qc-packing", label: "QC & Packing", owner: "Petugas QC ditunjuk / Humam" },
-  { n: 8, key: "pengiriman", label: "Pengiriman", owner: "Humam" },
-  { n: 9, key: "selesai", label: "Selesai", owner: "Humam" },
+  { n: 1, key: "po", label: "PO", owner: "Purchasing" },
+  { n: 2, key: "cek-bahan", label: "Cek Bahan", owner: "Purchasing" },
+  { n: 3, key: "desain", label: "Desain", owner: "Desain / Admin SPK" },
+  { n: 4, key: "cetak", label: "Cetak", owner: "Koordinator Vendor" },
+  { n: 5, key: "finishing", label: "Finishing", owner: "Koordinator Vendor" },
+  { n: 6, key: "pond", label: "Pond", owner: "Koordinator Vendor" },
+  { n: 7, key: "qc-packing", label: "QC & Packing", owner: "Petugas QC ditunjuk" },
+  { n: 8, key: "pengiriman", label: "Pengiriman", owner: "Pengiriman" },
+  { n: 9, key: "selesai", label: "Selesai", owner: "Pengiriman" },
 ] as const;
 
 export type PipelineStageKey = (typeof PIPELINE_STAGES)[number]["key"];
@@ -29,7 +29,7 @@ export function stageLabel(n: number): string {
 
 export function stageOwner(n: number, qcOfficerName = ""): string {
   if (n === 7 && qcOfficerName) return qcOfficerName;
-  return PIPELINE_STAGES.find((s) => s.n === n)?.owner ?? "Humam";
+  return PIPELINE_STAGES.find((s) => s.n === n)?.owner ?? "Pengiriman";
 }
 
 export const MATERIAL_STATUS_LABEL: Record<string, string> = {
@@ -49,7 +49,7 @@ export const PURCHASING_STATUS_LABEL: Record<string, string> = {
 export const QC_STATUS_LABEL: Record<string, string> = {
   menunggu: "Menunggu QC",
   lolos: "QC lolos",
-  reject: "QC reject — menunggu keputusan Basith",
+  reject: "QC reject — menunggu keputusan Koordinator Vendor",
   perbaikan: "Perbaikan sesudah reject QC",
 };
 
@@ -117,7 +117,7 @@ export function computePipelineStage(p: PipelineFields, vendorStages: VendorStag
   if (vendorStages.length > 0 && vendorStages.every((s) => VENDOR_DONE.has(s.status))) {
     // Semua tahapan vendor yang tercatat selesai. Bila Pond belum pernah
     // tercatat padahal Cetak/Finishing sudah jalan, PO menunggu Pond
-    // ditentukan Basith; bila Pond sudah selesai, lanjut QC & Packing.
+    // ditentukan Koordinator Vendor; bila Pond sudah selesai, lanjut QC & Packing.
     const adaPond = vendorStages.some((s) => isPondProcess(s.process));
     const adaCetak = vendorStages.some((s) => isCetakProcess(s.process));
     const adaFinishing = vendorStages.some((s) => isFinishingProcess(s.process));
@@ -136,20 +136,20 @@ export function pipelineHolder(stage: number, qcOfficerName: string, _currentVen
   switch (stage) {
     case 1:
     case 2:
-      return "Okta";
+      return "Purchasing";
     case 3:
-      return "Dhani/Nella";
+      return "Desain / Admin SPK";
     case 4:
     case 5:
     case 6:
-      return "Basith";
+      return "Koordinator Vendor";
     case 7:
-      return qcOfficerName || "Humam";
+      return qcOfficerName || "Petugas QC ditunjuk";
     case 8:
     case 9:
-      return "Humam";
+      return "Pengiriman";
     default:
-      return "Okta";
+      return "Purchasing";
   }
 }
 
@@ -182,12 +182,12 @@ export function phaseByKey(key: string): (typeof PHASES)[number] | null {
 }
 
 export const HOLDER_OPTIONS = [
-  { key: "okta", label: "Okta (Cek Bahan/Purchasing)" },
-  { key: "dhani", label: "Dhani (Desain)" },
-  { key: "nella", label: "Nella (SPK)" },
-  { key: "koordinator", label: "Basith (Cetak/Finishing/Pond)" },
+  { key: "okta", label: "Purchasing (Cek Bahan)" },
+  { key: "dhani", label: "Desain" },
+  { key: "nella", label: "Admin SPK" },
+  { key: "koordinator", label: "Koordinator Vendor (Cetak/Finishing/Pond)" },
   { key: "qc", label: "Petugas QC yang ditunjuk" },
-  { key: "humam", label: "Humam (Pengiriman)" },
+  { key: "humam", label: "Pengiriman" },
   { key: "finance", label: "Finance (Register HPP)" },
 ] as const;
 
@@ -209,39 +209,39 @@ export type QueueFields = PipelineFields & {
 export function queueOf(stage: number, p: QueueFields): QueueInfo | null {
   switch (stage) {
     case 1:
-      return { holderKey: "okta", holderLabel: "Okta", action: "PO baru tercatat", usernames: ["okta"] };
+      return { holderKey: "okta", holderLabel: "Purchasing", action: "PO baru tercatat", usernames: ["okta"] };
     case 2:
-      return { holderKey: "okta", holderLabel: "Okta", action: "menunggu bahan / konfirmasi BOM", usernames: ["okta"] };
+      return { holderKey: "okta", holderLabel: "Purchasing", action: "menunggu bahan / konfirmasi BOM", usernames: ["okta"] };
     case 3: {
       const kurang: string[] = [];
       if (!p.designAccCustomerAt) kurang.push("ACC pelanggan");
       if (!p.designAccPrintAt) kurang.push("ACC percetakan");
       if (kurang.length > 0) {
-        return { holderKey: "dhani", holderLabel: "Dhani", action: `desain menunggu ${kurang.join(" + ")}`, usernames: ["dhani"] };
+        return { holderKey: "dhani", holderLabel: "Desain", action: `desain menunggu ${kurang.join(" + ")}`, usernames: ["dhani"] };
       }
-      return { holderKey: "nella", holderLabel: "Nella", action: "SPK menunggu diterbitkan", usernames: ["nella"] };
+      return { holderKey: "nella", holderLabel: "Admin SPK", action: "SPK menunggu diterbitkan", usernames: ["nella"] };
     }
     case 4:
-      return { holderKey: "koordinator", holderLabel: "Basith", action: "cetak di vendor berjalan", usernames: ["basith", "humam"] };
+      return { holderKey: "koordinator", holderLabel: "Koordinator Vendor", action: "cetak di vendor berjalan", usernames: ["basith", "humam"] };
     case 5:
-      return { holderKey: "koordinator", holderLabel: "Basith", action: "finishing berjalan", usernames: ["basith", "humam"] };
+      return { holderKey: "koordinator", holderLabel: "Koordinator Vendor", action: "finishing berjalan", usernames: ["basith", "humam"] };
     case 6:
-      return { holderKey: "koordinator", holderLabel: "Basith", action: "pond berjalan", usernames: ["basith", "humam"] };
+      return { holderKey: "koordinator", holderLabel: "Koordinator Vendor", action: "pond berjalan", usernames: ["basith", "humam"] };
     case 7:
       if (p.qcStatus === "reject") {
-        return { holderKey: "koordinator", holderLabel: "Basith", action: "keputusan reject QC menunggu", usernames: ["basith"] };
+        return { holderKey: "koordinator", holderLabel: "Koordinator Vendor", action: "keputusan reject QC menunggu", usernames: ["basith"] };
       }
       if (p.qcStatus === "lolos") {
-        return { holderKey: "humam", holderLabel: "Humam", action: "packing berjalan", usernames: ["humam", "fatma"] };
+        return { holderKey: "humam", holderLabel: "Pengiriman", action: "packing berjalan", usernames: ["humam", "fatma"] };
       }
       return {
         holderKey: "qc",
-        holderLabel: p.qcOfficerName || "Humam",
+        holderLabel: p.qcOfficerName || "Petugas QC ditunjuk",
         action: "menunggu QC",
         usernames: [p.qcOfficerUsername || "humam"],
       };
     case 8:
-      return { holderKey: "humam", holderLabel: "Humam", action: "pengiriman berjalan", usernames: ["humam", "fatma"] };
+      return { holderKey: "humam", holderLabel: "Pengiriman", action: "pengiriman berjalan", usernames: ["humam", "fatma"] };
     default:
       return null;
   }

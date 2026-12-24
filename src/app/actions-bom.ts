@@ -14,7 +14,7 @@ import { loadMaterials, loadPos } from "@/lib/data";
 import { refreshPipelineStage } from "@/app/actions-pipeline";
 
 /**
- * Aksi BOM dan Stock (Amir 2026-12-24): BOM diinput/diubah Okta di
+ * Aksi BOM dan Stock (Amir 2026-12-24): BOM diinput/diubah Purchasing di
  * menu BOM dan Stock (bukan Input PO), Purchasing pesan bahan, dan
  * ACC naik ke Desain mengurangi stok universal otomatis sejumlah BOM
  * (urutan: Di Vendor cetak dulu, Gudang, Di Vendor lain).
@@ -33,7 +33,7 @@ async function guardPurchasing(): Promise<{ user: SessionUser } | { error: BomRe
   const user = await getSessionUser();
   if (!user) return { error: { ok: false, error: "Kamu belum login." } };
   if (!isFullAccessRole(user.role) && user.role !== "Purchasing") {
-    return { error: { ok: false, error: "BOM dan konfirmasi bahan hanya bisa diubah Okta (Purchasing) atau Admin/Konsultan Sistem." } };
+    return { error: { ok: false, error: "BOM dan konfirmasi bahan hanya bisa diubah Purchasing atau Admin/Konsultan Sistem." } };
   }
   return { user };
 }
@@ -114,9 +114,12 @@ export async function orderMaterial(formData: FormData): Promise<BomResult> {
   const poRows = await db!.select().from(schema.pos).where(eq(schema.pos.id, poId)).limit(1);
   const po = poRows[0];
   if (!po) return { ok: false, error: "PO tidak ditemukan." };
-  if (materialReady(po.materialStatus)) return { ok: false, error: "Bahan PO ini sudah siap (sudah ACC)." };
   const bom = await db!.select().from(schema.poBomItems).where(eq(schema.poBomItems.poId, poId));
   if (bom.length === 0) return { ok: false, error: "BOM belum diisi — input BOM dulu, baru pesan bahan." };
+  // Paralel dengan ACC: sesudah ACC pun boleh pesan selama masih kurang.
+  if (materialReady(po.materialStatus) && bom.every((b) => b.deductedQty >= b.qty)) {
+    return { ok: false, error: "Bahan PO ini sudah lengkap (sudah ACC dan tidak ada kekurangan)." };
+  }
   if (po.purchasingStatus === "dipesan") return { ok: false, error: "Bahan PO ini sudah dipesan — menunggu bahan datang." };
   await db!
     .update(schema.pos)
@@ -124,7 +127,8 @@ export async function orderMaterial(formData: FormData): Promise<BomResult> {
       purchasingStatus: "dipesan",
       purchasingAt: nowStampIso(),
       purchasingBy: g.user.name,
-      materialStatus: "perlu_pesan",
+      // Sudah ACC: tahapan tidak mundur; belum ACC: tandai perlu pesan.
+      ...(materialReady(po.materialStatus) ? {} : { materialStatus: "perlu_pesan" }),
     })
     .where(eq(schema.pos.id, poId));
   await recordEvent(poId, "Purchasing pesan bahan — menunggu bahan datang", g.user);
@@ -151,16 +155,13 @@ export async function accBom(formData: FormData): Promise<BomResult> {
   const me = allPos.find((p) => p.id === poId);
   if (!me) return { ok: false, error: "PO tidak ditemukan." };
   if (me.bomItems.length === 0) return { ok: false, error: "BOM belum diisi — input BOM dulu, baru ACC." };
+  // Paralel (Amir 2026-12-24): ACC hanya mensyaratkan BOM terisi.
+  // Stok yang ada (bebas dari cadangan PO di atasnya) dipotong;
+  // kekurangannya dicatat per baris BOM dan tetap terpantau.
   const check = checkOnePo(me, allPos, bahan.positions);
-  if (!check.canAcc) {
-    const kurang = check.lines
-      .filter((l) => l.short > 0)
-      .map((l) => `${l.item.material} kurang ${l.short.toLocaleString("id-ID")} ${l.item.unit}`)
-      .join(", ");
-    return { ok: false, error: `Stok belum cukup untuk ACC: ${kurang}. Purchasing pesan bahan dulu.` };
-  }
+  const freeOf = new Map(check.lines.map((l) => [l.item.materialId, Math.max(l.free, 0)]));
 
-  // Vendor cetak PO ini (bila tahapan cetak sudah ditentukan Basith).
+  // Vendor cetak PO ini (bila tahapan cetak sudah ditentukan Koordinator Vendor).
   const [stageRows, procRows] = await Promise.all([
     db!.select().from(schema.poStages).where(eq(schema.poStages.poId, poId)).orderBy(asc(schema.poStages.seq)),
     db!.select().from(schema.processes),
@@ -171,6 +172,7 @@ export async function accBom(formData: FormData): Promise<BomResult> {
   const mats = await db!.select().from(schema.materials);
   const positions = await db!.select().from(schema.materialStockPositions);
 
+  const shortages: { material: string; qty: number; unit: string }[] = [];
   for (const item of me.bomItems) {
     const m = mats.find((x) => x.id === item.materialId);
     if (!m) return { ok: false, error: `Bahan ${item.material} tidak ditemukan.` };
@@ -180,7 +182,8 @@ export async function accBom(formData: FormData): Promise<BomResult> {
     const ordered = [...mine].sort(
       (a, b) => rank(a.vendorId) - rank(b.vendorId) || (a.vendorId ?? 0) - (b.vendorId ?? 0),
     );
-    let remaining = item.qty;
+    const takeTotal = Math.min(item.qty, freeOf.get(item.materialId) ?? 0);
+    let remaining = takeTotal;
     const deducted: { vendorId: number | null; qty: number }[] = [];
     for (const pos of ordered) {
       if (remaining <= 0) break;
@@ -196,7 +199,14 @@ export async function accBom(formData: FormData): Promise<BomResult> {
     if (remaining > 0) {
       return { ok: false, error: `Stok ${item.material} berubah saat ACC — muat ulang halaman lalu coba lagi.` };
     }
-    const r = applyUsage({ qty: m.qtyOnHand, avgCost: m.avgCost, totalValue: m.totalValue }, item.qty);
+    const shortage = item.qty - takeTotal;
+    shortages.push({ material: item.material, qty: shortage, unit: item.unit });
+    await db!
+      .update(schema.poBomItems)
+      .set({ deductedQty: takeTotal, updatedAt: new Date() })
+      .where(eq(schema.poBomItems.id, item.id));
+    if (takeTotal === 0) continue;
+    const r = applyUsage({ qty: m.qtyOnHand, avgCost: m.avgCost, totalValue: m.totalValue }, takeTotal);
     await db!
       .update(schema.materials)
       .set({ qtyOnHand: r.qty, avgCost: r.avgCost, totalValue: r.totalValue })
@@ -204,7 +214,7 @@ export async function accBom(formData: FormData): Promise<BomResult> {
     await db!.insert(schema.materialMovements).values({
       materialId: m.id,
       type: "pakai",
-      qty: item.qty,
+      qty: takeTotal,
       unitCost: m.avgCost,
       avgBefore: r.avgBefore,
       avgAfter: r.avgAfter,
@@ -218,9 +228,9 @@ export async function accBom(formData: FormData): Promise<BomResult> {
       poId,
       materialId: m.id,
       vendorId: cetakVendorId ?? deducted.find((d) => d.vendorId !== null)?.vendorId ?? null,
-      qty: item.qty,
+      qty: takeTotal,
       unitCost: m.avgCost,
-      totalCost: item.qty * m.avgCost,
+      totalCost: takeTotal * m.avgCost,
       note: "BOM — ACC naik ke Desain",
     });
     // Sisa titipan lama ikut diselaraskan untuk posisi Di Vendor.
@@ -250,13 +260,34 @@ export async function accBom(formData: FormData): Promise<BomResult> {
     .update(schema.pos)
     .set({
       materialStatus: "siap",
-      purchasingStatus: "siap",
+      // Masih kurang: status purchasing tetap berjalan (dipesan/belum),
+      // kekurangan terpantau sampai bahan masuk menutupnya.
+      purchasingStatus: shortages.some((x) => x.qty > 0)
+        ? po.purchasingStatus === "dipesan"
+          ? "dipesan"
+          : "belum_dipesan"
+        : "siap",
       bomAccAt: nowStampIso(),
       bomAccBy: g.user.name,
     })
     .where(eq(schema.pos.id, poId));
-  await recordEvent(poId, "Bahan di-ACC Okta — stok berkurang sejumlah BOM, PO naik ke Desain", g.user);
+  const kurangTxt = shortages
+    .filter((x) => x.qty > 0)
+    .map((x) => `${x.material} kurang ${x.qty.toLocaleString("id-ID")} ${x.unit}`)
+    .join(", ");
+  await recordEvent(
+    poId,
+    kurangTxt
+      ? `Bahan di-ACC Purchasing — PO naik ke Desain, bahan menyusul (${kurangTxt})`
+      : "Bahan di-ACC Purchasing — stok berkurang sejumlah BOM, PO naik ke Desain",
+    g.user,
+  );
   await refreshPipelineStage(poId);
   revalidateBom(poId);
-  return { ok: true, message: `Bahan ${poId} di-ACC — PO naik ke Desain, stok berkurang sejumlah BOM.` };
+  return {
+    ok: true,
+    message: kurangTxt
+      ? `Bahan ${poId} di-ACC — PO naik ke Desain, bahan menyusul: ${kurangTxt}.`
+      : `Bahan ${poId} di-ACC — PO naik ke Desain, stok berkurang sejumlah BOM.`,
+  };
 }

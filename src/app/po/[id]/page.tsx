@@ -127,7 +127,7 @@ export default async function PoDetailPage({
               <InputPopup
                 buttonLabel="+ Tambah tahap vendor"
                 title="Tambah / sisipkan tahap vendor"
-                sub="Tahapan ditentukan Basith/Humam. Cetak dan Pond selalu ada, proses lain boleh ditambah atau dilewati sesuai produk. Pilihan vendor hanya menampilkan vendor yang bisa mengerjakan proses itu."
+                sub="Tahapan ditentukan Koordinator Vendor. Cetak dan Pond selalu ada, proses lain boleh ditambah atau dilewati sesuai produk. Pilihan vendor hanya menampilkan vendor yang bisa mengerjakan proses itu."
                 submitLabel="Tambah tahap"
                 action={addStage}
               >

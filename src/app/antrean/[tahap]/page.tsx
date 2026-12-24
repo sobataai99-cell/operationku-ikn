@@ -57,7 +57,12 @@ export default async function AntreanTahapPage({
   const vendor = (params.vendor ?? "").trim();
   const today = todayIso();
 
-  let kartu = aktif.filter((d) => tab.stages.includes(d.pipelineStage));
+  let kartu = aktif.filter(
+    (d) =>
+      tab.stages.includes(d.pipelineStage) ||
+      // Sudah ACC tetapi bahan menyusul: tetap dikawal di Menunggu Bahan.
+      (tab.key === "menunggu-bahan" && d.bomShortages.length > 0),
+  );
   const vendorOptions = [...new Set(kartu.map((d) => d.currentVendor).filter(Boolean))].sort();
   if (vendor) kartu = kartu.filter((d) => d.currentVendor === vendor);
   if (q) {
@@ -85,11 +90,15 @@ export default async function AntreanTahapPage({
         c.po.id,
         c.state === "belum-bom"
           ? "BOM belum diisi"
-          : c.state === "cukup"
-            ? "Stok cukup — menunggu ACC Okta"
-            : c.po.purchasingStatus === "dipesan"
-              ? "Dipesan — menunggu bahan datang"
-              : "Stok kurang — Purchasing pesan bahan",
+          : c.alreadyAcc
+            ? `Sudah ACC — bahan menyusul kurang ${c.po.bomShortages
+                .map((x) => `${x.material} ${x.qty.toLocaleString("id-ID")} ${x.unit}`)
+                .join(", ")}${c.po.purchasingStatus === "dipesan" ? " • dipesan, menunggu bahan datang" : " • belum dipesan"}`
+            : c.state === "cukup"
+              ? "Stok cukup — menunggu ACC Purchasing"
+              : c.po.purchasingStatus === "dipesan"
+                ? "Dipesan — menunggu bahan datang"
+                : "Stok kurang — Purchasing pesan bahan",
       );
     }
   }

@@ -228,7 +228,7 @@ export function PoInputButtons({ hasDb }: { hasDb: boolean }) {
                 <input name="notes" className={inputCls} />
               </Field>
               <p className="text-xs text-slate-500 sm:col-span-2">
-                BOM belum perlu diisi di sini — Okta mengisinya di menu BOM dan Stock. PO yang belum ada BOM tampil bertanda
+                BOM belum perlu diisi di sini — Purchasing mengisinya di menu BOM dan Stock. PO yang belum ada BOM tampil bertanda
                 “BOM belum diisi”.
               </p>
               {errorMsg && <p className="text-xs font-semibold text-rose-700 sm:col-span-2">{errorMsg}</p>}

@@ -44,7 +44,7 @@ export default async function PenggunaPage({
             action={async (fd) => { "use server"; await addUser(fd); }}
           >
             <Field label="Nama">
-              <input name="name" required placeholder="mis. Okta" className={inputCls} />
+              <input name="name" required placeholder="mis. nama pengguna" className={inputCls} />
             </Field>
             <Field label="Username">
               <input name="username" required autoCapitalize="none" placeholder="mis. okta" className={inputCls} />

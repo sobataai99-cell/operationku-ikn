@@ -5,7 +5,7 @@ import * as seed from "./seed-data";
 import { PROCESSES, VENDOR_PROCESS_MAP, vendorName, isStarred, uniqueVendors } from "./vendors";
 import { daysBetween, daysSince } from "./format";
 import { computeHpp, type HppResult } from "./hpp";
-import { computePipelineStage, pipelineHolder, queueOf, EMPTY_PIPELINE, isCetakProcess, isFinishingProcess, isPondProcess, type PipelineFields, type QueueInfo } from "./pipeline";
+import { computePipelineStage, materialReady, pipelineHolder, queueOf, EMPTY_PIPELINE, isCetakProcess, isFinishingProcess, isPondProcess, type PipelineFields, type QueueInfo } from "./pipeline";
 
 export const STAGE_LABEL: Record<seed.StageStatus, string> = {
   dikirim: "Dikirim",
@@ -53,6 +53,7 @@ export type BomItemView = {
   material: string;
   sku: string;
   qty: number;
+  deductedQty: number;
   unit: string;
 };
 
@@ -98,6 +99,8 @@ export type PoView = {
   materialStatus: string;
   purchasingStatus: string;
   bomItems: BomItemView[];
+  /** Kekurangan bahan sesudah ACC (bahan menyusul), dari baris BOM yang sama. */
+  bomShortages: { materialId: number; material: string; qty: number; unit: string }[];
   /** Kepingan proses Finishing (susunan Basith) + vendornya. */
   finishingChips: { process: string; vendor: string; status: seed.StageStatus }[];
   /** Vendor tahapan berjalan sekarang (untuk "Vendor <b>nama</b>"). */
@@ -328,6 +331,9 @@ function poView(p: seed.PoSeed, stages: seed.StageSeed[], pipeline?: PipelineDet
         materialStatus: pl.materialStatus,
         purchasingStatus,
         bomItems,
+        bomShortages: materialReady(pl.materialStatus)
+          ? bomItems.filter((b) => b.qty > b.deductedQty).map((b) => ({ materialId: b.materialId, material: b.material, qty: b.qty - b.deductedQty, unit: b.unit }))
+          : [],
         finishingChips: stages
           .filter((x) => isFinishingProcess(x.process))
           .sort((a, b) => a.seq - b.seq)
@@ -514,7 +520,7 @@ export async function loadPos(): Promise<PoView[]> {
             .filter((b) => b.poId === r.id)
             .map((b) => {
               const m = mats.find((x) => x.id === b.materialId);
-              return { id: b.id, materialId: b.materialId, material: m?.name ?? "", sku: m?.sku ?? "", qty: b.qty, unit: b.unit };
+              return { id: b.id, materialId: b.materialId, material: m?.name ?? "", sku: m?.sku ?? "", qty: b.qty, deductedQty: b.deductedQty, unit: b.unit };
             }),
           r.purchasingStatus,
         ),
@@ -605,7 +611,7 @@ export async function loadPoDetail(id: string): Promise<PoDetail | null> {
         })),
         bomRows.map((b) => {
           const m = mOf(b.materialId);
-          return { id: b.id, materialId: b.materialId, material: m?.name ?? "", sku: m?.sku ?? "", qty: b.qty, unit: b.unit };
+          return { id: b.id, materialId: b.materialId, material: m?.name ?? "", sku: m?.sku ?? "", qty: b.qty, deductedQty: b.deductedQty, unit: b.unit };
         }),
         r.purchasingStatus,
       );

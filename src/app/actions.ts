@@ -104,7 +104,7 @@ export async function addPo(formData: FormData): Promise<ActionResult> {
     const actor = await getSessionUser();
     await db.insert(schema.poStageEvents).values({
       poId: id, stage: 1, stageKey: "po",
-      event: "PO tercatat — masuk Cek Bahan (BOM diisi Okta di menu BOM dan Stock)",
+      event: "PO tercatat — masuk Cek Bahan (BOM diisi Purchasing di menu BOM dan Stock)",
       actorName: actor?.name ?? "", actorRole: actor?.role ?? "",
     });
     revalidateAll(id);
@@ -126,7 +126,7 @@ export async function addStageAction(formData: FormData): Promise<void> {
 export async function addStage(formData: FormData): Promise<ActionResult> {
   if (!db) return noDb();
   if (!(await roleAllowed(["Koordinator Vendor"]))) {
-    return { ok: false, error: "Tahapan pengerjaan hanya bisa ditentukan Basith/Humam (Koordinator Vendor) atau Admin/Konsultan Sistem." };
+    return { ok: false, error: "Tahapan pengerjaan hanya bisa ditentukan Koordinator Vendor atau Admin/Konsultan Sistem." };
   }
   const poId = str(formData.get("poId"));
   const processId = num(formData.get("processId"));
@@ -141,9 +141,9 @@ export async function addStage(formData: FormData): Promise<ActionResult> {
     const po = poRows[0];
     const processName = procRows[0]?.name ?? "";
     if (po && processName.toLowerCase() === "cetak") {
-      if (!po.spkNo) return { ok: false, error: "Cetak belum bisa dimulai — SPK belum terbit (ACC desain + SPK Nella dulu)." };
+      if (!po.spkNo) return { ok: false, error: "Cetak belum bisa dimulai — SPK belum terbit (ACC desain + SPK Admin SPK dulu)." };
       if (po.materialStatus !== "siap" && po.materialStatus !== "dititipkan") {
-        return { ok: false, error: "Cetak belum bisa dimulai — bahan belum siap/dititipkan (Okta menyiapkan bahan dulu)." };
+        return { ok: false, error: "Cetak belum bisa dimulai — bahan belum siap/dititipkan (Purchasing menyiapkan bahan dulu)." };
       }
     }
     const existing = await db.select().from(schema.poStages).where(eq(schema.poStages.poId, poId));
@@ -167,7 +167,7 @@ export async function addStage(formData: FormData): Promise<ActionResult> {
 export async function updateStage(formData: FormData): Promise<ActionResult> {
   if (!db) return noDb();
   if (!(await roleAllowed(["Koordinator Vendor", "Admin Produksi"]))) {
-    return { ok: false, error: "Tahap vendor hanya bisa diupdate Basith/Humam, Fatma, atau Admin/Konsultan Sistem." };
+    return { ok: false, error: "Tahap vendor hanya bisa diupdate Koordinator Vendor, Admin Produksi, atau Admin/Konsultan Sistem." };
   }
   const stageId = num(formData.get("stageId"));
   const poId = str(formData.get("poId"));
@@ -243,7 +243,7 @@ export async function updateStage(formData: FormData): Promise<ActionResult> {
 export async function markPoShipped(formData: FormData): Promise<ActionResult> {
   if (!db) return noDb();
   if (!(await roleAllowed(["Admin Produksi", "Koordinator Vendor"]))) {
-    return { ok: false, error: "Pengiriman hanya bisa dicatat Fatma, Basith/Humam, atau Admin/Konsultan Sistem." };
+    return { ok: false, error: "Pengiriman hanya bisa dicatat Admin Produksi, Koordinator Vendor, atau Admin/Konsultan Sistem." };
   }
   const poId = str(formData.get("poId"));
   const shipDate = str(formData.get("shipDate")) || nowStampIso();
@@ -270,6 +270,96 @@ export async function markPoShipped(formData: FormData): Promise<ActionResult> {
 }
 
 /* ------------------------- Bahan (sistem average) ------------------------- */
+
+
+/**
+ * Bahan masuk menutup kekurangan BOM yang sudah ACC (bahan menyusul):
+ * alokasikan dari posisi masuk yang sama, urut deadline PO. Kekurangan
+ * terbaca dari baris BOM yang sama (qty - deductedQty) — tidak dobel.
+ */
+async function allocateBomShortages(
+  materialId: number,
+  vendorId: number | null,
+  incomingQty: number,
+  state: { qty: number; avgCost: number; totalValue: number },
+): Promise<void> {
+  if (!db || incomingQty <= 0) return;
+  const [bomRows, poRows] = await Promise.all([
+    db.select().from(schema.poBomItems).where(eq(schema.poBomItems.materialId, materialId)),
+    db.select().from(schema.pos),
+  ]);
+  const antre = bomRows
+    .map((b) => ({ b, po: poRows.find((x) => x.id === b.poId) }))
+    .filter(
+      (x): x is { b: typeof bomRows[number]; po: typeof poRows[number] } =>
+        !!x.po &&
+        (x.po.materialStatus === "siap" || x.po.materialStatus === "dititipkan") &&
+        x.b.qty > x.b.deductedQty,
+    )
+    .sort(
+      (a, b2) =>
+        (a.po.dueDate || "9999-12-31").localeCompare(b2.po.dueDate || "9999-12-31") ||
+        a.po.id.localeCompare(b2.po.id),
+    );
+  let sisaMasuk = incomingQty;
+  const actor = await getSessionUser();
+  for (const { b, po } of antre) {
+    if (sisaMasuk <= 0) break;
+    const take = Math.min(b.qty - b.deductedQty, sisaMasuk);
+    if (take <= 0) continue;
+    if (!(await adjustPosition(materialId, vendorId, -take))) break;
+    const r = applyUsage(state, take);
+    state.qty = r.qty; state.avgCost = r.avgCost; state.totalValue = r.totalValue;
+    await db.update(schema.materials)
+      .set({ qtyOnHand: r.qty, avgCost: r.avgCost, totalValue: r.totalValue })
+      .where(eq(schema.materials.id, materialId));
+    await db.update(schema.poBomItems)
+      .set({ deductedQty: b.deductedQty + take, updatedAt: new Date() })
+      .where(eq(schema.poBomItems.id, b.id));
+    await db.insert(schema.materialMovements).values({
+      materialId, type: "pakai", qty: take, unitCost: r.avgBefore,
+      avgBefore: r.avgBefore, avgAfter: r.avgAfter,
+      qtyBefore: r.qtyBefore, qtyAfter: r.qtyAfter,
+      poId: po.id, vendorId, note: "Bahan menyusul datang — menutup kekurangan BOM",
+    });
+    await db.insert(schema.materialUsages).values({
+      poId: po.id, materialId, vendorId, qty: take,
+      unitCost: r.avgBefore, totalCost: take * r.avgBefore,
+      note: "BOM menyusul — bahan datang",
+    });
+    if (vendorId) {
+      const cons = await db.select().from(schema.consignments)
+        .where(and(eq(schema.consignments.materialId, materialId), eq(schema.consignments.vendorId, vendorId)))
+        .orderBy(asc(schema.consignments.id));
+      let rem = take;
+      for (const c of cons) {
+        if (rem <= 0) break;
+        const sisa = c.qtyTitip - c.qtyTerpakai;
+        if (sisa <= 0) continue;
+        const t = Math.min(sisa, rem);
+        await db.update(schema.consignments).set({ qtyTerpakai: c.qtyTerpakai + t })
+          .where(eq(schema.consignments.id, c.id));
+        rem -= t;
+      }
+    }
+    const semuaBom = await db.select().from(schema.poBomItems)
+      .where(eq(schema.poBomItems.poId, po.id));
+    const lengkap = semuaBom.every((x) =>
+      x.id === b.id ? b.deductedQty + take >= x.qty : x.deductedQty >= x.qty,
+    );
+    if (lengkap) {
+      await db.update(schema.pos).set({ purchasingStatus: "siap" }).where(eq(schema.pos.id, po.id));
+    }
+    await db.insert(schema.poStageEvents).values({
+      poId: po.id, stage: 2, stageKey: "cek-bahan",
+      event: lengkap
+        ? "Bahan menyusul datang — kekurangan BOM tertutup, bahan lengkap"
+        : `Bahan menyusul datang ${take.toLocaleString("id-ID")} — kekurangan BOM berkurang`,
+      actorName: actor?.name ?? "", actorRole: actor?.role ?? "",
+    });
+    sisaMasuk -= take;
+  }
+}
 
 /** Bahan masuk: rata-rata tertimbang dihitung di src/lib/average.ts. */
 export async function receiveMaterial(formData: FormData): Promise<ActionResult> {
@@ -305,8 +395,14 @@ export async function receiveMaterial(formData: FormData): Promise<ActionResult>
       vendorId: vendorId || null,
       note,
     });
+    await allocateBomShortages(m.id, vendorId || null, qty, {
+      qty: r.qty, avgCost: r.avgCost, totalValue: r.totalValue,
+    });
     revalidatePath("/bahan");
     revalidatePath("/antrean/menunggu-bahan");
+    revalidatePath("/");
+    revalidatePath("/po");
+    revalidatePath("/hpp");
     return { ok: true };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "Gagal mencatat bahan masuk" };
@@ -321,7 +417,7 @@ export async function receiveMaterial(formData: FormData): Promise<ActionResult>
 export async function useMaterial(formData: FormData): Promise<ActionResult> {
   if (!db) return noDb();
   if (!(await roleAllowed(["Purchasing", "Koordinator Vendor"]))) {
-    return { ok: false, error: "Pemakaian bahan hanya bisa dicatat Okta, Basith/Humam, atau Admin/Konsultan Sistem." };
+    return { ok: false, error: "Pemakaian bahan hanya bisa dicatat Purchasing, Koordinator Vendor, atau Admin/Konsultan Sistem." };
   }
   const poId = str(formData.get("poId"));
   const sku = str(formData.get("sku"));
@@ -416,7 +512,7 @@ export async function addConsignment(formData: FormData): Promise<ActionResult> 
 export async function addInvoice(formData: FormData): Promise<ActionResult> {
   if (!db) return noDb();
   if (!(await roleAllowed(["Finance", "Koordinator Vendor"]))) {
-    return { ok: false, error: "Invoice vendor hanya bisa dicatat Finance, Basith/Humam, atau Admin/Konsultan Sistem." };
+    return { ok: false, error: "Invoice vendor hanya bisa dicatat Finance, Koordinator Vendor, atau Admin/Konsultan Sistem." };
   }
   const invoiceNo = str(formData.get("invoiceNo"));
   const vendorId = num(formData.get("vendorId"));

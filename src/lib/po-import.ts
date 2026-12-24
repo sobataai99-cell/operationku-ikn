@@ -57,7 +57,7 @@ const KETERANGAN: string[][] = [
   ["4. Nomor PO harus unik. PO yang nomornya sudah ada di aplikasi akan dilewati, tidak menimpa data lama."],
   ["5. Jumlah angka saja, boleh pakai pemisah ribuan (mis. 1.000)."],
   ["6. Tanggal format yyyy-mm-dd (mis. 2026-12-23) atau dd/mm/yyyy (mis. 23/12/2026)."],
-  ["7. Kolom BOM tidak wajib. Bila diisi, formatnya Nama Bahan Terdaftar:Jumlah, pisahkan titik koma — mis. Duplek 350gr:1100; Ivory 230gr:250. Hanya bahan kertas terdaftar. PO tanpa BOM dilengkapi Okta di menu BOM dan Stock."],
+  ["7. Kolom BOM tidak wajib. Bila diisi, formatnya Nama Bahan Terdaftar:Jumlah, pisahkan titik koma — mis. Duplek 350gr:1100; Ivory 230gr:250. Hanya bahan kertas terdaftar. PO tanpa BOM dilengkapi Purchasing di menu BOM dan Stock."],
   ["8. Sesudah dilengkapi, unggah file ini kembali lewat tombol Upload Data di halaman Pesanan (PO). PO yang benar otomatis masuk dengan status Berjalan."],
 ];
 

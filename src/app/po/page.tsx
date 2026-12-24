@@ -234,6 +234,13 @@ export default async function PoListPage({
                         {p.bomItems.length === 0 && p.pipelineStage <= 2 ? (
                           <span className="font-bold text-orange-700">BOM belum diisi • </span>
                         ) : null}
+                        {p.bomShortages.length > 0 ? (
+                          <span className="font-bold text-blue-800">
+                            Bahan menyusul kurang{" "}
+                            {p.bomShortages.map((x) => `${x.material} ${x.qty.toLocaleString("id-ID")} ${x.unit}`).join(", ")}{" "}
+                            •{" "}
+                          </span>
+                        ) : null}
                         {p.spkNo ? `${p.spkNo} • ` : ""}
                         {p.agingDays !== null && p.pipelineStage < 9
                           ? p.agingDays <= 0

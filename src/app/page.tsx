@@ -31,7 +31,7 @@ export default async function DashboardPage() {
   const aktif = pos.filter((p) => p.pipelineStage < 9);
   const berjalan = pos.filter((p) => p.status === "berjalan");
   const terlambat = aktif.filter((p) => p.dueDate && p.dueDate < today);
-  const menungguBahan = aktif.filter((p) => p.pipelineStage <= 2);
+  const menungguBahan = aktif.filter((p) => p.pipelineStage <= 2 || p.bomShortages.length > 0);
   const menungguValidasi = pos.filter((p) => p.pipelineStage >= 9 && !p.hppValidatedAt);
   const tersibuk = [...vendors].sort((a, b) => b.queue.length - a.queue.length)[0];
   const hampirHabis = bahan.consignments.filter((c) => c.sisa > 0 && c.sisa <= 500);

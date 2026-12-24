@@ -125,7 +125,7 @@ async function nextNumber(prefix: "SPK" | "SJ"): Promise<string> {
 /* ── Desain & SPK (sesudah Cek Bahan ACC) ─────────────────────────────────────────── */
 
 export async function accDesign(formData: FormData): Promise<PipelineResult> {
-  const g = await guard(["Desain"], "ACC desain hanya bisa dicatat Dhani (role Desain) atau Admin/Konsultan Sistem.");
+  const g = await guard(["Desain"], "ACC desain hanya bisa dicatat Desain atau Admin/Konsultan Sistem.");
   if ("error" in g) return g.error;
   const poId = str(formData.get("poId"));
   const kind = str(formData.get("kind")); // pelanggan | percetakan
@@ -133,7 +133,7 @@ export async function accDesign(formData: FormData): Promise<PipelineResult> {
   if (!po) return { ok: false, error: "PO tidak ditemukan." };
   if (kind !== "pelanggan" && kind !== "percetakan") return { ok: false, error: "Jenis ACC tidak dikenal." };
   if (!materialReady(po.materialStatus)) {
-    return { ok: false, error: "Desain belum bisa di-ACC — bahan belum di-ACC Okta di menu BOM dan Stock (Cek Bahan dulu)." };
+    return { ok: false, error: "Desain belum bisa di-ACC — bahan belum di-ACC Purchasing di menu BOM dan Stock (Cek Bahan dulu)." };
   }
   const today = nowStampIso();
   if (kind === "pelanggan") {
@@ -149,32 +149,32 @@ export async function accDesign(formData: FormData): Promise<PipelineResult> {
 }
 
 export async function issueSpk(formData: FormData): Promise<PipelineResult> {
-  const g = await guard(["Admin SPK & Tagih"], "SPK hanya bisa diterbitkan Nella (role Admin SPK & Tagih) atau Admin/Konsultan Sistem.");
+  const g = await guard(["Admin SPK & Tagih"], "SPK hanya bisa diterbitkan Admin SPK atau Admin/Konsultan Sistem.");
   if ("error" in g) return g.error;
   const poId = str(formData.get("poId"));
   const po = await loadPo(poId);
   if (!po) return { ok: false, error: "PO tidak ditemukan." };
   if (po.spkNo) return { ok: false, error: `SPK sudah terbit: ${po.spkNo}.` };
   if (!materialReady(po.materialStatus)) {
-    return { ok: false, error: "SPK belum bisa terbit — bahan belum di-ACC Okta di menu BOM dan Stock." };
+    return { ok: false, error: "SPK belum bisa terbit — bahan belum di-ACC Purchasing di menu BOM dan Stock." };
   }
   if (!po.designAccCustomerAt || !po.designAccPrintAt) {
     const kurang = [
       !po.designAccCustomerAt ? "ACC pelanggan" : "",
       !po.designAccPrintAt ? "ACC percetakan" : "",
     ].filter(Boolean).join(" dan ");
-    return { ok: false, error: `SPK belum bisa terbit — ${kurang} belum tercatat. Minta Dhani mencatat ACC desain dulu.` };
+    return { ok: false, error: `SPK belum bisa terbit — ${kurang} belum tercatat. Minta Desain mencatat ACC desain dulu.` };
   }
   const spkNo = await nextNumber("SPK");
   await db!.update(schema.pos).set({ spkNo, spkIssuedAt: nowStampIso(), spkIssuedBy: g.user.name }).where(eq(schema.pos.id, poId));
   await recordEvent(poId, 3, "desain", `SPK terbit: ${spkNo}`, g.user, { toValue: spkNo });
-  return finish(poId, `SPK terbit: ${spkNo}. Basith/Humam bisa mendistribusikannya ke vendor.`);
+  return finish(poId, `SPK terbit: ${spkNo}. Koordinator Vendor bisa mendistribusikannya ke vendor.`);
 }
 
 /* ── Cek Bahan (status; ACC lewat BOM dan Stock) ───────────────────────────────────────── */
 
 export async function setMaterialStatus(formData: FormData): Promise<PipelineResult> {
-  const g = await guard(["Purchasing"], "Kesiapan bahan hanya bisa diubah Okta (role Purchasing) atau Admin/Konsultan Sistem.");
+  const g = await guard(["Purchasing"], "Kesiapan bahan hanya bisa diubah Purchasing atau Admin/Konsultan Sistem.");
   if ("error" in g) return g.error;
   const poId = str(formData.get("poId"));
   const status = str(formData.get("materialStatus"));
@@ -196,7 +196,7 @@ export async function setMaterialStatus(formData: FormData): Promise<PipelineRes
 /* ── QC & Packing ───────────────────────────────────────────────────── */
 
 export async function assignQc(formData: FormData): Promise<PipelineResult> {
-  const g = await guard(["Koordinator Vendor"], "Petugas QC hanya bisa ditunjuk Basith/Humam (Koordinator Vendor) atau Admin/Konsultan Sistem.");
+  const g = await guard(["Koordinator Vendor"], "Petugas QC hanya bisa ditunjuk Koordinator Vendor atau Admin/Konsultan Sistem.");
   if ("error" in g) return g.error;
   const poId = str(formData.get("poId"));
   const username = str(formData.get("qcOfficerUsername")).toLowerCase();
@@ -227,7 +227,7 @@ export async function submitQc(formData: FormData): Promise<PipelineResult> {
   const reason = str(formData.get("qcReason"));
   if (result !== "lolos" && result !== "reject") return { ok: false, error: "Hasil QC harus Lolos atau Reject." };
   if (po.qcStatus === "perbaikan") return { ok: false, error: "Barang masih perbaikan sesudah reject — Koordinator Vendor menandai perbaikan selesai dulu, baru QC lagi." };
-  if (po.qcStatus === "reject") return { ok: false, error: "QC reject menunggu keputusan Basith dulu." };
+  if (po.qcStatus === "reject") return { ok: false, error: "QC reject menunggu keputusan Koordinator Vendor dulu." };
   const stages = await vendorStages(poId);
   if (stages.length === 0 || stages.some((s) => s.status !== "selesai" && s.status !== "lanjut")) {
     return { ok: false, error: "QC belum bisa dilakukan — tahap cetak/finishing vendor belum semua selesai." };
@@ -246,11 +246,11 @@ export async function submitQc(formData: FormData): Promise<PipelineResult> {
   await recordEvent(poId, 7, "qc-packing",
     result === "lolos" ? `QC lolos (${passQty || po.qty} ${po.unit})` : `QC reject (${rejectQty} ${po.unit}) — ${reason}`,
     user, { fromValue: po.qcStatus, toValue: result, note: reason });
-  return finish(poId, result === "lolos" ? "QC lolos. Lanjut packing & kirim." : "QC reject tercatat. Menunggu keputusan Basith.");
+  return finish(poId, result === "lolos" ? "QC lolos. Lanjut packing & kirim." : "QC reject tercatat. Menunggu keputusan Koordinator Vendor.");
 }
 
 export async function qcRejectDecision(formData: FormData): Promise<PipelineResult> {
-  const g = await guard(["Koordinator Vendor"], "Keputusan reject QC hanya Basith/Humam (Koordinator Vendor) atau Admin/Konsultan Sistem.");
+  const g = await guard(["Koordinator Vendor"], "Keputusan reject QC hanya Koordinator Vendor atau Admin/Konsultan Sistem.");
   if ("error" in g) return g.error;
   const poId = str(formData.get("poId"));
   const target = str(formData.get("qcRejectTarget")); // cetak | finishing | qc
@@ -259,7 +259,7 @@ export async function qcRejectDecision(formData: FormData): Promise<PipelineResu
   if (!po) return { ok: false, error: "PO tidak ditemukan." };
   if (po.qcStatus !== "reject") return { ok: false, error: "PO ini tidak sedang QC reject." };
   if (!["cetak", "finishing", "pond", "qc"].includes(target)) return { ok: false, error: "Pilih barang balik ke mana: cetak, finishing, pond, atau QC ulang." };
-  if (!decision) return { ok: false, error: "Keputusan Basith wajib ditulis (mis. cetak ulang sebagian, sortir, dll)." };
+  if (!decision) return { ok: false, error: "Keputusan Koordinator Vendor wajib ditulis (mis. cetak ulang sebagian, sortir, dll)." };
   const nextStatus = target === "qc" ? "menunggu" : "perbaikan";
   await db!.update(schema.pos).set({ qcStatus: nextStatus, qcRejectTarget: target, qcRejectDecision: decision }).where(eq(schema.pos.id, poId));
   await recordEvent(poId, 7, "qc-packing",
@@ -269,7 +269,7 @@ export async function qcRejectDecision(formData: FormData): Promise<PipelineResu
 }
 
 export async function reworkDone(formData: FormData): Promise<PipelineResult> {
-  const g = await guard(["Koordinator Vendor"], "Perbaikan sesudah reject hanya bisa ditandai selesai Basith/Humam atau Admin/Konsultan Sistem.");
+  const g = await guard(["Koordinator Vendor"], "Perbaikan sesudah reject hanya bisa ditandai selesai Koordinator Vendor atau Admin/Konsultan Sistem.");
   if ("error" in g) return g.error;
   const poId = str(formData.get("poId"));
   const po = await loadPo(poId);
@@ -283,7 +283,7 @@ export async function reworkDone(formData: FormData): Promise<PipelineResult> {
 /* ── Packing, Pengiriman & surat jalan ────────────────────────── */
 
 export async function packingAction(formData: FormData): Promise<PipelineResult> {
-  const g = await guard(["Admin Produksi", "Koordinator Vendor"], "Packing/kirim/surat jalan hanya Fatma (Admin Produksi), Basith/Humam, atau Admin/Konsultan Sistem.");
+  const g = await guard(["Admin Produksi", "Koordinator Vendor"], "Packing/kirim/surat jalan hanya Admin Produksi, Koordinator Vendor, atau Admin/Konsultan Sistem.");
   if ("error" in g) return g.error;
   const poId = str(formData.get("poId"));
   const action = str(formData.get("packingAction")); // packing | terjadwal | surat_jalan | terkirim | diterima

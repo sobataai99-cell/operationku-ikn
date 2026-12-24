@@ -236,6 +236,9 @@ export const poBomItems = pgTable(
     poId: text("po_id").notNull().references(() => pos.id),
     materialId: integer("material_id").notNull().references(() => materials.id),
     qty: integer("qty").notNull(),
+    // Sudah terpotong dari stok saat ACC / bahan menyusul datang.
+    // Kekurangan = qty - deductedQty (satu catatan per baris BOM).
+    deductedQty: integer("deducted_qty").notNull().default(0),
     unit: text("unit").notNull().default("lembar"),
     createdAt: timestamp("created_at").defaultNow().notNull(),
     updatedAt: timestamp("updated_at").defaultNow().notNull(),

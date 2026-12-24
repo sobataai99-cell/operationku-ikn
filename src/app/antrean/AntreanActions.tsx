@@ -202,6 +202,12 @@ export function AntreanActions({
         <span className="inline-flex flex-wrap items-center gap-2 text-xs text-slate-600">
           {detail.bomItems.length === 0 ? (
             <span className="rounded-full bg-orange-100 px-2 py-0.5 font-bold text-orange-800">BOM belum diisi</span>
+          ) : detail.bomShortages.length > 0 ? (
+            <span className="rounded-full bg-blue-100 px-2 py-0.5 font-bold text-blue-800">
+              Sudah ACC — bahan menyusul kurang{" "}
+              {detail.bomShortages.map((x) => `${x.material} ${x.qty.toLocaleString("id-ID")} ${x.unit}`).join(", ")}
+              {detail.purchasingStatus === "dipesan" ? " • dipesan" : " • belum dipesan"}
+            </span>
           ) : detail.purchasingStatus === "dipesan" ? (
             <span className="rounded-full bg-orange-100 px-2 py-0.5 font-bold text-orange-800">
               Dipesan — menunggu bahan datang
@@ -209,7 +215,7 @@ export function AntreanActions({
           ) : (
             <span className="rounded-full bg-rose-100 px-2 py-0.5 font-bold text-rose-800">Stok belum cukup</span>
           )}
-          <span>Konfirmasi bahan dan ACC naik ke Desain di menu BOM dan Stock (Okta).</span>
+          <span>Pesan bahan dan ACC naik ke Desain paralel di menu BOM dan Stock (Purchasing).</span>
           <Link href="/bahan" className={btnPrimary}>Buka BOM dan Stock →</Link>
         </span>
       )}
@@ -292,7 +298,7 @@ export function AntreanActions({
               aksi="keputusan-reject"
               action={qcRejectDecision}
               buttonLabel="Input keputusan reject"
-              title="Keputusan reject — Basith"
+              title="Keputusan reject — Koordinator Vendor"
               submitLabel="Simpan keputusan reject"
             >
               <Field label="Barang balik ke *">
@@ -303,7 +309,7 @@ export function AntreanActions({
                   <option value="qc">QC ulang langsung</option>
                 </select>
               </Field>
-              <Field label="Keputusan Basith *">
+              <Field label="Keputusan Koordinator Vendor *">
                 <input name="qcRejectDecision" required className={inputCls} placeholder="Mis. sortir + lem ulang" />
               </Field>
             </APopup>

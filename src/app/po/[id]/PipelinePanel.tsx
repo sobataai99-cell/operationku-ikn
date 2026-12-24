@@ -180,17 +180,17 @@ export function PipelinePanel({
       <CardBody>
         <PipelineMarker stage={stage} holder={detail.pipelineHolder} detailed variant="pantau" vendor={detail.currentVendor} finishingChips={detail.finishingChips} />
         <div className="mt-4 space-y-2">
-          <StageSection n={1} title="PO tercatat — Okta (Purchasing)" active={stage === 1} done={stage > 1}>
+          <StageSection n={1} title="PO tercatat — Purchasing" active={stage === 1} done={stage > 1}>
             <p>
               PO {detail.id} tercatat {formatDate(detail.poDate)} • {detail.customer} • {detail.qty.toLocaleString("id-ID")} {detail.unit}.
               Penawaran di luar aplikasi.
             </p>
           </StageSection>
 
-          <StageSection n={2} title="Cek Bahan — Okta (Purchasing)" active={stage === 2} done={pl.materialStatus === "siap" || pl.materialStatus === "dititipkan"}>
+          <StageSection n={2} title="Cek Bahan — Purchasing" active={stage === 2} done={pl.materialStatus === "siap" || pl.materialStatus === "dititipkan"}>
             {detail.bomItems.length === 0 ? (
               <p><span className="rounded-full bg-orange-100 px-2 py-0.5 text-xs font-bold text-orange-800">BOM belum diisi</span>{" "}
-              Okta mengisi BOM di menu <Link href="/bahan" className="font-semibold text-blue-800 underline">BOM dan Stock</Link>.</p>
+              Purchasing mengisi BOM di menu <Link href="/bahan" className="font-semibold text-blue-800 underline">BOM dan Stock</Link>.</p>
             ) : (
               <p>
                 BOM: {detail.bomItems.map((b) => `${b.material} ${b.qty.toLocaleString("id-ID")} ${b.unit}`).join(" • ")}
@@ -199,15 +199,18 @@ export function PipelinePanel({
             <p>
               Status: <strong>{MATERIAL_STATUS_LABEL[pl.materialStatus] ?? pl.materialStatus}</strong>
               {detail.purchasingStatus === "dipesan" ? " • Dipesan — menunggu bahan datang" : ""}
+              {detail.bomShortages.length > 0
+                ? ` • Bahan menyusul kurang ${detail.bomShortages.map((x) => `${x.material} ${x.qty.toLocaleString("id-ID")} ${x.unit}`).join(", ")}`
+                : ""}
               {pl.materialNote ? ` — ${pl.materialNote}` : ""}
             </p>
             <p className="text-xs text-slate-500">
-              ACC naik ke Desain hanya di menu BOM dan Stock — stok berkurang otomatis sejumlah BOM.
+              Pesan bahan dan ACC naik ke Desain paralel di menu BOM dan Stock asal BOM terisi — ACC memotong stok yang ada, kekurangan tetap terpantau sampai bahan datang.
             </p>
             <Link href="/bahan" className={btnGhost}>Buka BOM dan Stock →</Link>
           </StageSection>
 
-          <StageSection n={3} title="Desain & SPK — Dhani (ACC), Nella (SPK)" active={stage === 3} done={!!pl.spkNo}>
+          <StageSection n={3} title="Desain & SPK — Desain (ACC), Admin SPK (SPK)" active={stage === 3} done={!!pl.spkNo}>
             <ul className="space-y-1">
               <li>ACC pelanggan: {pl.designAccCustomerAt ? <strong>{stamp(pl.designAccCustomerAt, (e) => e === "Desain di-ACC pelanggan")} oleh {pl.designAccCustomerBy}</strong> : "belum tercatat"}</li>
               <li>ACC percetakan: {pl.designAccPrintAt ? <strong>{stamp(pl.designAccPrintAt, (e) => e === "Desain di-ACC percetakan")} oleh {pl.designAccPrintBy}</strong> : "belum tercatat"}</li>
@@ -229,7 +232,7 @@ export function PipelinePanel({
                 )}
               </div>
             ) : (
-              <NoAccess who="Dhani (Desain)" />
+              <NoAccess who="Desain" />
             )}
             {can("Admin SPK & Tagih") && !pl.spkNo && (
               <PForm poId={detail.id} aksi="terbitkan-spk" action={issueSpk}>
@@ -239,25 +242,25 @@ export function PipelinePanel({
                 )}
               </PForm>
             )}
-            {!can("Admin SPK & Tagih") && !pl.spkNo && <NoAccess who="Nella (SPK)" />}
+            {!can("Admin SPK & Tagih") && !pl.spkNo && <NoAccess who="Admin SPK" />}
           </StageSection>
 
-          <StageSection n={4} title="Cetak — PIC Basith, vendor terpantau" active={stage === 4} done={stage > 4}>
+          <StageSection n={4} title="Cetak — PIC Koordinator Vendor, vendor terpantau" active={stage === 4} done={stage > 4}>
             <p>
-              {pl.spkNo ? `SPK ${pl.spkNo} didistribusikan Basith/Humam ke vendor. ` : "Menunggu SPK. "}
+              {pl.spkNo ? `SPK ${pl.spkNo} didistribusikan Koordinator Vendor ke vendor. ` : "Menunggu SPK. "}
               Tahap cetak/finishing vendor diatur di garis riwayat vendor di bawah — cetak ditolak server sebelum SPK terbit dan bahan siap.
             </p>
           </StageSection>
 
-          <StageSection n={5} title="Finishing — kepingan proses susunan Basith, vendor terpantau" active={stage === 5} done={stage > 5}>
+          <StageSection n={5} title="Finishing — kepingan proses susunan Koordinator Vendor, vendor terpantau" active={stage === 5} done={stage > 5}>
             <p>
               {detail.doneCount}/{detail.stageCount} tahap vendor selesai
               {detail.currentVendor ? ` • sekarang di ${detail.currentStage} (${detail.currentVendor})` : ""}.
-              Humam juga mengelola vendor internal (PON/rakit/pengrajin).
+              Koordinator Vendor juga mengelola vendor internal (PON/rakit/pengrajin).
             </p>
           </StageSection>
 
-          <StageSection n={6} title="Pond — PIC Basith, vendor terpantau" active={stage === 6} done={stage > 6}>
+          <StageSection n={6} title="Pond — PIC Koordinator Vendor, vendor terpantau" active={stage === 6} done={stage > 6}>
             <p>
               {detail.currentVendorStage && stage === 6
                 ? <>Pond di Vendor <strong>{detail.currentVendorStage.vendor}</strong> ({detail.currentVendorStage.status}).</>
@@ -274,7 +277,7 @@ export function PipelinePanel({
               {pl.qcReason ? ` • alasan: ${pl.qcReason}` : ""}
             </p>
             {pl.qcRejectDecision && (
-              <p>Keputusan Basith: <strong>{pl.qcRejectDecision}</strong> (balik ke {pl.qcRejectTarget === "qc" ? "QC ulang" : pl.qcRejectTarget})</p>
+              <p>Keputusan Koordinator Vendor: <strong>{pl.qcRejectDecision}</strong> (balik ke {pl.qcRejectTarget === "qc" ? "QC ulang" : pl.qcRejectTarget})</p>
             )}
             {can("Koordinator Vendor") && (
               <div>
@@ -313,7 +316,7 @@ export function PipelinePanel({
             {!isQcOfficer && pl.qcStatus !== "lolos" && <NoAccess who={`${pl.qcOfficerName} (petugas QC ditunjuk)`} />}
             {pl.qcStatus === "reject" &&
               (can("Koordinator Vendor") ? (
-                <PPopup poId={detail.id} aksi="keputusan-reject" action={qcRejectDecision} buttonLabel="Input keputusan reject" title="Keputusan reject — Basith" submitLabel="Simpan keputusan reject">
+                <PPopup poId={detail.id} aksi="keputusan-reject" action={qcRejectDecision} buttonLabel="Input keputusan reject" title="Keputusan reject — Koordinator Vendor" submitLabel="Simpan keputusan reject">
                   <Field label="Barang balik ke *">
                     <select name="qcRejectTarget" className={inputCls} defaultValue="finishing">
                       <option value="cetak">Cetak (perbaikan)</option>
@@ -322,12 +325,12 @@ export function PipelinePanel({
                       <option value="qc">QC ulang langsung</option>
                     </select>
                   </Field>
-                  <Field label="Keputusan Basith *">
+                  <Field label="Keputusan Koordinator Vendor *">
                     <input name="qcRejectDecision" required className={inputCls} placeholder="Mis. sortir + lem ulang" />
                   </Field>
                 </PPopup>
               ) : (
-                <NoAccess who="Basith (keputusan reject)" />
+                <NoAccess who="Koordinator Vendor (keputusan reject)" />
               ))}
             {pl.qcStatus === "perbaikan" &&
               (can("Koordinator Vendor") ? (
@@ -335,11 +338,11 @@ export function PipelinePanel({
                   <button type="submit" className={btnPrimary}>Perbaikan selesai — masuk QC lagi</button>
                 </PForm>
               ) : (
-                <NoAccess who="Basith/Humam (perbaikan)" />
+                <NoAccess who="Koordinator Vendor (perbaikan)" />
               ))}
           </StageSection>
 
-          <StageSection n={8} title="Pengiriman — PIC Humam, surat jalan dari aplikasi" active={stage === 8} done={pl.packingStatus === "diterima"}>
+          <StageSection n={8} title="Pengiriman — PIC Pengiriman, surat jalan dari aplikasi" active={stage === 8} done={pl.packingStatus === "diterima"}>
             <p>
               Status: <strong>{PACKING_STATUS_LABEL[pl.packingStatus] ?? pl.packingStatus}</strong>
               {pl.deliveryNoteNo ? ` • surat jalan ${pl.deliveryNoteNo} (${stamp(pl.deliveryNoteAt, (e) => e.startsWith("Surat jalan terbit"))})` : " • surat jalan belum terbit"}
@@ -392,11 +395,11 @@ export function PipelinePanel({
                 )}
               </div>
             ) : (
-              <NoAccess who="Humam (pengiriman)" />
+              <NoAccess who="Pengiriman" />
             )}
           </StageSection>
 
-          <StageSection n={9} title="Selesai — PIC Humam" active={stage === 9} done={stage === 9}>
+          <StageSection n={9} title="Selesai — PIC Pengiriman" active={stage === 9} done={stage === 9}>
             <p>
               {stage === 9
                 ? "Produksi dan pengiriman tuntas — bukti terima tercatat."

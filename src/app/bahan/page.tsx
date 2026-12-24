@@ -14,7 +14,7 @@ import { AccBomButton, BomButton, PurchasingButton } from "./BomPopups";
 
 /**
  * BOM dan Stock (Amir 2026-12-24, pengganti Bahan & Titipan di bawah
- * Pesanan PO): atas antrean konfirmasi bahan Okta (PO, Produk, Daftar
+ * Pesanan PO): atas antrean konfirmasi bahan Purchasing (PO, Produk, Daftar
  * BOM, Stok semua posisi compact, Aksi), bawah daftar stok universal
  * semua posisi (Gudang / Di Vendor X) thumbnail warna + legenda,
  * harga rata-rata tertimbang tetap. Satu saldo per bahan per posisi.
@@ -39,10 +39,11 @@ export default async function BahanPage({
     await Promise.all([loadMaterials(), loadPos(), loadVendors(), getSessionUser()]);
   const materialOptions = materials.map((m) => ({ id: m.id, sku: m.sku, name: m.name, unit: m.unit }));
   const vendorOptions = vendors.filter((v) => v.active);
-  const isOkta = !!user && (isFullAccessRole(user.role) || user.role === "Purchasing");
+  const isPurchasing = !!user && (isFullAccessRole(user.role) || user.role === "Purchasing");
   const queue = confirmationQueue(pos);
   const checks = checkBomQueue(queue, positions);
-  const totalStock = materials.reduce((s, m) => s + m.qtyOnHand, 0);
+  const stockOf = (materialId: number) => positions.filter((x) => x.materialId === materialId).reduce((s, x) => s + x.qty, 0);
+  const totalStock = positions.reduce((s, x) => s + x.qty, 0);
   const totalValue = materials.reduce((s, m) => s + m.totalValue, 0);
   const vendorNames = [...new Set(positions.map((x) => x.vendor).filter(Boolean))].sort();
 
@@ -64,7 +65,7 @@ export default async function BahanPage({
     sort,
     dir,
     (m, k) =>
-      k === "stok" ? m.qtyOnHand : k === "rata" ? m.avgCost : k === "nilai" ? m.totalValue : m.name.toLowerCase(),
+      k === "stok" ? stockOf(m.id) : k === "rata" ? m.avgCost : k === "nilai" ? m.totalValue : m.name.toLowerCase(),
   );
   const head = (label: string, key: string, className = "") => (
     <SortHeader label={label} sortKey={key} sort={sort} dir={dir} basePath="/bahan" params={params} className={className} />
@@ -77,9 +78,9 @@ export default async function BahanPage({
           <div className="min-w-0">
             <h1 className="text-xl font-bold tracking-tight text-slate-900">BOM dan Stock</h1>
             <p className="mt-0.5 max-w-3xl text-xs leading-relaxed text-slate-600">
-              BOM hanya bahan kertas terdaftar yang dibeli sendiri (finishing terima jadi dari vendor). Okta mengisi BOM,
-              memeriksa stok semua posisi (Gudang dan Di Vendor), lalu ACC naik ke Desain — stok berkurang otomatis sejumlah
-              BOM — atau Purchasing pesan bahan bila kurang.
+              BOM hanya bahan kertas terdaftar yang dibeli sendiri (finishing terima jadi dari vendor). Purchasing mengisi BOM
+              dan memeriksa stok semua posisi (Gudang dan Di Vendor). Pesan bahan dan ACC naik ke Desain berjalan paralel
+              asal BOM terisi — ACC memotong stok yang ada, kekurangannya tetap terpantau sampai bahan datang.
             </p>
           </div>
           <div className="ml-auto flex shrink-0 flex-wrap gap-2">
@@ -167,13 +168,13 @@ export default async function BahanPage({
 
       <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard label="Menunggu konfirmasi" value={`${checks.length} PO`} sub="antrean Cek Bahan, urut deadline" tone="orange" />
-        <StatCard label="BOM belum diisi" value={`${checks.filter((c) => c.state === "belum-bom").length} PO`} sub="diisi Okta di halaman ini" tone="red" />
+        <StatCard label="BOM belum diisi" value={`${checks.filter((c) => c.state === "belum-bom").length} PO`} sub="diisi Purchasing di halaman ini" tone="red" />
         <StatCard label="Total stok semua posisi" value={totalStock.toLocaleString("id-ID")} sub="Gudang + Di Vendor" tone="blue" />
         <StatCard label="Nilai stok" value={rupiah(totalValue)} sub="harga rata-rata tertimbang" tone="green" />
       </div>
 
       <Card className="mt-4">
-        <CardHeader title="Antrean Konfirmasi Bahan (Okta)" sub="Stok cukup → ACC naik ke Desain, stok berkurang otomatis sejumlah BOM. Stok kurang → Purchasing pesan bahan." />
+        <CardHeader title="Antrean Konfirmasi Bahan (Purchasing)" sub="Pesan bahan dan ACC naik ke Desain paralel asal BOM terisi. ACC memotong stok yang ada; kekurangan tetap terpantau di sini dan Menunggu Bahan sampai bahan datang tercatat." />
         <div className="overflow-x-auto">
           <table className="w-full min-w-[860px] text-left text-sm">
             <thead>
@@ -182,11 +183,11 @@ export default async function BahanPage({
                 <th className={th}>Produk</th>
                 <th className={th}>Daftar BOM</th>
                 <th className={th}>Stok</th>
-                <th className={th}>Aksi Okta</th>
+                <th className={th}>Aksi Purchasing</th>
               </tr>
             </thead>
             <tbody>
-              {checks.map(({ po, lines, state, canAcc }) => (
+              {checks.map(({ po, lines, state, canAcc, alreadyAcc }) => (
                 <tr key={po.id} className="border-b border-slate-100 align-top hover:bg-blue-50/60">
                   <td className={`${td} whitespace-nowrap`}>
                     <Link href={`/po/${encodeURIComponent(po.id)}`} className="font-bold text-blue-800 hover:underline">
@@ -211,15 +212,15 @@ export default async function BahanPage({
                         ))}
                       </ul>
                     )}
+                    {po.bomItems.length > 0 && (
                     <span className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[11px] font-bold ${statusBadge[state]}`}>
-                      {state === "belum-bom"
-                        ? "BOM belum diisi"
-                        : state === "cukup"
+                      {state === "cukup"
                           ? "Stok cukup"
                           : state === "sebagian"
                             ? "Sebagian kurang"
                             : "Stok kurang"}
                     </span>
+                    )}
                     {po.purchasingStatus === "dipesan" && (
                       <span className="mt-1 ml-1 inline-block rounded-full bg-orange-100 px-2 py-0.5 text-[11px] font-bold text-orange-800">
                         Dipesan — menunggu bahan datang
@@ -233,10 +234,11 @@ export default async function BahanPage({
                       lines.map((l) => (
                         <div key={l.item.materialId} className="mb-1.5">
                           <p className="font-semibold text-slate-800">
-                            {l.item.material}: total {l.totalStock.toLocaleString("id-ID")} {l.item.unit}
+                            {l.item.material}: stok riil {l.totalStock.toLocaleString("id-ID")} {l.item.unit} • bebas untuk PO ini{" "}
+                            {Math.max(l.free, 0).toLocaleString("id-ID")} {l.item.unit}
                             {l.reservedBefore > 0 && (
                               <span className="font-normal text-slate-500">
-                                {" "}(cadangan PO di atasnya {l.reservedBefore.toLocaleString("id-ID")})
+                                {" "}(cadangan PO antre di atasnya {l.reservedBefore.toLocaleString("id-ID")})
                               </span>
                             )}
                             {l.short > 0 ? (
@@ -257,23 +259,30 @@ export default async function BahanPage({
                     )}
                   </td>
                   <td className={td}>
-                    {isOkta ? (
+                    {isPurchasing ? (
                       <div className="flex flex-col items-start gap-1.5">
                         {po.bomItems.length === 0 ? (
                           <BomButton poId={po.id} soLabel={po.kledoNo || po.id} existing={po.bomItems} materials={materialOptions} label="Input BOM" />
+                        ) : alreadyAcc ? (
+                          <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[11px] font-bold text-blue-800">
+                            Sudah ACC — bahan menyusul kurang{" "}
+                            {po.bomShortages.map((x) => `${x.material} ${x.qty.toLocaleString("id-ID")} ${x.unit}`).join(", ")}
+                          </span>
                         ) : (
                           <BomButton poId={po.id} soLabel={po.kledoNo || po.id} existing={po.bomItems} materials={materialOptions} label="Ubah BOM" variant="small" />
                         )}
                         {canAcc && <AccBomButton poId={po.id} />}
-                        {!canAcc && po.bomItems.length > 0 && po.purchasingStatus !== "dipesan" && (
-                          <PurchasingButton poId={po.id} />
-                        )}
+                        {po.bomItems.length > 0 &&
+                          po.purchasingStatus !== "dipesan" &&
+                          (alreadyAcc || lines.some((l) => l.short > 0)) && <PurchasingButton poId={po.id} />}
                         {po.purchasingStatus === "dipesan" && (
-                          <span className="text-xs text-slate-600">Bahan datang → catat Bahan Masuk, lalu ACC.</span>
+                          <span className="text-xs text-slate-600">
+                            Bahan datang → catat Bahan Masuk, kekurangan tertutup otomatis.
+                          </span>
                         )}
                       </div>
                     ) : (
-                      <span className="text-xs text-slate-500">Aksi hanya Okta (Purchasing).</span>
+                      <span className="text-xs text-slate-500">Aksi hanya Purchasing.</span>
                     )}
                   </td>
                 </tr>
@@ -281,7 +290,7 @@ export default async function BahanPage({
               {checks.length === 0 && (
                 <tr>
                   <td colSpan={5} className="px-3 py-6 text-center text-sm text-slate-500">
-                    Tidak ada PO menunggu konfirmasi bahan — semua sudah ACC naik ke Desain.
+                    Tidak ada PO menunggu konfirmasi bahan dan tidak ada kekurangan bahan menyusul.
                   </td>
                 </tr>
               )}
@@ -330,7 +339,7 @@ export default async function BahanPage({
                       <span className="block text-xs text-slate-500">{m.sku}</span>
                     </td>
                     <td className={`${td} text-right whitespace-nowrap tabular-nums`}>
-                      <strong>{m.qtyOnHand.toLocaleString("id-ID")}</strong> {m.unit}
+                      <strong>{stockOf(m.id).toLocaleString("id-ID")}</strong> {m.unit}
                     </td>
                     <td className={td}>
                       <span className="flex flex-wrap gap-1">

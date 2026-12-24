@@ -5,7 +5,7 @@ import { isFullAccessRole } from "./rbac";
  * Menunggu Bahan, Desain & SPK, Cetak, Finishing, Pond, QC & Packing,
  * Pengiriman. Tiap sub-menu halaman sendiri; yang tampil mengikuti
  * kewenangan tahapan role login (modul matriks tetap "Antrean").
- * Menunggu Bahan dikawal purchasing (Okta) tanpa tombol ACC —
+ * Menunggu Bahan dikawal Purchasing tanpa tombol ACC —
  * konfirmasi BOM/ACC naik Desain di menu BOM dan Stock.
  */
 
@@ -19,13 +19,13 @@ export type AntreanTab = {
 };
 
 export const ANTREAN_TABS: AntreanTab[] = [
-  { key: "menunggu-bahan", label: "Menunggu Bahan", href: "/antrean/menunggu-bahan", stages: [1, 2], roles: ["Purchasing"], owner: "Purchasing (Okta)" },
-  { key: "desain", label: "Desain & SPK", href: "/antrean/desain", stages: [3], roles: ["Desain", "Admin SPK & Tagih"], owner: "Dhani (ACC) • Nella (SPK)" },
-  { key: "cetak", label: "Cetak", href: "/antrean/cetak", stages: [4], roles: ["Koordinator Vendor"], owner: "Basith — vendor terpantau" },
-  { key: "finishing", label: "Finishing", href: "/antrean/finishing", stages: [5], roles: ["Koordinator Vendor"], owner: "Basith — vendor terpantau" },
-  { key: "pond", label: "Pond", href: "/antrean/pond", stages: [6], roles: ["Koordinator Vendor"], owner: "Basith — vendor terpantau" },
-  { key: "qc-packing", label: "QC & Packing", href: "/antrean/qc-packing", stages: [7], roles: ["Koordinator Vendor", "Admin Produksi"], owner: "Petugas QC ditunjuk / Humam" },
-  { key: "pengiriman", label: "Pengiriman", href: "/antrean/pengiriman", stages: [8], roles: ["Admin Produksi", "Koordinator Vendor"], owner: "Humam" },
+  { key: "menunggu-bahan", label: "Menunggu Bahan", href: "/antrean/menunggu-bahan", stages: [1, 2], roles: ["Purchasing"], owner: "Purchasing" },
+  { key: "desain", label: "Desain & SPK", href: "/antrean/desain", stages: [3], roles: ["Desain", "Admin SPK & Tagih"], owner: "Desain (ACC) • Admin SPK (SPK)" },
+  { key: "cetak", label: "Cetak", href: "/antrean/cetak", stages: [4], roles: ["Koordinator Vendor"], owner: "Koordinator Vendor — vendor terpantau" },
+  { key: "finishing", label: "Finishing", href: "/antrean/finishing", stages: [5], roles: ["Koordinator Vendor"], owner: "Koordinator Vendor — vendor terpantau" },
+  { key: "pond", label: "Pond", href: "/antrean/pond", stages: [6], roles: ["Koordinator Vendor"], owner: "Koordinator Vendor — vendor terpantau" },
+  { key: "qc-packing", label: "QC & Packing", href: "/antrean/qc-packing", stages: [7], roles: ["Koordinator Vendor", "Admin Produksi"], owner: "Petugas QC ditunjuk" },
+  { key: "pengiriman", label: "Pengiriman", href: "/antrean/pengiriman", stages: [8], roles: ["Admin Produksi", "Koordinator Vendor"], owner: "Pengiriman" },
 ];
 
 export function antreanTabByKey(key: string): AntreanTab | null {

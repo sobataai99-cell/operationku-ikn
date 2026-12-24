@@ -22,13 +22,22 @@ export type BomCheck = {
   po: PoView;
   lines: BomLineCheck[];
   state: "belum-bom" | "cukup" | "kurang" | "sebagian";
+  /** BOM terisi dan belum ACC — ACC boleh walau stok kurang (paralel). */
   canAcc: boolean;
+  /** Sudah ACC tetapi bahan masih menyusul (kekurangan terpantau). */
+  alreadyAcc: boolean;
 };
 
-/** PO yang menunggu konfirmasi bahan (tahapan Cek Bahan). */
+/**
+ * PO di antrean bahan: menunggu konfirmasi (belum ACC) ATAU sudah ACC
+ * tetapi bahan masih menyusul (kekurangan belum tertutup bahan masuk).
+ */
 export function confirmationQueue(pos: PoView[]): PoView[] {
   return pos
-    .filter((p) => !materialReady(p.materialStatus) && p.pipelineStage <= 2)
+    .filter(
+      (p) =>
+        (!materialReady(p.materialStatus) && p.pipelineStage <= 2) || p.bomShortages.length > 0,
+    )
     .sort(
       (a, b) =>
         (a.dueDate || "9999-12-31").localeCompare(b.dueDate || "9999-12-31") ||
@@ -40,7 +49,10 @@ export function confirmationQueue(pos: PoView[]): PoView[] {
 export function checkBomQueue(queue: PoView[], positions: StockPositionView[]): BomCheck[] {
   const reserved = new Map<number, number>();
   return queue.map((po) => {
+    const alreadyAcc = materialReady(po.materialStatus);
     const lines: BomLineCheck[] = po.bomItems.map((item) => {
+      // Sudah ACC: kebutuhan tersisa hanya kekurangannya.
+      const need = alreadyAcc ? Math.max(item.qty - item.deductedQty, 0) : item.qty;
       const posOf = positions
         .filter((x) => x.materialId === item.materialId)
         .sort((a, b) => (a.vendor === "" ? -1 : b.vendor === "" ? 1 : a.vendor.localeCompare(b.vendor, "id")));
@@ -52,13 +64,15 @@ export function checkBomQueue(queue: PoView[], positions: StockPositionView[]): 
         totalStock,
         reservedBefore,
         free,
-        short: Math.max(item.qty - free, 0),
+        short: alreadyAcc ? need : Math.max(need - Math.max(free, 0), 0),
         positions: posOf,
       };
     });
-    // Kebutuhan PO ini menjadi cadangan untuk PO di bawahnya.
+    // Kebutuhan PO ini menjadi cadangan untuk PO di bawahnya
+    // (sudah ACC: hanya kekurangannya yang mengklaim stok berikutnya).
     for (const l of lines) {
-      reserved.set(l.item.materialId, (reserved.get(l.item.materialId) ?? 0) + l.item.qty);
+      const need = alreadyAcc ? Math.max(l.item.qty - l.item.deductedQty, 0) : l.item.qty;
+      reserved.set(l.item.materialId, (reserved.get(l.item.materialId) ?? 0) + need);
     }
     const state: BomCheck["state"] =
       po.bomItems.length === 0
@@ -68,7 +82,7 @@ export function checkBomQueue(queue: PoView[], positions: StockPositionView[]): 
           : lines.every((l) => l.short > 0)
             ? "kurang"
             : "sebagian";
-    return { po, lines, state, canAcc: state === "cukup" };
+    return { po, lines, state, canAcc: !alreadyAcc && po.bomItems.length > 0, alreadyAcc };
   });
 }
 
@@ -80,7 +94,8 @@ export function checkOnePo(po: PoView, allPos: PoView[], positions: StockPositio
       po,
       lines: [],
       state: po.bomItems.length === 0 ? "belum-bom" : "kurang",
-      canAcc: false,
+      canAcc: po.bomItems.length > 0 && !materialReady(po.materialStatus),
+      alreadyAcc: materialReady(po.materialStatus),
     }
   );
 }
