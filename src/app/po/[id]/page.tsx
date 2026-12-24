@@ -74,13 +74,25 @@ export default async function PoDetailPage({
       {pesan && <p className="mb-4 rounded-xl bg-emerald-100 px-4 py-2.5 text-sm font-semibold text-emerald-900">{pesan}</p>}
       {galat && <p className="mb-4 rounded-xl bg-rose-100 px-4 py-2.5 text-sm font-semibold text-rose-900">{galat}</p>}
 
+      <p className="mb-4 rounded-xl bg-blue-50 px-4 py-2.5 text-sm text-slate-700">
+        Pengerjaan tahapan sehari-hari lewat menu{" "}
+        <Link href="/antrean" className="font-bold text-blue-800 hover:underline">
+          Antrean Produksi
+        </Link>
+        . Panel tahapan di bawah ini untuk Admin/Konsultan Sistem dan pemegang tahapan bila perlu mengubah langsung dari detail PO;
+        halaman PO sendiri adalah papan pantau — tahapan terakhir, PIC, dan log perpindahannya.
+      </p>
+
       <PipelinePanel detail={detail} user={user} users={users} />
 
-      {/* Riwayat kejadian pipeline */}
+      {/* Log perpindahan tahap (papan pantau, Amir 2026-12-24) */}
       <Card className="mb-4">
-        <CardHeader title="Riwayat kejadian — siapa, kapan, apa" sub="Semua perubahan tahap tercatat; tahap vendor ikut masuk di sini." />
+        <CardHeader
+          title="Log Perpindahan Tahap"
+          sub="Tiap perpindahan/aksi tahapan tercatat: dari mana ke mana, PIC yang mengubah, tanggal, dan jam. Terbaru di atas."
+        />
         <CardBody>
-          {detail.events.length === 0 && <p className="text-sm text-slate-500">Belum ada kejadian tercatat.</p>}
+          {detail.events.length === 0 && <p className="text-sm text-slate-500">Belum ada perpindahan tahapan tercatat.</p>}
           <ol className="space-y-2">
             {[...detail.events].reverse().map((e) => (
               <li key={e.id} className="flex gap-3 text-sm">
@@ -88,8 +100,8 @@ export default async function PoDetailPage({
                 <div className="min-w-0">
                   <p className="font-semibold text-slate-900">{e.event}</p>
                   <p className="text-xs text-slate-500">
-                    Tahap {e.stage} {stageLabel(e.stage)} • {e.actorName || "Sistem"}{e.actorRole ? ` (${e.actorRole})` : ""} •{" "}
-                    {formatDateTimeWib(e.createdAt)}
+                    {stageLabel(e.stage)} • PIC <strong className="text-slate-700">{e.actorName || "Sistem"}</strong>
+                    {e.actorRole ? ` (${e.actorRole})` : ""} • {formatDateTimeWib(e.createdAt)}
                     {e.fromValue || e.toValue ? ` • ${e.fromValue || "—"} → ${e.toValue || "—"}` : ""}
                   </p>
                   {e.note && <p className="text-xs text-slate-600">{e.note}</p>}

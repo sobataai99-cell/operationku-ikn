@@ -2,7 +2,7 @@ import Link from "next/link";
 import { loadPos, type PoView } from "@/lib/data";
 import { Card, Field, PoStatusBadge, filterBarCls, inputCls, resetBtnCls, stickyTopCls } from "@/components/ui";
 import { AutoSearchInput, AutoSelect } from "@/components/AutoFilter";
-import { formatDate } from "@/lib/format";
+import { formatDate, formatDateTimeWib } from "@/lib/format";
 import { hasDb } from "@/db";
 import { can, moduleLevel } from "@/lib/rbac";
 import { PoInputButtons } from "./PoPopups";
@@ -17,6 +17,11 @@ import { loadLatestSync, formatSyncTimeWib } from "@/lib/sync-log";
  * data sesuai filter), 50 per halaman (opsi 100/500/1000/semua).
  * Dua jalan masuk PO di pojok kanan atas: pop-up Input PO manual dan
  * pop-up Upload Data (templat resmi).
+ *
+ * Papan pantau (Amir 2026-12-24): perubahan tahapan dikerjakan di menu
+ * lain (Antrean Produksi / panel tahap detail PO); halaman ini hanya
+ * menampilkan tahapan terakhir tiap PO, siapa PIC-nya, dan log
+ * perubahan terakhir (PIC, tanggal, jam). Bukan lagi "pipeline 9 tahap".
  */
 
 type SortKey = "id" | "produk" | "pelanggan" | "jumlah" | "tanggal" | "selesai" | "status";
@@ -129,7 +134,8 @@ export default async function PoListPage({
           <div className="min-w-0">
             <h1 className="text-xl font-bold tracking-tight text-slate-900">Pesanan (PO)</h1>
             <p className="mt-0.5 max-w-2xl text-xs leading-relaxed text-slate-600">
-              Semua PO: nomor PO, pelanggan, produk, jumlah, posisi terakhir, dan status. Klik kepala kolom untuk menyortir.
+              Papan pantau semua PO: tahapan terakhir tiap PO, siapa PIC-nya, dan log perubahan terakhir. Input PO lewat tombol di
+              kanan atas; pengerjaan tahapan lewat menu Antrean Produksi. Klik kepala kolom untuk menyortir.
             </p>
           </div>
           {bolehKelola && (
@@ -219,7 +225,7 @@ export default async function PoListPage({
                 <SortHeader label="Jumlah" sortKey="jumlah" className="text-right" />
                 <SortHeader label="Tanggal PO" sortKey="tanggal" />
                 <SortHeader label="Harus Selesai" sortKey="selesai" />
-                <th className="px-3 py-2 font-semibold whitespace-nowrap">Pipeline 9 Tahap / Posisi</th>
+                <th className="px-3 py-2 font-semibold whitespace-nowrap">Tahapan Terakhir / PIC</th>
                 <SortHeader label="Status" sortKey="status" />
               </tr>
             </thead>
@@ -245,7 +251,7 @@ export default async function PoListPage({
                     )}
                   </td>
                   <td className="min-w-[220px] px-3 py-2 text-slate-600">
-                    <PipelineMarker stage={p.pipelineStage} holder={p.pipelineHolder} />
+                    <PipelineMarker stage={p.pipelineStage} holder={p.pipelineHolder} variant="pantau" />
                     <span className="mt-0.5 block text-xs">
                       {p.doneCount}/{p.stageCount} tahap vendor selesai • di <strong className="text-slate-800">{p.currentStage}</strong>
                       {p.currentVendor ? ` (${p.currentVendor})` : ""}
@@ -253,9 +259,19 @@ export default async function PoListPage({
                       {p.totalReject > 0 ? ` • reject ${p.totalReject}` : ""}
                       {p.agingDays !== null
                         ? p.agingDays <= 0
-                          ? " • masuk tahap ini hari ini"
-                          : ` • sudah ${p.agingDays} hari di tahap ini`
+                          ? " • masuk tahapan ini hari ini"
+                          : ` • sudah ${p.agingDays} hari di tahapan ini`
                         : ""}
+                    </span>
+                    <span className="mt-0.5 block text-xs text-slate-500">
+                      {p.lastLog ? (
+                        <>
+                          Terakhir diubah: <strong className="text-slate-700">{p.lastLog.actorName || "Sistem"}</strong>
+                          {p.lastLog.actorRole ? ` (${p.lastLog.actorRole})` : ""} • {formatDateTimeWib(p.lastLog.createdAt)}
+                        </>
+                      ) : (
+                        <>Terakhir diubah: belum ada log tercatat</>
+                      )}
                     </span>
                   </td>
                   <td className="px-3 py-2 whitespace-nowrap">

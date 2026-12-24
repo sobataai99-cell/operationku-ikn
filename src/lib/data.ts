@@ -72,6 +72,8 @@ export type PoView = {
   /** Tanggal masuk tahap aktif (YYYY-MM-DD) + sudah berapa hari di tahap ini. */
   stageSince: string;
   agingDays: number | null;
+  /** Log perpindahan/aksi tahap paling akhir (papan pantau halaman PO). */
+  lastLog: { actorName: string; actorRole: string; event: string; createdAt: string } | null;
   spkNo: string;
   materialStatus: string;
   qcOfficerName: string;
@@ -230,7 +232,7 @@ function seedPipeline(p: seed.PoSeed): PipelineDetail {
   };
 }
 
-type EventLite = { stage: number; createdAt: string };
+type EventLite = { stage: number; createdAt: string; actorName?: string; actorRole?: string; event?: string };
 
 /**
  * Tanggal masuk tahap aktif (untuk aging "sudah X hari di tahap ini"):
@@ -287,6 +289,12 @@ function poView(p: seed.PoSeed, stages: seed.StageSeed[], pipeline?: PipelineDet
         queue: queueOf(stage, pl),
         stageSince,
         agingDays: stageSince ? daysSince(stageSince) : null,
+        lastLog: (() => {
+          const last = [...events].sort((a, b) => a.createdAt.localeCompare(b.createdAt)).pop();
+          return last
+            ? { actorName: last.actorName ?? "", actorRole: last.actorRole ?? "", event: last.event ?? "", createdAt: last.createdAt }
+            : null;
+        })(),
         spkNo: pl.spkNo,
         materialStatus: pl.materialStatus,
         qcOfficerName: pl.qcOfficerName,
@@ -455,7 +463,13 @@ export async function loadPos(): Promise<PoView[]> {
           pipelineOfRow(r),
           events
             .filter((e) => e.poId === r.id)
-            .map((e) => ({ stage: e.stage, createdAt: e.createdAt.toISOString() })),
+            .map((e) => ({
+              stage: e.stage,
+              createdAt: e.createdAt.toISOString(),
+              actorName: e.actorName,
+              actorRole: e.actorRole,
+              event: e.event,
+            })),
         ),
       );
     } catch {

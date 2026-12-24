@@ -176,11 +176,11 @@ export function PipelinePanel({
   return (
     <Card className="mb-4">
       <CardHeader
-        title="Pipeline 9 tahap — sampai mana PO ini"
-        sub={`Tahap aktif: ${stageLabel(stage)} • di tangan ${detail.pipelineHolder}${pl.spkNo ? ` • ${pl.spkNo}` : ""}`}
+        title="Tahapan PO — sampai mana PO ini"
+        sub={`Tahapan terakhir: ${stageLabel(stage)} • PIC ${detail.pipelineHolder}${pl.spkNo ? ` • ${pl.spkNo}` : ""}`}
       />
       <CardBody>
-        <PipelineMarker stage={stage} holder={detail.pipelineHolder} detailed />
+        <PipelineMarker stage={stage} holder={detail.pipelineHolder} detailed variant="pantau" />
         <div className="mt-4 space-y-2">
           <StageSection n={1} title="PO tercatat — Okta (Purchasing)" active={stage === 1} done={stage > 1}>
             <p>
