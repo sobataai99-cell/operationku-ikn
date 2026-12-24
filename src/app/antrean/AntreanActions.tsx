@@ -17,6 +17,10 @@ import {
   type PipelineResult,
 } from "@/app/actions-pipeline";
 import { isCetakProcess, isPondProcess } from "@/lib/pipeline";
+import { assignPisauPond } from "@/app/actions-pisau";
+import { pisauConditionLabel } from "@/lib/pisau-pond";
+
+export type PisauOption = { id: number; sku: string; name: string; positionLabel: string; condition: string };
 
 /**
  * Tombol aksi langsung di kartu Antrean Produksi (Amir 2026-12-24):
@@ -149,11 +153,13 @@ export function AntreanActions({
   tabKey,
   user,
   users,
+  pisauOptions = [],
 }: {
   detail: PoDetail;
   tabKey: string;
   user: AntreanUser;
   users: { name: string; username: string; role: string }[];
+  pisauOptions?: PisauOption[];
 }) {
   const pl = detail.pipeline;
   const role = user?.role ?? "";
@@ -225,6 +231,45 @@ export function AntreanActions({
           {can("Koordinator Vendor") &&
             (tabKey === "cetak" ? cetakStages : tabKey === "pond" ? pondStages : finishingStages).map((s) => (
               <VendorStageButtons key={s.id} detail={detail} stage={s} tabKey={tabKey} />
+            ))}
+          {tabKey === "pond" &&
+            can("Koordinator Vendor") &&
+            pondStages.map((s) => (
+              <span key={`pisau-${s.id}`} className="inline-flex flex-wrap items-center gap-2">
+                {s.pisauSku ? (
+                  <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[11px] font-bold text-blue-800">
+                    Pisau {s.pisauSku} • posisi Di Vendor {s.vendor}
+                  </span>
+                ) : (
+                  <span className="text-xs text-slate-500">Pisau pond belum dipilih (tidak wajib).</span>
+                )}
+                <InputPopup
+                  buttonLabel={s.pisauSku ? "Ganti pisau" : "Pilih pisau pond"}
+                  title={`Pisau pond untuk ${detail.kledoNo && detail.kledoNo !== detail.id ? detail.kledoNo : detail.id}`}
+                  sub={`Pisau milik IKN yang dipakai di Vendor ${s.vendor} — posisinya berubah otomatis ke vendor itu dan riwayatnya tercatat. Kosongkan untuk melepas.`}
+                  submitLabel="Simpan pisau"
+                  action={assignPisauPond}
+                  variant="small"
+                  gridClassName="sm:grid-cols-1"
+                >
+                  <input type="hidden" name="stageId" value={s.id} />
+                  <Field label="Pisau pond (SKU)">
+                    <select name="pisauId" defaultValue={s.pisauPondId ?? ""} className={inputCls}>
+                      <option value="">— tanpa pisau tercatat —</option>
+                      {pisauOptions.map((x) => (
+                        <option key={x.id} value={x.id}>
+                          {x.sku} — {x.name} • {x.positionLabel} • {pisauConditionLabel(x.condition)}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                  {pisauOptions.length === 0 && (
+                    <p className="text-xs text-slate-600">
+                      Belum ada pisau terdaftar — daftarkan dulu di Data Master › Pisau Pond.
+                    </p>
+                  )}
+                </InputPopup>
+              </span>
             ))}
           {can("Koordinator Vendor") &&
             (tabKey === "cetak" ? cetakStages : tabKey === "pond" ? pondStages : finishingStages).length === 0 && (
@@ -302,10 +347,10 @@ export function AntreanActions({
               submitLabel="Simpan keputusan reject"
             >
               <Field label="Barang balik ke *">
-                <select name="qcRejectTarget" className={inputCls} defaultValue="finishing">
-                  <option value="cetak">Cetak (perbaikan)</option>
-                  <option value="finishing">Finishing (perbaikan)</option>
-                  <option value="pond">Pond (perbaikan)</option>
+                <select name="qcRejectTarget" className={inputCls} defaultValue={detail.selectedStages.includes(5) ? "finishing" : "qc"}>
+                  {detail.selectedStages.includes(4) && <option value="cetak">Cetak (perbaikan)</option>}
+                  {detail.selectedStages.includes(5) && <option value="finishing">Finishing (perbaikan)</option>}
+                  {detail.selectedStages.includes(6) && <option value="pond">Pond (perbaikan)</option>}
                   <option value="qc">QC ulang langsung</option>
                 </select>
               </Field>
@@ -327,7 +372,7 @@ export function AntreanActions({
               </AForm>
               <AForm poId={poId} tabKey={tabKey} aksi="packing-selesai" action={packingAction}>
                 <input type="hidden" name="packingAction" value="terjadwal" />
-                <button type="submit" className={btnPrimary}>Packing selesai — naik Pengiriman</button>
+                <button type="submit" className={btnPrimary}>{detail.selectedStages.includes(8) ? "Packing selesai — naik Pengiriman" : "Packing selesai — PO Selesai"}</button>
               </AForm>
             </>
           )}
@@ -364,7 +409,7 @@ export function AntreanActions({
               {!pl.deliveryNoteNo && (
                 <p className="text-xs font-semibold text-rose-700">Gerbang: ditolak sebelum surat jalan ada.</p>
               )}
-              {pl.qcStatus !== "lolos" && (
+              {detail.selectedStages.includes(7) && pl.qcStatus !== "lolos" && (
                 <p className="text-xs font-semibold text-rose-700">Gerbang: ditolak sebelum QC lolos.</p>
               )}
             </APopup>

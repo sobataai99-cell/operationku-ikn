@@ -136,6 +136,13 @@ export const pos = pgTable("pos", {
   purchasingStatus: text("purchasing_status").notNull().default("belum_dipesan"), // belum_dipesan | dipesan | siap
   purchasingAt: text("purchasing_at").notNull().default(""),
   purchasingBy: text("purchasing_by").notNull().default(""),
+  /* Pipeline disesuaikan sejak PO (2026-12-24 malam): tahapan terpilih
+   * (koma kunci cek-bahan,desain,cetak,finishing,pond,qc-packing,
+   * pengiriman; kosong = lengkap/PO lama) + rencana kepingan finishing
+   * (JSON array nama proses, 1-5; kosong = belum ditentukan/tidak ada
+   * bila finishing tidak dicentang). */
+  selectedStages: text("selected_stages").notNull().default(""),
+  finishingPlan: text("finishing_plan").notNull().default(""),
   bomAccAt: text("bom_acc_at").notNull().default(""),
   bomAccBy: text("bom_acc_by").notNull().default(""),
   qcOfficerUsername: text("qc_officer_username").notNull().default("humam"),
@@ -203,7 +210,51 @@ export const poStages = pgTable("po_stages", {
   qtyReject: integer("qty_reject").notNull().default(0),
   note: text("note").notNull().default(""),
   vendorNote: text("vendor_note").notNull().default(""),
+  /** Pisau pond yang dipakai tahap Pond ini (opsional, 2026-12-25). */
+  pisauPondId: integer("pisau_pond_id").references(() => pisauPond.id),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+/**
+ * Pisau pond milik IKN sendiri (Amir 2026-12-25): peralatan dalam daftar
+ * "Stok Bahan dan Peralatan", sub-menu Pisau Pond di menu BOM dan Stock.
+ * SKU unik per pisau; posisi terakhir Gudang (vendor_id kosong) atau
+ * Di Vendor pond; tidak berkurang seperti bahan.
+ * condition: baik | perlu_servis | rusak.
+ */
+export const pisauPond = pgTable("pisau_pond", {
+  id: serial("id").primaryKey(),
+  sku: text("sku").notNull().unique(), // mis. "PP-001"
+  name: text("name").notNull().default(""), // nama pisau / produk
+  customer: text("customer").notNull().default(""),
+  size: text("size").notNull().default(""), // ukuran, mis. "30 x 40 cm"
+  condition: text("condition").notNull().default("baik"),
+  /** Posisi terakhir: kosong = Gudang, terisi = Di Vendor pond itu. */
+  vendorId: integer("vendor_id").references(() => vendors.id),
+  /** Sejak kapan di posisi terakhir (timestamptz, tampil jam WIB). */
+  positionSince: timestamp("position_since", { withTimezone: true }).defaultNow().notNull(),
+  note: text("note").notNull().default(""),
+  isExample: boolean("is_example").notNull().default(false),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+/** Riwayat perpindahan pisau pond — dari mana ke mana, kapan, siapa, PO apa. */
+export const pisauPondMoves = pgTable("pisau_pond_moves", {
+  id: serial("id").primaryKey(),
+  pisauId: integer("pisau_id")
+    .notNull()
+    .references(() => pisauPond.id),
+  /** Kosong = Gudang. */
+  fromVendorId: integer("from_vendor_id").references(() => vendors.id),
+  toVendorId: integer("to_vendor_id").references(() => vendors.id),
+  /** PO yang memakai pisau ini (bila pindah karena antrean Pond). */
+  poId: text("po_id").references(() => pos.id),
+  stageId: integer("stage_id"),
+  note: text("note").notNull().default(""),
+  actorName: text("actor_name").notNull().default(""),
+  actorRole: text("actor_role").notNull().default(""),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 });
 
 /** Pemakaian bahan untuk satu PO (biaya = qty x avg_cost saat dipakai). */

@@ -9,6 +9,17 @@ import { nowStampIso, todayIso } from "@/lib/format";
 import { can, isFullAccessRole, moduleLevel } from "@/lib/rbac";
 import { getSessionUser } from "@/lib/auth";
 import { refreshPipelineStage } from "@/app/actions-pipeline";
+import {
+  ALL_SELECTABLE_KEYS,
+  computePipelineStage,
+  isCetakProcess,
+  isPondProcess,
+  parseFinishingPlan,
+  parseSelectedStages,
+  stageSelected,
+  serializeFinishingPlan,
+  serializeSelectedStages,
+} from "@/lib/pipeline";
 
 export type ActionResult = { ok: boolean; error?: string };
 
@@ -76,6 +87,38 @@ export async function addPo(formData: FormData): Promise<ActionResult> {
   const poDate = str(formData.get("poDate")) || todayIso();
   const dueDate = str(formData.get("dueDate"));
   if (!customer || !product || qty <= 0) return { ok: false, error: "Pelanggan, produk, dan jumlah wajib diisi." };
+  // Tahapan yang dilalui sejak PO (centangan tahapan + centangan proses
+  // finishing; Amir 2026-12-25: tanpa droplist ada/tanpa — ada proses
+  // dicentang berarti ada finishing, tidak ada berarti tanpa finishing).
+  const tahapanKeys = formData.getAll("selectedStages").map((v) => str(v)).filter(Boolean);
+  const finishingPilih = formData.getAll("finishingProcesses").map((v) => str(v)).filter(Boolean);
+  const adaCentangan = formData.has("tahapanDitandai") || tahapanKeys.length > 0 || finishingPilih.length > 0;
+  let selectedStages = "";
+  let finishingPlan: string[] = [];
+  if (adaCentangan) {
+    const tidakDikenal = tahapanKeys.filter((k) => !ALL_SELECTABLE_KEYS.includes(k));
+    if (tidakDikenal.length > 0) return { ok: false, error: `Tahapan tidak dikenal: ${tidakDikenal.join(", ")}.` };
+    const keys = new Set(tahapanKeys);
+    keys.delete("finishing");
+    if (finishingPilih.length > 0) {
+      if (finishingPilih.length > 5) {
+        return { ok: false, error: "Proses finishing paling banyak 5 proses." };
+      }
+      keys.add("finishing");
+      const procs = await db.select().from(schema.processes);
+      const finishingValid = procs
+        .filter((x) => x.active && !isCetakProcess(x.name) && !isPondProcess(x.name))
+        .map((x) => x.name);
+      const urut = finishingValid.filter((nama) =>
+        finishingPilih.some((x) => x.toLowerCase() === nama.toLowerCase()),
+      );
+      if (urut.length !== new Set(finishingPilih.map((x) => x.toLowerCase())).size) {
+        return { ok: false, error: "Ada proses finishing yang tidak terdaftar di Jenis Proses." };
+      }
+      finishingPlan = urut;
+    }
+    selectedStages = serializeSelectedStages([...keys]);
+  }
   const existing = await db.select({ id: schema.pos.id }).from(schema.pos);
   const requestedId = str(formData.get("poNo"));
   if (requestedId && existing.some((x) => x.id.toLowerCase() === requestedId.toLowerCase())) {
@@ -99,12 +142,22 @@ export async function addPo(formData: FormData): Promise<ActionResult> {
       status: "berjalan",
       notes: str(formData.get("notes")),
       isExample: false,
+      selectedStages,
+      finishingPlan: serializeFinishingPlan(finishingPlan),
+      pipelineStage: computePipelineStage(
+        {
+          spkNo: "", materialStatus: "cek_stok", qcStatus: "menunggu", qcRejectTarget: "",
+          packingStatus: "belum", receivedAt: "", hppValidatedAt: "", invoiceStatus: "belum",
+          selectedStages, finishingPlan: serializeFinishingPlan(finishingPlan),
+        },
+        [],
+      ),
     });
     await db.insert(schema.hppRegisters).values({ poId: id, shippingCost: 0, otherCost: 0 });
     const actor = await getSessionUser();
     await db.insert(schema.poStageEvents).values({
       poId: id, stage: 1, stageKey: "po",
-      event: "PO tercatat — masuk Cek Bahan (BOM diisi Purchasing di menu BOM dan Stock)",
+      event: `PO tercatat — tahapan dilalui: ${parseSelectedStages(selectedStages).length === 7 ? "lengkap" : parseSelectedStages(selectedStages).length + " tahapan terpilih"}${finishingPlan.length ? ` • finishing ${finishingPlan.join(" → ")}` : selectedStages && !parseSelectedStages(selectedStages).includes(5) ? " • tanpa finishing" : ""}`,
       actorName: actor?.name ?? "", actorRole: actor?.role ?? "",
     });
     revalidateAll(id);
@@ -140,13 +193,32 @@ export async function addStage(formData: FormData): Promise<ActionResult> {
     ]);
     const po = poRows[0];
     const processName = procRows[0]?.name ?? "";
+    if (po) {
+      const tahapProses = isCetakProcess(processName) ? 4 : isPondProcess(processName) ? 6 : 5;
+      if (!stageSelected(po.selectedStages, tahapProses)) {
+        return { ok: false, error: `Tahap ${processName} tidak dilalui PO ini (tidak dicentang sejak PO).` };
+      }
+      const plan = parseFinishingPlan(po.finishingPlan);
+      if (tahapProses === 5 && plan.length > 0 && !plan.some((x) => x.toLowerCase() === processName.toLowerCase())) {
+        return { ok: false, error: `Proses ${processName} tidak ada di kepingan finishing PO ini (${plan.join(" → ")}).` };
+      }
+    }
     if (po && processName.toLowerCase() === "cetak") {
-      if (!po.spkNo) return { ok: false, error: "Cetak belum bisa dimulai — SPK belum terbit (ACC desain + SPK Admin SPK dulu)." };
-      if (po.materialStatus !== "siap" && po.materialStatus !== "dititipkan") {
+      if (stageSelected(po.selectedStages, 3) && !po.spkNo) return { ok: false, error: "Cetak belum bisa dimulai — SPK belum terbit (ACC desain + SPK Admin SPK dulu)." };
+      if (stageSelected(po.selectedStages, 2) && po.materialStatus !== "siap" && po.materialStatus !== "dititipkan") {
         return { ok: false, error: "Cetak belum bisa dimulai — bahan belum siap/dititipkan (Purchasing menyiapkan bahan dulu)." };
       }
     }
     const existing = await db.select().from(schema.poStages).where(eq(schema.poStages.poId, poId));
+    if (po) {
+      const plan = parseFinishingPlan(po.finishingPlan);
+      const tahapProses = isCetakProcess(processName) ? 4 : isPondProcess(processName) ? 6 : 5;
+      const sudahAda = existing.some((x) => x.processId === processId && x.status !== "reject");
+      const kepinganRencana = tahapProses === 5 && plan.some((x) => x.toLowerCase() === processName.toLowerCase());
+      if (sudahAda && kepinganRencana) {
+        return { ok: false, error: `Tahap ${processName} sudah ada untuk PO ini — ubah tahap yang ada, jangan dobel.` };
+      }
+    }
     const seq = existing.reduce((m, s) => Math.max(m, s.seq), 0) + 1;
     await db.insert(schema.poStages).values({ poId, seq, processId, vendorId, status: "dikirim", dateIn: nowStampIso(), qtyIn: 0 });
     const actor = await getSessionUser();
@@ -186,8 +258,8 @@ export async function updateStage(formData: FormData): Promise<ActionResult> {
     if (stageRow && po && (status === "dikerjakan" || status === "selesai" || status === "lanjut")) {
       const procRows = await db.select().from(schema.processes).where(eq(schema.processes.id, stageRow.processId)).limit(1);
       if ((procRows[0]?.name ?? "").toLowerCase() === "cetak") {
-        if (!po.spkNo) return { ok: false, error: "Cetak belum bisa dimulai — SPK belum terbit." };
-        if (po.materialStatus !== "siap" && po.materialStatus !== "dititipkan") {
+        if (stageSelected(po.selectedStages, 3) && !po.spkNo) return { ok: false, error: "Cetak belum bisa dimulai — SPK belum terbit." };
+        if (stageSelected(po.selectedStages, 2) && po.materialStatus !== "siap" && po.materialStatus !== "dititipkan") {
           return { ok: false, error: "Cetak belum bisa dimulai — bahan belum siap/dititipkan." };
         }
       }
@@ -252,7 +324,8 @@ export async function markPoShipped(formData: FormData): Promise<ActionResult> {
     const poRows = await db.select().from(schema.pos).where(eq(schema.pos.id, poId)).limit(1);
     const po = poRows[0];
     if (!po) return { ok: false, error: "PO tidak ditemukan." };
-    if (po.qcStatus !== "lolos") return { ok: false, error: "Belum bisa terkirim — QC belum lolos." };
+    if (!stageSelected(po.selectedStages, 8)) return { ok: false, error: "PO ini tidak melalui tahapan Pengiriman (tidak dicentang sejak PO)." };
+    if (stageSelected(po.selectedStages, 7) && po.qcStatus !== "lolos") return { ok: false, error: "Belum bisa terkirim — QC belum lolos." };
     if (!po.deliveryNoteNo) return { ok: false, error: "Belum bisa terkirim — surat jalan belum diterbitkan." };
     const actor = await getSessionUser();
     await db.update(schema.pos).set({ status: "terkirim", shipDate, packingStatus: "terkirim", shippedBy: actor?.name ?? "" }).where(eq(schema.pos.id, poId));

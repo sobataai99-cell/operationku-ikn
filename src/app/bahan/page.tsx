@@ -300,7 +300,7 @@ export default async function BahanPage({
       </Card>
 
       <Card className="mt-4">
-        <CardHeader title="Stok Bahan — Semua Posisi" sub="Satu saldo per bahan per posisi; totalnya stok universal. Harga rata-rata tertimbang per SKU." />
+        <CardHeader title="Stok Bahan dan Peralatan" sub="Bahan: satu saldo per bahan per posisi, totalnya stok universal, harga rata-rata tertimbang per SKU. Peralatan pisau pond dipantau di sub-menu Pisau Pond." />
         <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 px-3 py-2 text-[11px] font-semibold text-slate-600">
           <span>Legenda:</span>
           <span className="inline-flex items-center gap-1">

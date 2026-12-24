@@ -8,7 +8,7 @@ import { getSessionUser, type SessionUser } from "@/lib/auth";
 import { isFullAccessRole } from "@/lib/rbac";
 import { nowStampIso } from "@/lib/format";
 import { applyUsage } from "@/lib/average";
-import { isCetakProcess, materialReady } from "@/lib/pipeline";
+import { isCetakProcess, materialReady, stageSelected } from "@/lib/pipeline";
 import { checkOnePo } from "@/lib/bom-stock";
 import { loadMaterials, loadPos } from "@/lib/data";
 import { refreshPipelineStage } from "@/app/actions-pipeline";
@@ -114,6 +114,7 @@ export async function orderMaterial(formData: FormData): Promise<BomResult> {
   const poRows = await db!.select().from(schema.pos).where(eq(schema.pos.id, poId)).limit(1);
   const po = poRows[0];
   if (!po) return { ok: false, error: "PO tidak ditemukan." };
+  if (!stageSelected(po.selectedStages, 2)) return { ok: false, error: "PO ini tidak melalui tahapan Cek Bahan (tidak dicentang sejak PO)." };
   const bom = await db!.select().from(schema.poBomItems).where(eq(schema.poBomItems.poId, poId));
   if (bom.length === 0) return { ok: false, error: "BOM belum diisi — input BOM dulu, baru pesan bahan." };
   // Paralel dengan ACC: sesudah ACC pun boleh pesan selama masih kurang.
@@ -149,6 +150,7 @@ export async function accBom(formData: FormData): Promise<BomResult> {
   const poRows = await db!.select().from(schema.pos).where(eq(schema.pos.id, poId)).limit(1);
   const po = poRows[0];
   if (!po) return { ok: false, error: "PO tidak ditemukan." };
+  if (!stageSelected(po.selectedStages, 2)) return { ok: false, error: "PO ini tidak melalui tahapan Cek Bahan (tidak dicentang sejak PO)." };
   if (materialReady(po.materialStatus)) return { ok: false, error: "Bahan PO ini sudah di-ACC sebelumnya." };
 
   const [allPos, bahan] = await Promise.all([loadPos(), loadMaterials()]);

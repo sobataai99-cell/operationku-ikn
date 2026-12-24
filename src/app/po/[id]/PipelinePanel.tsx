@@ -160,6 +160,7 @@ export function PipelinePanel({
 }) {
   const pl = detail.pipeline;
   const stage = detail.pipelineStage;
+  const dilalui = (n: number) => n === 1 || n === 9 || detail.selectedStages.includes(n);
   const role = user?.role ?? "";
   const isAdmin = isFullAccessRole(role);
   const can = (...roles: string[]) => isAdmin || roles.includes(role);
@@ -178,7 +179,7 @@ export function PipelinePanel({
         sub={`Tahapan terakhir: ${stageLabel(stage)} • PIC ${detail.pipelineHolder}${pl.spkNo ? ` • ${pl.spkNo}` : ""}`}
       />
       <CardBody>
-        <PipelineMarker stage={stage} holder={detail.pipelineHolder} detailed variant="pantau" vendor={detail.currentVendor} finishingChips={detail.finishingChips} />
+        <PipelineMarker stage={stage} holder={detail.pipelineHolder} detailed variant="pantau" vendor={detail.currentVendor} finishingChips={detail.finishingChips} selectedStages={detail.selectedStages} />
         <div className="mt-4 space-y-2">
           <StageSection n={1} title="PO tercatat — Purchasing" active={stage === 1} done={stage > 1}>
             <p>
@@ -187,7 +188,7 @@ export function PipelinePanel({
             </p>
           </StageSection>
 
-          <StageSection n={2} title="Cek Bahan — Purchasing" active={stage === 2} done={pl.materialStatus === "siap" || pl.materialStatus === "dititipkan"}>
+          {dilalui(2) && (<StageSection n={2} title="Cek Bahan — Purchasing" active={stage === 2} done={pl.materialStatus === "siap" || pl.materialStatus === "dititipkan"}>
             {detail.bomItems.length === 0 ? (
               <p><span className="rounded-full bg-orange-100 px-2 py-0.5 text-xs font-bold text-orange-800">BOM belum diisi</span>{" "}
               Purchasing mengisi BOM di menu <Link href="/bahan" className="font-semibold text-blue-800 underline">BOM dan Stock</Link>.</p>
@@ -208,9 +209,9 @@ export function PipelinePanel({
               Pesan bahan dan ACC naik ke Desain paralel di menu BOM dan Stock asal BOM terisi — ACC memotong stok yang ada, kekurangan tetap terpantau sampai bahan datang.
             </p>
             <Link href="/bahan" className={btnGhost}>Buka BOM dan Stock →</Link>
-          </StageSection>
+          </StageSection>)}
 
-          <StageSection n={3} title="Desain & SPK — Desain (ACC), Admin SPK (SPK)" active={stage === 3} done={!!pl.spkNo}>
+          {dilalui(3) && (<StageSection n={3} title="Desain & SPK — Desain (ACC), Admin SPK (SPK)" active={stage === 3} done={!!pl.spkNo}>
             <ul className="space-y-1">
               <li>ACC pelanggan: {pl.designAccCustomerAt ? <strong>{stamp(pl.designAccCustomerAt, (e) => e === "Desain di-ACC pelanggan")} oleh {pl.designAccCustomerBy}</strong> : "belum tercatat"}</li>
               <li>ACC percetakan: {pl.designAccPrintAt ? <strong>{stamp(pl.designAccPrintAt, (e) => e === "Desain di-ACC percetakan")} oleh {pl.designAccPrintBy}</strong> : "belum tercatat"}</li>
@@ -243,34 +244,35 @@ export function PipelinePanel({
               </PForm>
             )}
             {!can("Admin SPK & Tagih") && !pl.spkNo && <NoAccess who="Admin SPK" />}
-          </StageSection>
+          </StageSection>)}
 
-          <StageSection n={4} title="Cetak — PIC Koordinator Vendor, vendor terpantau" active={stage === 4} done={stage > 4}>
+          {dilalui(4) && (<StageSection n={4} title="Cetak — PIC Koordinator Vendor, vendor terpantau" active={stage === 4} done={stage > 4}>
             <p>
               {pl.spkNo ? `SPK ${pl.spkNo} didistribusikan Koordinator Vendor ke vendor. ` : "Menunggu SPK. "}
               Tahap cetak/finishing vendor diatur di garis riwayat vendor di bawah — cetak ditolak server sebelum SPK terbit dan bahan siap.
             </p>
-          </StageSection>
+          </StageSection>)}
 
-          <StageSection n={5} title="Finishing — kepingan proses susunan Koordinator Vendor, vendor terpantau" active={stage === 5} done={stage > 5}>
+          {dilalui(5) && (<StageSection n={5} title="Finishing — kepingan proses dipilih sejak PO, vendor terpantau" active={stage === 5} done={stage > 5}>
             <p>
+              {detail.finishingPlan.length > 0 ? `Kepingan sejak PO: ${detail.finishingPlan.join(" → ")}. ` : ""}
               {detail.doneCount}/{detail.stageCount} tahap vendor selesai
               {detail.currentVendor ? ` • sekarang di ${detail.currentStage} (${detail.currentVendor})` : ""}.
               Koordinator Vendor juga mengelola vendor internal (PON/rakit/pengrajin).
             </p>
-          </StageSection>
+          </StageSection>)}
 
-          <StageSection n={6} title="Pond — PIC Koordinator Vendor, vendor terpantau" active={stage === 6} done={stage > 6}>
+          {dilalui(6) && (<StageSection n={6} title="Pond — PIC Koordinator Vendor, vendor terpantau" active={stage === 6} done={stage > 6}>
             <p>
               {detail.currentVendorStage && stage === 6
                 ? <>Pond di Vendor <strong>{detail.currentVendorStage.vendor}</strong> ({detail.currentVendorStage.status}).</>
                 : stage > 6
                   ? "Pond selesai — lanjut QC & Packing."
-                  : "Pond selalu ada dalam rangkaian sesudah Finishing."}
+                  : "Pond sesudah Finishing sesuai tahapan yang dicentang sejak PO."}
             </p>
-          </StageSection>
+          </StageSection>)}
 
-          <StageSection n={7} title={`QC & Packing — petugas QC ditunjuk: ${pl.qcOfficerName}`} active={stage === 7} done={pl.qcStatus === "lolos"}>
+          {dilalui(7) && (<StageSection n={7} title={`QC & Packing — petugas QC ditunjuk: ${pl.qcOfficerName}`} active={stage === 7} done={pl.qcStatus === "lolos"}>
             <p>
               Status: <strong>{QC_STATUS_LABEL[pl.qcStatus] ?? pl.qcStatus}</strong>
               {pl.qcAt ? ` • ${stamp(pl.qcAt, (e) => e.startsWith("QC lolos") || e.startsWith("QC reject"))} oleh ${pl.qcBy} • lolos ${pl.qcPassQty.toLocaleString("id-ID")} • reject ${pl.qcRejectQty.toLocaleString("id-ID")}` : ""}
@@ -340,9 +342,9 @@ export function PipelinePanel({
               ) : (
                 <NoAccess who="Koordinator Vendor (perbaikan)" />
               ))}
-          </StageSection>
+          </StageSection>)}
 
-          <StageSection n={8} title="Pengiriman — PIC Pengiriman, surat jalan dari aplikasi" active={stage === 8} done={pl.packingStatus === "diterima"}>
+          {dilalui(8) && (<StageSection n={8} title="Pengiriman — PIC Pengiriman, surat jalan dari aplikasi" active={stage === 8} done={pl.packingStatus === "diterima"}>
             <p>
               Status: <strong>{PACKING_STATUS_LABEL[pl.packingStatus] ?? pl.packingStatus}</strong>
               {pl.deliveryNoteNo ? ` • surat jalan ${pl.deliveryNoteNo} (${stamp(pl.deliveryNoteAt, (e) => e.startsWith("Surat jalan terbit"))})` : " • surat jalan belum terbit"}
@@ -397,7 +399,7 @@ export function PipelinePanel({
             ) : (
               <NoAccess who="Pengiriman" />
             )}
-          </StageSection>
+          </StageSection>)}
 
           <StageSection n={9} title="Selesai — PIC Pengiriman" active={stage === 9} done={stage === 9}>
             <p>

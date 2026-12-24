@@ -8,6 +8,13 @@ import { parsePoFile, type ParsedPoRow } from "@/lib/po-import";
 import { todayIso } from "@/lib/format";
 import { getSessionUser } from "@/lib/auth";
 import { recordSyncLog } from "@/lib/sync-log";
+import {
+  computePipelineStage,
+  isCetakProcess,
+  isPondProcess,
+  selectedFromTemplate,
+  serializeFinishingPlan,
+} from "@/lib/pipeline";
 
 /**
  * Aksi halaman Pesanan (PO): pratinjau + impor templat (Amir 2026-12-23).
@@ -47,6 +54,14 @@ async function readUpload(formData: FormData): Promise<{ rows: ParsedPoRow[]; co
   return parsePoFile(buffer, file.name);
 }
 
+async function finishingValidNames(): Promise<string[]> {
+  if (!db) return [];
+  const procs = await db.select().from(schema.processes);
+  return procs
+    .filter((x) => x.active && !isCetakProcess(x.name) && !isPondProcess(x.name))
+    .map((x) => x.name);
+}
+
 async function existingKeys(): Promise<Set<string>> {
   const keys = new Set<string>();
   if (!db) return keys;
@@ -58,9 +73,19 @@ async function existingKeys(): Promise<Set<string>> {
   return keys;
 }
 
-function annotate(rows: ParsedPoRow[], existing: Set<string>): PoImportPreviewRow[] {
+function annotate(rows: ParsedPoRow[], existing: Set<string>, finishingValid: string[] = []): PoImportPreviewRow[] {
   const seenInFile = new Set<string>();
   return rows.map((r) => {
+    const finParts = r.finishingText.split(";").map((x) => x.trim()).filter(Boolean);
+    const tanpaFinishing = finParts.length === 1 && finParts[0].toLowerCase() === "tidak ada";
+    if (!r.problem && !tanpaFinishing && finParts.length > 0 && finishingValid.length > 0) {
+      const tidakTerdaftar = finParts.filter(
+        (x) => !finishingValid.some((v) => v.toLowerCase() === x.toLowerCase()),
+      );
+      if (tidakTerdaftar.length > 0) {
+        return { ...r, state: "bermasalah" as const, problem: `Proses finishing tidak terdaftar: ${tidakTerdaftar.join(", ")}` };
+      }
+    }
     if (r.problem) return { ...r, state: "bermasalah" as const };
     const key = r.id.toLowerCase();
     if (existing.has(key) || seenInFile.has(key)) {
@@ -77,7 +102,7 @@ export async function previewPoImport(formData: FormData): Promise<PoImportPrevi
   if (!(await bolehKelolaPo())) return { ok: false, error: "Hak aksesmu tidak bisa mengimpor PO.", ...empty };
   const { rows, contohDilewati, error } = await readUpload(formData);
   if (error) return { ok: false, error, ...empty };
-  const annotated = annotate(rows, await existingKeys());
+  const annotated = annotate(rows, await existingKeys(), await finishingValidNames());
   return {
     ok: true,
     total: annotated.length,
@@ -95,7 +120,7 @@ export async function importPos(formData: FormData): Promise<PoImportResult> {
   if (!(await bolehKelolaPo())) return { ok: false, error: "Hak aksesmu tidak bisa mengimpor PO.", ...base };
   const { rows, contohDilewati, error } = await readUpload(formData);
   if (error) return { ok: false, error, ...base };
-  const annotated = annotate(rows, await existingKeys());
+  const annotated = annotate(rows, await existingKeys(), await finishingValidNames());
   const result: PoImportResult = { ok: true, ...base, contohDilewati, gagalDetail: [] };
   const actor = await getSessionUser();
   let lastImportedPoNo = "";
@@ -110,6 +135,11 @@ export async function importPos(formData: FormData): Promise<PoImportResult> {
       continue;
     }
     try {
+      const validNames = await finishingValidNames();
+      const dariTemplat = selectedFromTemplate(r.finishingText, r.skippedText);
+      const finishingPlan = validNames.filter((nama) =>
+        dariTemplat.finishingPlan.some((x) => x.toLowerCase() === nama.toLowerCase()),
+      );
       await db.insert(schema.pos).values({
         id: r.id,
         kledoNo: r.kledoNo || r.id,
@@ -122,6 +152,17 @@ export async function importPos(formData: FormData): Promise<PoImportResult> {
         status: "berjalan",
         notes: r.notes,
         isExample: false,
+        selectedStages: dariTemplat.selectedStages,
+        finishingPlan: serializeFinishingPlan(finishingPlan),
+        pipelineStage: computePipelineStage(
+          {
+            spkNo: "", materialStatus: "cek_stok", qcStatus: "menunggu", qcRejectTarget: "",
+            packingStatus: "belum", receivedAt: "", hppValidatedAt: "", invoiceStatus: "belum",
+            selectedStages: dariTemplat.selectedStages,
+            finishingPlan: serializeFinishingPlan(finishingPlan),
+          },
+          [],
+        ),
       });
       await db.insert(schema.hppRegisters).values({ poId: r.id, shippingCost: 0, otherCost: 0 });
       if (r.bomText) {
@@ -141,7 +182,7 @@ export async function importPos(formData: FormData): Promise<PoImportResult> {
       }
       await db.insert(schema.poStageEvents).values({
         poId: r.id, stage: 1, stageKey: "po",
-        event: "PO tercatat dari impor templat — masuk Cek Bahan",
+        event: "PO tercatat dari impor templat — tahapan mengikuti kolom Finishing/Tahapan dilewati",
         actorName: actor?.name ?? "", actorRole: actor?.role ?? "",
       });
       result.masuk++;

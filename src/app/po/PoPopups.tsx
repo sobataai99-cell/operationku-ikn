@@ -101,7 +101,39 @@ function PopupFooter({
   );
 }
 
-export function PoInputButtons({ hasDb }: { hasDb: boolean }) {
+const TAHAPAN_CENTANG = [
+  { key: "cek-bahan", label: "Cek Bahan" },
+  { key: "desain", label: "Desain & SPK" },
+  { key: "cetak", label: "Cetak" },
+  { key: "pond", label: "Pond" },
+  { key: "qc-packing", label: "QC & Packing" },
+  { key: "pengiriman", label: "Pengiriman" },
+] as const;
+
+export function PoInputButtons({
+  hasDb,
+  finishingProcesses = [],
+}: {
+  hasDb: boolean;
+  finishingProcesses?: string[];
+}) {
+  // Tahapan yang dilalui PO ini (Amir 2026-12-24/25, persis pratinjau):
+  // centangan tahapan + centangan proses finishing sejak PO. Salah satu
+  // proses finishing dicentang berarti ada finishing; tidak ada yang
+  // dicentang berarti tidak ada finishing — tanpa droplist ada/tanpa.
+  const [tahapan, setTahapan] = useState<string[]>(TAHAPAN_CENTANG.map((t) => t.key));
+  const [finishingPilih, setFinishingPilih] = useState<string[]>([]);
+  function toggleTahapan(key: string, checked: boolean) {
+    setTahapan((prev) => (checked ? [...new Set([...prev, key])] : prev.filter((k) => k !== key)));
+  }
+  function toggleFinishing(nama: string, checked: boolean) {
+    setFinishingPilih((prev) => {
+      if (!checked) return prev.filter((x) => x !== nama);
+      if (prev.includes(nama) || prev.length >= 5) return prev;
+      // Urutan kepingan mengikuti urutan daftar Jenis Proses.
+      return finishingProcesses.filter((x) => x === nama || prev.includes(x));
+    });
+  }
   const router = useRouter();
   const [open, setOpen] = useState<"" | "input" | "upload">("");
   const [saving, setSaving] = useState(false);
@@ -227,6 +259,50 @@ export function PoInputButtons({ hasDb }: { hasDb: boolean }) {
               <Field label="Catatan">
                 <input name="notes" className={inputCls} />
               </Field>
+              <div className="rounded-xl border border-dashed border-blue-300 bg-blue-50/60 p-3 sm:col-span-2">
+                <h4 className="text-sm font-bold text-slate-900">Tahapan yang dilalui PO ini</h4>
+                <p className="mt-0.5 text-xs leading-relaxed text-slate-600">
+                  Centang tahapan yang dilalui. Tahapan yang tidak dicentang tidak dilalui PO ini — tidak tampil di
+                  rangkaian papan pantau dan tidak masuk antrean tahapannya. PO dan Selesai selalu ada.
+                </p>
+                <input type="hidden" name="tahapanDitandai" value="1" />
+                <div className="mt-2 grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+                  {TAHAPAN_CENTANG.map((t) => (
+                    <label key={t.key} className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs font-semibold text-slate-800">
+                      <input
+                        type="checkbox"
+                        name="selectedStages"
+                        value={t.key}
+                        checked={tahapan.includes(t.key)}
+                        onChange={(e) => toggleTahapan(t.key, e.target.checked)}
+                        className="h-4 w-4 shrink-0 accent-blue-800"
+                      />
+                      {t.label}
+                    </label>
+                  ))}
+                </div>
+                <p className="mt-2.5 text-xs font-bold text-slate-800">Proses finishing</p>
+                <div className="mt-1.5 grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+                    {finishingProcesses.map((nama) => (
+                      <label key={nama} className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs font-semibold text-slate-800">
+                        <input
+                          type="checkbox"
+                          name="finishingProcesses"
+                          value={nama}
+                          checked={finishingPilih.includes(nama)}
+                          disabled={!finishingPilih.includes(nama) && finishingPilih.length >= 5}
+                          onChange={(e) => toggleFinishing(nama, e.target.checked)}
+                          className="h-4 w-4 shrink-0 accent-blue-800"
+                        />
+                        {nama}
+                      </label>
+                    ))}
+                </div>
+                <p className="mt-2 text-xs text-slate-600">
+                  Kepingan finishing terbentuk sejak PO sesuai proses terpilih; vendor tiap kepingan ditentukan
+                  Koordinator Vendor belakangan.
+                </p>
+              </div>
               <p className="text-xs text-slate-500 sm:col-span-2">
                 BOM belum perlu diisi di sini — Purchasing mengisinya di menu BOM dan Stock. PO yang belum ada BOM tampil bertanda
                 “BOM belum diisi”.

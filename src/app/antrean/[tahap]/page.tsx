@@ -13,6 +13,7 @@ import { Card, CardBody, CardHeader, Empty, Field, filterBarCls, inputCls, reset
 import { AutoSearchInput, AutoSelect } from "@/components/AutoFilter";
 import { PipelineMarker } from "@/components/PipelineMarker";
 import { AntreanActions } from "../AntreanActions";
+import { loadPisauPond } from "@/lib/pisau-pond";
 
 /**
  * Antrean Produksi per sub-menu sidebar (Amir 2026-12-24): Menunggu
@@ -39,6 +40,16 @@ export default async function AntreanTahapPage({
   const details = (await Promise.all(pos.map((p) => loadPoDetail(p.id)))).filter(
     (d): d is PoDetail => d !== null,
   );
+  const pisauOptions =
+    tab.key === "pond"
+      ? (await loadPisauPond()).map((x) => ({
+          id: x.id,
+          sku: x.sku,
+          name: x.name,
+          positionLabel: x.positionLabel,
+          condition: x.condition,
+        }))
+      : [];
   const users = db
     ? (await db.select().from(schema.users).orderBy(asc(schema.users.name))).map((u) => ({
         name: u.name,
@@ -213,13 +224,14 @@ export default async function AntreanTahapPage({
                           holder={d.pipelineHolder}
                           vendor={d.currentVendor}
                           finishingChips={d.finishingChips}
+                          selectedStages={d.selectedStages}
                         />
                       </div>
                       <p className="mt-1 text-xs text-slate-500">
-                        Tahapan {Math.min(d.pipelineStage, 9)}/9 — {stageLabel(d.pipelineStage)} • {d.doneCount}/{d.stageCount} tahap vendor selesai
+                        Tahapan {stageLabel(d.pipelineStage)} dari {d.selectedStages.length + 2} tahapan yang dilalui • {d.doneCount}/{d.stageCount} tahap vendor selesai
                       </p>
                       <div className="mt-2.5 border-t border-slate-200 pt-2.5">
-                        <AntreanActions detail={d} tabKey={tab.key} user={user} users={users} />
+                        <AntreanActions detail={d} tabKey={tab.key} user={user} users={users} pisauOptions={pisauOptions} />
                       </div>
                     </article>
                   );

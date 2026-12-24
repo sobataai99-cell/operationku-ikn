@@ -23,6 +23,47 @@ export const PIPELINE_STAGES = [
 
 export type PipelineStageKey = (typeof PIPELINE_STAGES)[number]["key"];
 
+/**
+ * Tahapan yang bisa dicentang sejak Input PO (Amir 2026-12-24 malam):
+ * PO dan Selesai selalu ada; tahapan lain yang tidak dicentang tidak
+ * dilalui, tidak tampil di rangkaian papan pantau, dan tidak masuk
+ * antrean tahapannya. PO lama tanpa data tahapan = tahapan lengkap.
+ */
+export const SELECTABLE_STAGES = PIPELINE_STAGES.filter((s) => s.n >= 2 && s.n <= 8);
+export const ALL_SELECTABLE_KEYS: string[] = SELECTABLE_STAGES.map((s) => s.key);
+
+/** Baca tahapan terpilih tersimpan ("cek-bahan,desain,..."); kosong = lengkap. */
+export function parseSelectedStages(raw: string | null | undefined): number[] {
+  if (!raw || !raw.trim()) return SELECTABLE_STAGES.map((s) => s.n);
+  // "-" = semua tahapan tidak dicentang (hanya PO + Selesai).
+  if (raw.trim() === "-") return [];
+  const keys = new Set(raw.split(",").map((x) => x.trim().toLowerCase()).filter(Boolean));
+  return SELECTABLE_STAGES.filter((s) => keys.has(s.key)).map((s) => s.n);
+}
+
+export function serializeSelectedStages(keys: string[]): string {
+  const valid = ALL_SELECTABLE_KEYS.filter((k) => keys.includes(k));
+  // Lengkap disimpan kosong supaya PO lama dan PO lengkap sama persis.
+  if (valid.length === ALL_SELECTABLE_KEYS.length) return "";
+  return valid.length === 0 ? "-" : valid.join(",");
+}
+
+export const stageSelected = (raw: string | null | undefined, n: number): boolean =>
+  parseSelectedStages(raw).includes(n);
+
+/** Rencana kepingan finishing sejak PO (JSON array nama proses; kosong = belum ditentukan). */
+export function parseFinishingPlan(raw: string | null | undefined): string[] {
+  if (!raw || !raw.trim()) return [];
+  try {
+    const v = JSON.parse(raw) as unknown;
+    if (Array.isArray(v)) return v.map((x) => String(x).trim()).filter(Boolean);
+  } catch { /* format lama dipisah titik koma */ }
+  return raw.split(";").map((x) => x.trim()).filter(Boolean);
+}
+
+export const serializeFinishingPlan = (plan: string[]): string =>
+  plan.length ? JSON.stringify(plan) : "";
+
 export function stageLabel(n: number): string {
   return PIPELINE_STAGES.find((s) => s.n === n)?.label ?? "Selesai";
 }
@@ -80,6 +121,10 @@ export type PipelineFields = {
   receivedAt: string;
   hppValidatedAt: string;
   invoiceStatus: string;
+  /** Tahapan terpilih sejak PO (koma kunci); kosong = lengkap. */
+  selectedStages?: string;
+  /** Rencana kepingan finishing sejak PO (JSON array nama proses). */
+  finishingPlan?: string;
 };
 
 export const EMPTY_PIPELINE: PipelineFields = {
@@ -101,33 +146,61 @@ export const isPondProcess = (p: string) => p.trim().toLowerCase() === "pond";
 export const isFinishingProcess = (p: string) => !isCetakProcess(p) && !isPondProcess(p);
 export const materialReady = (s: string) => s === "siap" || s === "dititipkan";
 
-/** Tahap aktif rangkaian baru (1-9). */
+/** Tahap aktif rangkaian (1-9), mengikuti tahapan yang dicentang sejak PO. */
 export function computePipelineStage(p: PipelineFields, vendorStages: VendorStageLike[]): number {
+  const selected = new Set(parseSelectedStages(p.selectedStages));
+  const plan = parseFinishingPlan(p.finishingPlan);
   if (p.receivedAt || p.packingStatus === "diterima") return 9;
-  if (["terjadwal", "surat_jalan", "terkirim"].includes(p.packingStatus)) return 8;
-  if (p.qcStatus === "lolos") return 7;
   if (p.qcStatus === "perbaikan") {
-    return p.qcRejectTarget === "cetak" ? 4 : p.qcRejectTarget === "pond" ? 6 : 5;
+    const target = p.qcRejectTarget === "cetak" ? 4 : p.qcRejectTarget === "pond" ? 6 : p.qcRejectTarget === "qc" ? 7 : 5;
+    if (selected.has(target)) return target;
+    if (selected.has(7)) return 7;
   }
-  if (p.qcStatus === "reject") return 7;
-  const open = vendorStages.filter((s) => !VENDOR_DONE.has(s.status));
-  if (open.some((s) => isCetakProcess(s.process))) return 4;
-  if (open.some((s) => isFinishingProcess(s.process))) return 5;
-  if (open.some((s) => isPondProcess(s.process))) return 6;
-  if (vendorStages.length > 0 && vendorStages.every((s) => VENDOR_DONE.has(s.status))) {
-    // Semua tahapan vendor yang tercatat selesai. Bila Pond belum pernah
-    // tercatat padahal Cetak/Finishing sudah jalan, PO menunggu Pond
-    // ditentukan Koordinator Vendor; bila Pond sudah selesai, lanjut QC & Packing.
-    const adaPond = vendorStages.some((s) => isPondProcess(s.process));
-    const adaCetak = vendorStages.some((s) => isCetakProcess(s.process));
-    const adaFinishing = vendorStages.some((s) => isFinishingProcess(s.process));
-    if (!adaPond && adaCetak && adaFinishing) return 6;
-    if (!adaFinishing && adaCetak && !adaPond) return 5;
-    return 7;
+  if (p.qcStatus === "reject" && selected.has(7)) return 7;
+
+  const doneOf = (pred: (x: VendorStageLike) => boolean) =>
+    vendorStages.some((x) => pred(x) && VENDOR_DONE.has(x.status));
+  const anyOf = (pred: (x: VendorStageLike) => boolean) => vendorStages.some(pred);
+  const packingDone = ["terjadwal", "surat_jalan", "terkirim", "diterima"].includes(p.packingStatus);
+  const qcDone = p.qcStatus === "lolos" || packingDone;
+  const pondDone = doneOf((x) => isPondProcess(x.process)) || qcDone;
+  const finishingDone = (() => {
+    if (qcDone || anyOf((x) => isPondProcess(x.process))) return true;
+    if (plan.length > 0) {
+      // Tiap kepingan rencana harus punya tahap vendor selesai.
+      const pool = vendorStages.filter((x) => isFinishingProcess(x.process) && VENDOR_DONE.has(x.status));
+      return plan.every((proc) => {
+        const i = pool.findIndex((x) => x.process.toLowerCase() === proc.toLowerCase());
+        if (i < 0) return false;
+        pool.splice(i, 1);
+        return true;
+      });
+    }
+    const fin = vendorStages.filter((x) => isFinishingProcess(x.process));
+    return fin.length > 0 && fin.every((x) => VENDOR_DONE.has(x.status));
+  })();
+  const cetakDone =
+    doneOf((x) => isCetakProcess(x.process)) ||
+    anyOf((x) => isFinishingProcess(x.process) || isPondProcess(x.process)) ||
+    qcDone;
+  const desainDone = !!p.spkNo || cetakDone;
+  const bahanDone = materialReady(p.materialStatus) || desainDone;
+
+  for (const n of [2, 3, 4, 5, 6, 7, 8]) {
+    if (!selected.has(n)) continue;
+    if (n === 2 && !bahanDone) return 2;
+    if (n === 3 && !desainDone) return 3;
+    if (n === 4 && !cetakDone) return 4;
+    if (n === 5 && !finishingDone) return 5;
+    if (n === 6 && !pondDone) return 6;
+    if (n === 7) {
+      if (!qcDone) return 7;
+      // QC lolos: packing masih di tahapan ini sampai packing selesai.
+      if (!packingDone) return 7;
+    }
+    if (n === 8) return 8; // diterima sudah ditangani di atas -> 9
   }
-  if (!materialReady(p.materialStatus)) return 2;
-  if (!p.spkNo) return 3;
-  return 4;
+  return 9;
 }
 
 /** PIC tahapan (papan pantau). Vendor ditampilkan terpisah sebagai Vendor <b>nama</b>. */
@@ -245,4 +318,39 @@ export function queueOf(stage: number, p: QueueFields): QueueInfo | null {
     default:
       return null;
   }
+}
+
+const SKIPPED_ALIASES: Record<string, string> = {
+  "cek bahan": "cek-bahan",
+  desain: "desain",
+  "desain & spk": "desain",
+  spk: "desain",
+  cetak: "cetak",
+  finishing: "finishing",
+  pond: "pond",
+  qc: "qc-packing",
+  "qc & packing": "qc-packing",
+  packing: "qc-packing",
+  pengiriman: "pengiriman",
+};
+
+/**
+ * Tahapan terpilih dari kolom templat Finishing + Tahapan dilewati.
+ * Keduanya kosong = tahapan lengkap, rencana finishing belum ditentukan.
+ */
+export function selectedFromTemplate(
+  finishingText: string,
+  skippedText: string,
+): { selectedStages: string; finishingPlan: string[] } {
+  const keys = new Set(ALL_SELECTABLE_KEYS);
+  for (const part of skippedText.split(";").map((x) => x.trim().toLowerCase()).filter(Boolean)) {
+    const key = SKIPPED_ALIASES[part];
+    if (key) keys.delete(key);
+  }
+  const finParts = finishingText.split(";").map((x) => x.trim()).filter(Boolean);
+  const tanpaFinishing = finParts.length === 1 && finParts[0].toLowerCase() === "tidak ada";
+  if (tanpaFinishing) keys.delete("finishing");
+  const finishingPlan = tanpaFinishing ? [] : finParts;
+  if (finishingPlan.length > 0) keys.add("finishing");
+  return { selectedStages: serializeSelectedStages([...keys]), finishingPlan };
 }

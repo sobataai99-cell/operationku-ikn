@@ -42,7 +42,8 @@ type IconName =
   | "package-check"
   | "truck"
   | "history"
-  | "briefcase";
+  | "briefcase"
+  | "slice";
 
 const ICON_PATHS: Record<IconName, ReactNode> = {
   "layout-dashboard": (
@@ -270,6 +271,12 @@ const ICON_PATHS: Record<IconName, ReactNode> = {
       <rect width="20" height="14" x="2" y="6" rx="2" />
     </>
   ),
+  slice: (
+    <>
+      <path d="m8 14-6 6h9v-3" />
+      <path d="M18.37 3.63 8 14l3 3L21.37 6.63a2.12 2.12 0 1 0-3-3Z" />
+    </>
+  ),
   "chevrons-right": (
     <>
       <path d="m6 17 5-5-5-5" />
@@ -304,7 +311,18 @@ const NAV: NavItem[] = [
   { href: "/", label: "Dashboard", icon: "layout-dashboard", module: "Dashboard" },
   { href: "/po", label: "Pesanan (PO)", icon: "clipboard-list", module: "Pesanan (PO)" },
   // Modul matriks tetap "Bahan" — label menu BOM dan Stock (2026-12-24).
-  { href: "/bahan", label: "BOM dan Stock", icon: "layers", module: "Bahan" },
+  // Sub-menu (2026-12-25): Stok Bahan (halaman BOM dan Stock) + Pisau
+  // Pond (peralatan dalam daftar Stok Bahan dan Peralatan).
+  {
+    href: "/bahan",
+    label: "BOM dan Stock",
+    icon: "layers",
+    module: "Bahan",
+    children: [
+      { href: "/bahan", label: "Stok Bahan", icon: "layers" },
+      { href: "/bahan/pisau-pond", label: "Pisau Pond", icon: "slice" },
+    ],
+  },
   {
     href: "/antrean",
     label: "Antrean Produksi",
@@ -342,6 +360,8 @@ const NAV: NavItem[] = [
       { href: "/master", label: "Ringkasan", icon: "layout-dashboard" },
       { href: "/master/vendor", label: "Vendor", icon: "factory" },
       { href: "/master/proses", label: "Jenis Proses", icon: "workflow" },
+      { href: "/master/bahan", label: "Bahan", icon: "package" },
+      { href: "/master/pisau-pond", label: "Pisau Pond", icon: "slice" },
     ],
   },
   {

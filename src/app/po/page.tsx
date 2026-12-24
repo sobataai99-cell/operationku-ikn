@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { loadPos, type PoView } from "@/lib/data";
+import { loadPos, loadProcesses, type PoView } from "@/lib/data";
 import { Card, Field, filterBarCls, inputCls, resetBtnCls, stickyTopCls } from "@/components/ui";
 import { AutoSearchInput, AutoSelect } from "@/components/AutoFilter";
 import { SortHeader, sortRows } from "@/components/SortHeader";
@@ -52,7 +52,10 @@ export default async function PoListPage({
   searchParams: Promise<{ q?: string; sort?: string; dir?: string; perPage?: string; page?: string; fase?: string; penanggung?: string; tahapan?: string; pic?: string }>;
 }) {
   const params = await searchParams;
-  const [pos, sync] = await Promise.all([loadPos(), loadLatestSync("po")]);
+  const [pos, sync, processes] = await Promise.all([loadPos(), loadLatestSync("po"), loadProcesses()]);
+  const finishingProcesses = processes
+    .filter((x) => x.active && !["cetak", "pond"].includes(x.name.toLowerCase()))
+    .map((x) => x.name);
   const bolehKelola = can(await moduleLevel("Pesanan (PO)"), "kelola");
   const today = todayIso();
 
@@ -116,7 +119,7 @@ export default async function PoListPage({
           </div>
           {bolehKelola && (
             <div className="ml-auto shrink-0">
-              <PoInputButtons hasDb={hasDb} />
+              <PoInputButtons hasDb={hasDb} finishingProcesses={finishingProcesses} />
             </div>
           )}
         </div>
@@ -228,10 +231,11 @@ export default async function PoListPage({
                         holder={p.pipelineHolder}
                         vendor={p.currentVendor}
                         finishingChips={p.finishingChips}
+                        selectedStages={p.selectedStages}
                         variant="pantau"
                       />
                       <span className="mt-0.5 block text-xs">
-                        {p.bomItems.length === 0 && p.pipelineStage <= 2 ? (
+                        {p.bomItems.length === 0 && p.pipelineStage <= 2 && p.selectedStages.includes(2) ? (
                           <span className="font-bold text-orange-700">BOM belum diisi • </span>
                         ) : null}
                         {p.bomShortages.length > 0 ? (
@@ -240,6 +244,12 @@ export default async function PoListPage({
                             {p.bomShortages.map((x) => `${x.material} ${x.qty.toLocaleString("id-ID")} ${x.unit}`).join(", ")}{" "}
                             •{" "}
                           </span>
+                        ) : null}
+                        {!p.selectedStages.includes(5) && p.pipelineStage <= 6 ? (
+                          <span><strong>tanpa finishing</strong>{p.selectedStages.includes(6) ? " — selesai cetak langsung Pond" : ""} • </span>
+                        ) : null}
+                        {!p.selectedStages.includes(6) && p.pipelineStage >= 5 && p.pipelineStage <= 8 ? (
+                          <span><strong>tanpa Pond</strong> • </span>
                         ) : null}
                         {p.spkNo ? `${p.spkNo} • ` : ""}
                         {p.agingDays !== null && p.pipelineStage < 9

@@ -12,7 +12,7 @@ import * as schema from "@/db/schema";
 import { getSessionUser } from "@/lib/auth";
 import { isFullAccessRole } from "@/lib/rbac";
 import { PipelinePanel } from "./PipelinePanel";
-import { stageLabel } from "@/lib/pipeline";
+import { isCetakProcess, isPondProcess, stageLabel } from "@/lib/pipeline";
 
 const STAGE_OPTIONS = ["dikirim", "diterima", "dikerjakan", "selesai", "lanjut"] as const;
 
@@ -49,6 +49,16 @@ export default async function PoDetailPage({
       users = rows.filter((u) => u.active).map((u) => ({ name: u.name, username: u.username, role: u.role }));
     } catch { /* pakai bawaan */ }
   }
+  // Pilihan tahap vendor hanya tahapan yang dicentang sejak PO;
+  // finishing hanya kepingan rencana (vendor ditentukan belakangan).
+  const processesDilalui = processes.filter((x) => {
+    const n = isCetakProcess(x.name) ? 4 : isPondProcess(x.name) ? 6 : 5;
+    if (!detail.selectedStages.includes(n)) return false;
+    if (n === 5 && detail.finishingPlan.length > 0) {
+      return detail.finishingPlan.some((f) => f.toLowerCase() === x.name.toLowerCase());
+    }
+    return true;
+  });
   const links = vendors.flatMap((v) =>
     v.processes.map((p) => ({
       processId: processes.find((x) => x.name === p.name)?.id ?? 0,
@@ -127,11 +137,11 @@ export default async function PoDetailPage({
               <InputPopup
                 buttonLabel="+ Tambah tahap vendor"
                 title="Tambah / sisipkan tahap vendor"
-                sub="Tahapan ditentukan Koordinator Vendor. Cetak dan Pond selalu ada, proses lain boleh ditambah atau dilewati sesuai produk. Pilihan vendor hanya menampilkan vendor yang bisa mengerjakan proses itu."
+                sub="Tahapan mengikuti centangan sejak PO; kepingan finishing sesuai pilihan sejak PO, vendornya ditentukan Koordinator Vendor di sini. Pilihan vendor hanya menampilkan vendor yang bisa mengerjakan proses itu."
                 submitLabel="Tambah tahap"
                 action={addStage}
               >
-                <AddStageFields poId={detail.id} processes={processes} links={links} />
+                <AddStageFields poId={detail.id} processes={processesDilalui} links={links} />
               </InputPopup>
             ) : undefined
           }

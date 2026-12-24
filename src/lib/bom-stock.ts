@@ -36,7 +36,8 @@ export function confirmationQueue(pos: PoView[]): PoView[] {
   return pos
     .filter(
       (p) =>
-        (!materialReady(p.materialStatus) && p.pipelineStage <= 2) || p.bomShortages.length > 0,
+        p.selectedStages.includes(2) &&
+        ((!materialReady(p.materialStatus) && p.pipelineStage <= 2) || p.bomShortages.length > 0),
     )
     .sort(
       (a, b) =>
