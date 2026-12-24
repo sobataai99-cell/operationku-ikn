@@ -128,12 +128,12 @@ export default async function BillOfMaterialPage() {
                           <div key={l.item.materialId} className="mb-1.5 last:mb-0">
                             <strong>{l.item.material}</strong> — kebutuhan {need.toLocaleString("id-ID")} {l.item.unit}
                             <span className="block text-slate-600">
-                              {l.positions.length === 0 ? (
+                              {l.positions.every((x) => x.qty <= 0) ? (
                                 "Tidak ada stok di posisi mana pun."
                               ) : (
                                 <>
-                                  {l.positions.map((x, i) => (
-                                    <span key={x.vendor || "gudang"} className={x.qty === 0 ? "opacity-45" : ""}>
+                                  {l.positions.filter((x) => x.qty > 0).map((x, i) => (
+                                    <span key={x.vendor || "gudang"}>
                                       {i > 0 && " • "}
                                       {x.vendor ? (
                                         <>Di Vendor <strong>{x.vendor}</strong> {x.qty.toLocaleString("id-ID")}</>

@@ -36,7 +36,7 @@ export default async function DaftarBahanPage({
   const stockOf = (materialId: number) => positions.filter((x) => x.materialId === materialId).reduce((s, x) => s + x.qty, 0);
   const totalStock = positions.reduce((s, x) => s + x.qty, 0);
   const totalValue = materials.reduce((s, m) => s + m.totalValue, 0);
-  const vendorNames = [...new Set(positions.map((x) => x.vendor).filter(Boolean))].sort();
+  const vendorNames = [...new Set(positions.filter((x) => x.qty > 0).map((x) => x.vendor).filter(Boolean))].sort();
   const byVendor = params.tampilan === "vendor";
 
   const q = (params.q ?? "").trim().toLowerCase();
@@ -67,6 +67,7 @@ export default async function DaftarBahanPage({
   const shownIds = new Set(shownMaterials.map((m) => m.id));
   const groupMap = new Map<string, { vendor: string; items: { materialId: number; material: string; unit: string; qty: number }[] }>();
   for (const x of positions) {
+    if (x.qty <= 0) continue; // posisi 0 tidak ditampilkan (Amir 2026-12-25)
     if (!shownIds.has(x.materialId)) continue;
     if (posisi === "gudang" && x.vendor !== "") continue;
     if (posisi && posisi !== "gudang" && x.vendor !== posisi) continue;
@@ -96,6 +97,16 @@ export default async function DaftarBahanPage({
     .filter((m) => m.qty < 1000)
     .sort((a, b) => a.qty - b.qty);
   const poProses = pos.filter((p) => p.purchasingStatus === "dipesan").length;
+
+  // Tanda posisi/legenda mengikuti posisi yang tampil (qty > 0 saja).
+  const legendPositions = positions.filter(
+    (x) =>
+      x.qty > 0 &&
+      shownIds.has(x.materialId) &&
+      (posisi === "" || (posisi === "gudang" ? x.vendor === "" : x.vendor === posisi)),
+  );
+  const legendGudang = legendPositions.some((x) => x.vendor === "");
+  const legendVendors = [...new Set(legendPositions.map((x) => x.vendor).filter(Boolean))].sort();
 
   const modeHref = (mode: string) => {
     const sp = new URLSearchParams();
@@ -225,13 +236,15 @@ export default async function DaftarBahanPage({
         <CardHeader color="blue" title={byVendor ? "Stok Bahan dan Peralatan — per Posisi / Vendor" : "Stok Bahan dan Peralatan"} />
         <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 px-3 pt-2 text-[11.5px] text-slate-500">
           <span><strong className="text-slate-600">Tanda posisi:</strong></span>
+          {legendGudang && (
           <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
             <span className="inline-flex h-[18px] w-[18px] items-center justify-center rounded-[5px] text-white" style={{ background: positionColor("").bg }}>
               <svg viewBox="0 0 24 24" aria-hidden="true" className="h-[13px] w-[13px] fill-current"><path d="M3 21V9.5L12 3l9 6.5V21h-6.5v-7h-5v7H3zm9-13.2L5.5 11v8h1.8v-6.2h9.4V19h1.8v-8L12 7.8z" /></svg>
             </span>
             Gudang
           </span>
-          {vendorNames.map((v) => (
+          )}
+          {legendVendors.map((v) => (
             <span key={v} className="inline-flex items-center gap-1.5 whitespace-nowrap">
               <span className="inline-flex h-[18px] w-[18px] items-center justify-center rounded-[5px] text-[8.5px] font-extrabold text-white" style={{ background: positionColor(v).bg }}>
                 {vendorInitials(v)}
@@ -255,7 +268,7 @@ export default async function DaftarBahanPage({
             <tbody>
               {shownMaterials.map((m) => {
                 const mine = positions
-                  .filter((x) => x.materialId === m.id)
+                  .filter((x) => x.materialId === m.id && x.qty > 0)
                   .sort((a, b) => (a.vendor === "" ? -1 : b.vendor === "" ? 1 : a.vendor.localeCompare(b.vendor, "id")));
                 return (
                   <tr key={m.sku} className="border-b border-slate-100 align-top hover:bg-blue-50/60">
@@ -273,7 +286,7 @@ export default async function DaftarBahanPage({
                           return (
                             <span
                               key={x.vendor || "gudang"}
-                              className={`flex items-center gap-1.5 rounded-r-lg border-l-4 py-0.5 pr-2 pl-1.5 text-xs leading-tight ${x.qty === 0 ? "opacity-45" : ""}`}
+                              className="flex items-center gap-1.5 rounded-r-lg border-l-4 py-0.5 pr-2 pl-1.5 text-xs leading-tight"
                               style={{ background: c.soft, borderLeftColor: c.bg }}
                               title={x.vendor ? `Di Vendor ${x.vendor}` : "Gudang"}
                             >
@@ -317,7 +330,7 @@ export default async function DaftarBahanPage({
               {groups.map((g) => {
                 const c = positionColor(g.vendor);
                 const total = g.items.reduce((s, x) => s + x.qty, 0);
-                const jenis = g.items.filter((x) => x.qty > 0).length;
+                const jenis = g.items.length;
                 return (
                   <tr key={g.vendor || "gudang"} className="border-b border-slate-100 align-top hover:bg-blue-50/60">
                     <td className={td}>
@@ -340,7 +353,7 @@ export default async function DaftarBahanPage({
                         {g.items.map((x) => (
                           <span
                             key={x.materialId}
-                            className={`flex items-center gap-1.5 rounded-r-lg border-l-4 py-0.5 pr-2 pl-1.5 text-xs leading-tight ${x.qty === 0 ? "opacity-45" : ""}`}
+                            className="flex items-center gap-1.5 rounded-r-lg border-l-4 py-0.5 pr-2 pl-1.5 text-xs leading-tight"
                             style={{ background: c.soft, borderLeftColor: c.bg }}
                           >
                             <span><strong>{x.material}</strong></span>

@@ -31,17 +31,23 @@ async function Shell({ children }: { children: React.ReactNode }) {
     if (pathname && pathname !== "/login") redirect("/login");
     return <main>{children}</main>;
   }
+  const pathname = (await headers()).get("x-pathname") ?? "";
+  const isPo = pathname === "/po" || pathname.startsWith("/po/");
+  // Lebar wadah (Amir 2026-12-25): full ternyata tidak enak. Pesanan
+  // (PO) sedikit di bawah full — maks 1360px supaya kolom Tahapan
+  // Terakhir lega dan label Selesai tidak terpotong. Halaman lain
+  // kembali ke ukuran semula tetapi sedikit lebih besar: max-w-7xl
+  // (1280px, semula max-w-6xl 1152px). Padding sisi 22px PC / 12px
+  // HP; di HP lebar maks tidak mengikat, tampilan sama seperti semula.
+  const widthCls = isPo ? "max-w-[1360px]" : "max-w-7xl";
   return (
     <>
       <Suspense fallback={<SidebarSkeleton />}>
         <SidebarLoader />
       </Suspense>
       <div className="pb-16 lg:pb-0 lg:pl-64">
-        {/* Wadah isi full selebar area kanan menu seperti pratinjau
-            (Amir 2026-12-25 pilihan 1): tanpa lebar maksimum, padding
-            sisi 22px PC / 12px HP persis .main pratinjau. */}
-        <main className="w-full px-3 pt-3.5 pb-8 sm:px-[22px] sm:pt-5 sm:pb-10">{children}</main>
-        <footer className="w-full px-3 pb-8 text-xs leading-relaxed text-slate-400 sm:px-[22px]">
+        <main className={`mx-auto w-full px-3 pt-3.5 pb-8 sm:px-[22px] sm:pt-5 sm:pb-10 ${widthCls}`}>{children}</main>
+        <footer className={`mx-auto w-full px-3 pb-8 text-xs leading-relaxed text-slate-400 sm:px-[22px] ${widthCls}`}>
           OperationKu untuk IKN (percetakan box). Kledo tetap mengurus uang dan stok secara resmi;
           OperationKu melengkapinya dari sudut produksi. Data contoh awal ditandai sebagai contoh —
           ganti dengan data asli IKN saat sinkron Kledo tersambung. Vendor tidak punya akses.
