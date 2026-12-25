@@ -8,7 +8,7 @@ import { hasDb } from "@/db";
 import { can, moduleLevel } from "@/lib/rbac";
 import { PoInputButtons } from "./PoPopups";
 import { PipelineMarker } from "@/components/PipelineMarker";
-import { PHASES, HOLDER_OPTIONS, PIPELINE_STAGES, phaseByKey } from "@/lib/pipeline";
+import { PIPELINE_STAGES } from "@/lib/pipeline";
 import { loadLatestSync, formatSyncTimeWib } from "@/lib/sync-log";
 
 /**
@@ -52,7 +52,7 @@ function deadlineLabel(p: PoView, today: string): { text: string; cls: string } 
 export default async function PoListPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; sort?: string; dir?: string; perPage?: string; page?: string; fase?: string; penanggung?: string; tahapan?: string; pic?: string }>;
+  searchParams: Promise<{ q?: string; sort?: string; dir?: string; perPage?: string; page?: string; tahapan?: string; status?: string }>;
 }) {
   const params = await searchParams;
   const [pos, sync, processes] = await Promise.all([loadPos(), loadLatestSync("po"), loadProcesses()]);
@@ -63,11 +63,11 @@ export default async function PoListPage({
   const today = todayIso();
 
   const q = (params.q ?? "").trim().toLowerCase();
-  const fase = phaseByKey(params.fase ?? "");
-  const penanggung = HOLDER_OPTIONS.some((h) => h.key === params.penanggung) ? (params.penanggung as string) : "";
   const tahapan = PIPELINE_STAGES.some((s) => String(s.n) === params.tahapan) ? params.tahapan! : "";
-  const picOptions = [...new Set(pos.map((p) => p.pipelineHolder).filter(Boolean))].sort();
-  const pic = picOptions.includes(params.pic ?? "") ? params.pic! : "";
+  // Filter status PO (Amir 2026-12-25) menggantikan filter PIC:
+  // PO Aktif (default, belum Selesai) / PO Selesai / All PO.
+  // Tautan lama ?penanggung= / ?pic= diabaikan, diarahkan ke PO Aktif.
+  const status = params.status === "selesai" || params.status === "all" ? params.status : "aktif";
   const sort: SortKey = SORT_KEYS.includes(params.sort as SortKey) ? (params.sort as SortKey) : "deadline";
   const dir = params.dir === "desc" ? "desc" : "asc";
   const perPage = PER_PAGE_OPTIONS.includes(params.perPage as (typeof PER_PAGE_OPTIONS)[number])
@@ -76,10 +76,9 @@ export default async function PoListPage({
   const pageNum = Math.max(1, Number(params.page) || 1);
 
   const filtered = pos.filter((p) => {
-    if (fase && !(fase.stages as readonly number[]).includes(p.pipelineStage)) return false;
-    if (penanggung && p.queue?.holderKey !== penanggung) return false;
+    if (status === "aktif" && p.pipelineStage >= 9) return false;
+    if (status === "selesai" && p.pipelineStage < 9) return false;
     if (tahapan && p.pipelineStage !== Number(tahapan)) return false;
-    if (pic && p.pipelineHolder !== pic) return false;
     if (q) return (p.id + " " + p.kledoNo + " " + p.customer + " " + p.product + " " + p.currentVendor).toLowerCase().includes(q);
     return true;
   });
@@ -96,6 +95,10 @@ export default async function PoListPage({
   function urlWith(changes: Record<string, string | undefined>, keepPage = false): string {
     const qs = new URLSearchParams();
     for (const [k, v] of Object.entries(params)) if (v && k !== "page") qs.set(k, v);
+    qs.delete("penanggung");
+    qs.delete("pic");
+    qs.delete("fase");
+    if (status !== "aktif") qs.set("status", status); else qs.delete("status");
     if (keepPage && params.page) qs.set("page", params.page);
     for (const [k, v] of Object.entries(changes)) {
       if (v === undefined || v === "") qs.delete(k);
@@ -106,7 +109,7 @@ export default async function PoListPage({
   }
 
   const head = (label: string, key: SortKey, className = "") => (
-    <SortHeader label={label} sortKey={key} sort={sort} dir={dir} basePath="/po" params={params} className={className} />
+    <SortHeader label={label} sortKey={key} sort={sort} dir={dir} basePath="/po" params={Object.fromEntries(Object.entries({ ...params, status: status === "aktif" ? undefined : status }).filter(([k]) => k !== "penanggung" && k !== "pic" && k !== "fase"))} className={className} />
   );
 
   return (
@@ -158,20 +161,11 @@ export default async function PoListPage({
               ))}
             </AutoSelect>
           </Field>
-          <Field label="PIC">
-            <AutoSelect name="pic" defaultValue={pic} className={inputCls}>
-              <option value="">Semua PIC</option>
-              {picOptions.map((x) => (
-                <option key={x} value={x}>{x}</option>
-              ))}
-            </AutoSelect>
-          </Field>
-          <Field label="Fase">
-            <AutoSelect name="fase" defaultValue={fase?.key ?? ""} className={inputCls}>
-              <option value="">Semua fase</option>
-              {PHASES.map((f) => (
-                <option key={f.key} value={f.key}>{f.label}</option>
-              ))}
+          <Field label="Status PO">
+            <AutoSelect name="status" defaultValue={status} className={inputCls}>
+              <option value="aktif">PO Aktif</option>
+              <option value="selesai">PO Selesai</option>
+              <option value="all">All PO</option>
             </AutoSelect>
           </Field>
           <Field label="Per halaman">
@@ -183,8 +177,6 @@ export default async function PoListPage({
               <option value="semua">Semua</option>
             </AutoSelect>
           </Field>
-          <a href="/po" className={resetBtnCls}>Reset</a>
-          <span className="self-center text-xs font-semibold text-blue-800">{total} PO • urut deadline terdekat</span>
         </form>
       </div>
 
