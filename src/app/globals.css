@@ -25,9 +25,18 @@ body {
 select:has(> option[value=""]:checked) { color: #94a3b8; }
 select option { color: #0f1930; }
 
-/* Header tabel: lebih besar 2pt, bold hitam, jangan abu-abu (Amir 2026-12-25). */
+/* Tabel: garis kotak rapi tegas seperti pratinjau (Amir 2026-12-25) —
+   semua sel berbingkai 1px #e2e8f0, header lebih besar 2pt bold hitam. */
+table {
+  border-collapse: collapse;
+}
+th,
+td {
+  border: 1px solid #e2e8f0;
+}
 thead th {
   font-size: 15px;
   font-weight: 700;
   color: #000;
+  background: #f8fafc;
 }

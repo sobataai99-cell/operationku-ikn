@@ -200,7 +200,7 @@ export default async function PoListPage({
           .po-pantau table, .po-pantau tbody { display: block; min-width: 0; width: 100%; }
           .po-pantau thead { display: none; }
           .po-pantau tbody tr { display: grid; grid-template-columns: minmax(0,1.15fr) minmax(0,.85fr); gap: 1px 10px; background: #fff; border: 1px solid #cbd5e1; border-radius: 12px; box-shadow: 0 2px 8px rgba(15,23,42,0.12); padding: 11px 12px; margin-bottom: 10px; width: 100%; }
-          .po-pantau td { display: block; width: auto !important; padding: 1px 0; border-bottom: 0; min-width: 0; overflow-wrap: break-word; }
+          .po-pantau td { display: block; width: auto !important; padding: 1px 0; border: 0; min-width: 0; overflow-wrap: break-word; }
           .po-pantau td:nth-child(1) { grid-column: 1; grid-row: 1; }
           .po-pantau td:nth-child(6) { grid-column: 2; grid-row: 1; text-align: right; }
           .po-pantau td:nth-child(2) { grid-column: 1; grid-row: 2; }
