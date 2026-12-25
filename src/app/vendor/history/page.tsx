@@ -28,7 +28,7 @@ type Row = {
   invoiceAmount: number;
 };
 
-const th = "px-3 py-2 font-semibold";
+const th = "px-3 py-2 text-[15px] font-bold text-black";
 const td = "px-3 py-2";
 
 function bulanLabel(ym: string): string {
@@ -143,7 +143,7 @@ export default async function VendorHistoryPage({
           <div className="overflow-x-auto">
             <table className="w-full min-w-[760px] text-left text-sm">
               <thead>
-                <tr className="border-b border-slate-200 bg-slate-50 text-xs tracking-wide text-slate-500 uppercase">
+                <tr className="border-b border-slate-200 bg-slate-50 text-[15px] font-bold tracking-wide text-black uppercase">
                   <th className={th}>Vendor</th>
                   <th className={th}>Pekerjaan Selesai</th>
                   <th className={th}>Total PO</th>
@@ -207,7 +207,7 @@ export default async function VendorHistoryPage({
             <div className="overflow-x-auto">
               <table className="w-full min-w-[760px] text-left text-sm">
                 <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50 text-xs tracking-wide text-slate-500 uppercase">
+                  <tr className="border-b border-slate-200 bg-slate-50 text-[15px] font-bold tracking-wide text-black uppercase">
                     <th className={th}>PO</th>
                     <th className={th}>Proses</th>
                     <th className={th}>Tanggal Masuk</th>

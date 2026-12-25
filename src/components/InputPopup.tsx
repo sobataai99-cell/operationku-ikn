@@ -18,6 +18,8 @@ import { useRouter } from "next/navigation";
 
 const btnOrange =
   "shrink-0 rounded-lg bg-gradient-to-r from-[#f97316] to-[#ea580c] px-3 py-1.5 text-xs font-bold whitespace-nowrap text-white shadow-[0_2px_8px_rgba(234,88,12,0.4)] hover:from-[#ea580c] hover:to-[#c2410c] sm:px-3.5 sm:text-sm";
+const btnBlue =
+  "shrink-0 rounded-lg bg-gradient-to-r from-[#1d4ed8] to-[#1e40af] px-3 py-1.5 text-xs font-bold whitespace-nowrap text-white shadow-[0_2px_8px_rgba(29,78,216,0.4)] hover:from-[#1e40af] hover:to-[#1e3a8a] sm:px-3.5 sm:text-sm";
 const btnGhost =
   "shrink-0 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold whitespace-nowrap text-slate-700 hover:bg-slate-50 sm:px-3.5 sm:text-sm";
 const btnSmall =
@@ -39,7 +41,7 @@ export function InputPopup({
   submitLabel?: string;
   action: (fd: FormData) => Promise<{ ok: boolean; error?: string; message?: string } | void>;
   children: ReactNode;
-  variant?: "orange" | "ghost" | "small";
+  variant?: "orange" | "blue" | "ghost" | "small";
   gridClassName?: string;
 }) {
   const router = useRouter();
@@ -96,7 +98,7 @@ export function InputPopup({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className={variant === "orange" ? btnOrange : variant === "ghost" ? btnGhost : btnSmall}
+        className={variant === "orange" ? btnOrange : variant === "blue" ? btnBlue : variant === "ghost" ? btnGhost : btnSmall}
       >
         {buttonLabel}
       </button>

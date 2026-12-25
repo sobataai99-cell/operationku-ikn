@@ -219,7 +219,7 @@ export default async function PoListPage({
         <div className="po-pantau-wrap overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead>
-              <tr className="border-b border-slate-200 bg-slate-50 text-xs tracking-wide text-slate-500 uppercase">
+              <tr className="border-b border-slate-200 bg-slate-50 text-[15px] font-bold tracking-wide text-black uppercase">
                 {head("No. SO (Kledo) / PO", "so")}
                 {head("Produk", "produk")}
                 {head("Pelanggan", "pelanggan")}

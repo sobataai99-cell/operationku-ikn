@@ -19,7 +19,7 @@ import * as schema from "@/db/schema";
  */
 
 export type SyncSource = "kledo" | "impor-file";
-export type SyncKind = "po" | "invoice-vendor";
+export type SyncKind = "po" | "invoice-vendor" | "bahan";
 
 export type SyncLogEntry = {
   source: SyncSource;

@@ -378,13 +378,13 @@ export function PoInputButtons({
                     <div className="overflow-x-auto">
                       <table className="w-full text-left text-xs">
                         <thead>
-                          <tr className="border-b border-slate-200 text-slate-500">
-                            <th className="px-3 py-1.5 font-semibold">Baris</th>
-                            <th className="px-3 py-1.5 font-semibold">Nomor PO</th>
-                            <th className="px-3 py-1.5 font-semibold">Pelanggan</th>
-                            <th className="px-3 py-1.5 font-semibold">Produk</th>
-                            <th className="px-3 py-1.5 font-semibold">Jumlah</th>
-                            <th className="px-3 py-1.5 font-semibold">Keterangan</th>
+                          <tr className="border-b border-slate-200 text-[15px] font-bold text-black">
+                            <th className="px-3 py-1.5 text-[15px] font-bold text-black">Baris</th>
+                            <th className="px-3 py-1.5 text-[15px] font-bold text-black">Nomor PO</th>
+                            <th className="px-3 py-1.5 text-[15px] font-bold text-black">Pelanggan</th>
+                            <th className="px-3 py-1.5 text-[15px] font-bold text-black">Produk</th>
+                            <th className="px-3 py-1.5 text-[15px] font-bold text-black">Jumlah</th>
+                            <th className="px-3 py-1.5 text-[15px] font-bold text-black">Keterangan</th>
                           </tr>
                         </thead>
                         <tbody>

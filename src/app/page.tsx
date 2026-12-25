@@ -308,7 +308,7 @@ export default async function DashboardPage() {
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-b border-slate-200 text-left text-xs text-slate-500 uppercase">
+                <tr className="border-b border-slate-200 text-left text-[15px] font-bold text-black uppercase">
                   <th className="py-2 pr-2">Bahan</th>
                   <th className="py-2 pr-2">Stok</th>
                   <th className="py-2 pr-2">Rata-rata / satuan</th>

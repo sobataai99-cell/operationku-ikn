@@ -78,7 +78,7 @@ export default async function LaporanPage({
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b border-slate-200 bg-slate-50 text-left text-xs text-slate-500 uppercase">
+              <tr className="border-b border-slate-200 bg-slate-50 text-left text-[15px] font-bold text-black uppercase">
                 {head("No. SO / PO", "po")}
                 {head("Produk", "produk")}
                 {head("Pelanggan", "pelanggan")}

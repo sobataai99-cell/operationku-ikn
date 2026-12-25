@@ -129,16 +129,16 @@ export default async function HppPage({
         <div className="overflow-x-auto">
           <table className="w-full min-w-[1080px] text-left text-sm">
             <thead>
-              <tr className="border-b border-slate-200 bg-slate-50 text-xs tracking-wide text-slate-500 uppercase">
+              <tr className="border-b border-slate-200 bg-slate-50 text-[15px] font-bold tracking-wide text-black uppercase">
                 {head("No. SO / PO", "po")}
                 {head("Produk", "produk")}
                 {head("Bahan", "bahan", "text-right")}
                 {head("Proses (invoice vendor)", "proses", "text-right")}
-                <th className="px-3 py-2 text-right font-semibold whitespace-nowrap">Ongkir + lain</th>
+                <th className="px-3 py-2 text-right text-[15px] font-bold text-black whitespace-nowrap">Ongkir + lain</th>
                 {head("Total HPP", "total", "text-right")}
                 {head("Per box", "perbox", "text-right")}
-                <th className="px-3 py-2 font-semibold whitespace-nowrap">Validasi Finance</th>
-                <th className="px-3 py-2 font-semibold whitespace-nowrap">Rincian</th>
+                <th className="px-3 py-2 text-[15px] font-bold text-black whitespace-nowrap">Validasi Finance</th>
+                <th className="px-3 py-2 text-[15px] font-bold text-black whitespace-nowrap">Rincian</th>
               </tr>
             </thead>
             <tbody>
@@ -238,10 +238,10 @@ export default async function HppPage({
                       <div className="overflow-x-auto">
                         <table className="w-full min-w-[640px] text-left text-sm">
                           <thead>
-                            <tr className="border-b border-slate-200 text-xs tracking-wide text-slate-500 uppercase">
-                              <th className="px-3 py-2 font-semibold">Komponen HPP</th>
-                              <th className="px-3 py-2 font-semibold">Sumber</th>
-                              <th className="px-3 py-2 text-right font-semibold">Nilai</th>
+                            <tr className="border-b border-slate-200 text-[15px] font-bold tracking-wide text-black uppercase">
+                              <th className="px-3 py-2 text-[15px] font-bold text-black">Komponen HPP</th>
+                              <th className="px-3 py-2 text-[15px] font-bold text-black">Sumber</th>
+                              <th className="px-3 py-2 text-right text-[15px] font-bold text-black">Nilai</th>
                             </tr>
                           </thead>
                           <tbody>

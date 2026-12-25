@@ -66,9 +66,9 @@ export default async function HakAksesPage({
               <table className="w-full min-w-[880px] border-collapse text-sm">
                 <thead>
                   <tr className="border-b border-slate-200 bg-slate-50/60 text-left">
-                    <th className="px-2 py-2 font-bold text-slate-700">Role</th>
+                    <th className="px-2 py-2 text-[15px] font-bold text-black">Role</th>
                     {MODULES.map((m) => (
-                      <th key={m} className="px-1 py-2 text-xs font-bold text-slate-700">{m}</th>
+                      <th key={m} className="px-1 py-2 text-[15px] font-bold text-black">{m}</th>
                     ))}
                   </tr>
                 </thead>

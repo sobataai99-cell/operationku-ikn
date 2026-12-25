@@ -16,7 +16,7 @@ import { updateMaterial } from "@/app/actions-pisau";
  * data stok yang sama dengan BOM dan Stock — satu sumber, tidak dobel.
  */
 
-const th = "px-3 py-2 font-semibold";
+const th = "px-3 py-2 text-[15px] font-bold text-black";
 const td = "px-3 py-2";
 
 export default async function MasterBahanPage({
@@ -93,7 +93,7 @@ export default async function MasterBahanPage({
         <div className="overflow-x-auto">
           <table className="w-full min-w-[820px] text-left text-sm">
             <thead>
-              <tr className="border-b border-slate-200 bg-slate-50 text-xs tracking-wide text-slate-500 uppercase">
+              <tr className="border-b border-slate-200 bg-slate-50 text-[15px] font-bold tracking-wide text-black uppercase">
                 {head("Bahan", "bahan")}
                 {head("SKU", "sku")}
                 <th className={th}>Satuan</th>

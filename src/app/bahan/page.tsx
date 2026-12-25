@@ -16,7 +16,7 @@ import { AccBomButton, BomButton, PurchasingButton } from "./BomPopups";
  * Kepala + card menempel saat scroll di PC; HP compact.
  */
 
-const th = "px-3 py-2 font-semibold";
+const th = "px-3 py-2 text-[15px] font-bold text-black";
 const td = "px-3 py-2";
 
 export default async function BillOfMaterialPage() {
@@ -77,7 +77,7 @@ export default async function BillOfMaterialPage() {
         <div className="overflow-x-auto">
           <table className="w-full min-w-[860px] text-left text-sm">
             <thead>
-              <tr className="border-b border-slate-200 bg-slate-50 text-xs tracking-wide text-slate-500 uppercase">
+              <tr className="border-b border-slate-200 bg-slate-50 text-[15px] font-bold tracking-wide text-black uppercase">
                 <th className={th}>PO</th>
                 <th className={th}>Produk</th>
                 <th className={th}>Daftar BOM</th>

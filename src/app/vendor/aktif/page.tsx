@@ -35,7 +35,7 @@ const statusLabel: Record<string, string> = {
   dikerjakan: "Sedang dikerjakan",
 };
 
-const th = "px-3 py-2 font-semibold";
+const th = "px-3 py-2 text-[15px] font-bold text-black";
 const td = "px-3 py-2";
 
 export default async function VendorAktifPage({
@@ -195,7 +195,7 @@ export default async function VendorAktifPage({
           <div className="overflow-x-auto">
             <table className="w-full min-w-[720px] text-left text-sm">
               <thead>
-                <tr className="border-b border-slate-200 bg-slate-50 text-xs tracking-wide text-slate-500 uppercase">
+                <tr className="border-b border-slate-200 bg-slate-50 text-[15px] font-bold tracking-wide text-black uppercase">
                   {tampil === "vendor" ? (
                     <>
                       {head("Vendor", "vendor")}

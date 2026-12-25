@@ -8,6 +8,8 @@ import { MasterSearch } from "@/components/MasterSearch";
 import { addConsignment, addMaterial, receiveMaterial, useMaterial } from "@/app/actions";
 import { formatDate, rupiah } from "@/lib/format";
 import { menungguBahanChecks, positionColor, vendorInitials } from "@/lib/bom-stock";
+import { loadLatestSync, formatSyncTimeWib } from "@/lib/sync-log";
+import { BahanUploadButton } from "./BahanUploadPopup";
 
 /**
  * BOM dan Stock › Daftar Bahan (Amir 2026-12-25): daftar stok bahan dan
@@ -17,7 +19,7 @@ import { menungguBahanChecks, positionColor, vendorInitials } from "@/lib/bom-st
  * Kepala + filter + card menempel saat scroll di PC; HP compact.
  */
 
-const th = "px-3 py-2 font-semibold";
+const th = "px-3 py-2 text-[15px] font-bold text-black";
 const td = "px-3 py-2";
 
 export default async function DaftarBahanPage({
@@ -26,10 +28,11 @@ export default async function DaftarBahanPage({
   searchParams: Promise<{ q?: string; posisi?: string; sort?: string; dir?: string; tampilan?: string }>;
 }) {
   const params = await searchParams;
-  const [{ materials, consignments, movements, positions }, pos, vendors] = await Promise.all([
+  const [{ materials, consignments, movements, positions }, pos, vendors, sync] = await Promise.all([
     loadMaterials(),
     loadPos(),
     loadVendors(),
+    loadLatestSync("bahan"),
   ]);
   const materialOptions = materials.map((m) => ({ id: m.id, sku: m.sku, name: m.name, unit: m.unit }));
   const vendorOptions = vendors.filter((v) => v.active);
@@ -140,11 +143,13 @@ export default async function DaftarBahanPage({
                 <Link href={modeHref("bahan")} className={modeBtn(!byVendor)}>By Bahan</Link>
                 <Link href={modeHref("vendor")} className={modeBtn(byVendor)}>By Vendor</Link>
               </span>
+              <BahanUploadButton />
               <InputPopup
-                buttonLabel="+ Bahan Baru"
+                buttonLabel="+ Input Bahan Baru"
                 title="Input Bahan Baru"
                 sub="Bahan kertas terdaftar yang dibeli sendiri."
                 action={addMaterial}
+                variant="blue"
               >
                 <Field label="Nama bahan *"><input name="name" required className={inputCls} placeholder="mis. Duplek 350gr" /></Field>
                 <Field label="SKU *"><input name="sku" required className={inputCls} placeholder="mis. DUP-350" /></Field>
@@ -201,6 +206,22 @@ export default async function DaftarBahanPage({
                 <Field label="Catatan"><input name="note" className={inputCls} /></Field>
               </InputPopup>
             </div>
+          </div>
+          <div className="mx-auto mb-2 w-fit max-w-full rounded-xl bg-gradient-to-r from-[#1d4ed8] to-[#1e40af] px-4 py-2 text-center text-[14px] leading-snug font-bold text-white shadow-[0_2px_8px_rgba(29,78,216,0.35)]">
+            {sync.kledo && (!sync.imporFile || sync.kledo.syncedAt >= sync.imporFile.syncedAt) ? (
+              <>
+                Sinkron Kledo: otomatis — terakhir {formatSyncTimeWib(sync.kledo.syncedAt)}
+                {sync.kledo.lastPoNo && <> • bahan terakhir {sync.kledo.lastPoNo}</>}
+              </>
+            ) : sync.imporFile ? (
+              <>
+                Sinkron Kledo: sinkron manual — terakhir {formatSyncTimeWib(sync.imporFile.syncedAt)} •{" "}
+                {sync.imporFile.poCount} posisi stok bahan tersinkron
+                {sync.imporFile.lastPoNo && <> • bahan terakhir {sync.imporFile.lastPoNo}</>}
+              </>
+            ) : (
+              <>Sinkron Kledo: belum pernah sinkron (otomatis belum terhubung).</>
+            )}
           </div>
           <form method="get" className={filterBarCls}>
             {byVendor && <input type="hidden" name="tampilan" value="vendor" />}
@@ -262,7 +283,7 @@ export default async function DaftarBahanPage({
         <div className="overflow-x-auto">
           <table className="w-full min-w-[760px] text-left text-sm">
             <thead>
-              <tr className="border-b border-slate-200 bg-slate-50 text-xs tracking-wide text-slate-500 uppercase">
+              <tr className="border-b border-slate-200 bg-slate-50 text-[15px] font-bold tracking-wide text-black uppercase">
                 {head("Bahan", "bahan")}
                 {head("Total qty stok", "stok")}
                 <th className={th}>Posisi stok di mana saja</th>
@@ -324,7 +345,7 @@ export default async function DaftarBahanPage({
         <div className="overflow-x-auto">
           <table className="w-full min-w-[760px] text-left text-sm">
             <thead>
-              <tr className="border-b border-slate-200 bg-slate-50 text-xs tracking-wide text-slate-500 uppercase">
+              <tr className="border-b border-slate-200 bg-slate-50 text-[15px] font-bold tracking-wide text-black uppercase">
                 <th className={th}>Posisi / Vendor</th>
                 <th className={th}>Bahan di posisi ini</th>
                 <th className={th}>Total qty di posisi ini</th>
@@ -395,7 +416,7 @@ export default async function DaftarBahanPage({
           <div className="overflow-x-auto">
             <table className="w-full min-w-[520px] text-left text-sm">
               <thead>
-                <tr className="border-b border-slate-200 bg-slate-50 text-xs tracking-wide text-slate-500 uppercase">
+                <tr className="border-b border-slate-200 bg-slate-50 text-[15px] font-bold tracking-wide text-black uppercase">
                   <th className={th}>Tanggal</th><th className={th}>Bahan</th><th className={th}>Di Vendor</th>
                   <th className={`${th} text-right`}>Dititip</th><th className={`${th} text-right`}>Terpakai</th><th className={`${th} text-right`}>Sisa</th>
                 </tr>
@@ -423,7 +444,7 @@ export default async function DaftarBahanPage({
           <div className="overflow-x-auto">
             <table className="w-full min-w-[520px] text-left text-sm">
               <thead>
-                <tr className="border-b border-slate-200 bg-slate-50 text-xs tracking-wide text-slate-500 uppercase">
+                <tr className="border-b border-slate-200 bg-slate-50 text-[15px] font-bold tracking-wide text-black uppercase">
                   <th className={th}>Bahan</th><th className={th}>Jenis</th><th className={`${th} text-right`}>Jumlah</th>
                   <th className={`${th} text-right`}>Rata-rata sesudah</th><th className={th}>PO / Catatan</th>
                 </tr>

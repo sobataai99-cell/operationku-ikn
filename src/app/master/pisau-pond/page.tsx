@@ -17,7 +17,7 @@ import { PisauFields } from "@/app/bahan/pisau-pond/PisauFields";
  * Pond — di sana posisi terakhir + riwayat + pindah dipantau.
  */
 
-const th = "px-3 py-2 font-semibold";
+const th = "px-3 py-2 text-[15px] font-bold text-black";
 const td = "px-3 py-2";
 const conditionBadge: Record<string, string> = {
   baik: "bg-emerald-100 text-emerald-800",
@@ -110,7 +110,7 @@ export default async function MasterPisauPondPage({
         <div className="overflow-x-auto">
           <table className="w-full min-w-[860px] text-left text-sm">
             <thead>
-              <tr className="border-b border-slate-200 bg-slate-50 text-xs tracking-wide text-slate-500 uppercase">
+              <tr className="border-b border-slate-200 bg-slate-50 text-[15px] font-bold tracking-wide text-black uppercase">
                 {head("SKU", "sku")}
                 {head("Nama pisau / produk", "nama")}
                 {head("Pelanggan", "pelanggan")}

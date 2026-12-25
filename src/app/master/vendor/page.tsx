@@ -131,14 +131,14 @@ export default async function VendorMasterPage({
         <div className="overflow-x-auto">
           <table className="w-full min-w-[820px] text-left text-sm">
             <thead>
-              <tr className="border-b border-slate-200 bg-slate-50 text-xs tracking-wide text-slate-500 uppercase">
-                <th className="px-3 py-2 font-semibold whitespace-nowrap">Nama Vendor</th>
-                <th className="px-3 py-2 font-semibold whitespace-nowrap">Alamat</th>
-                <th className="px-3 py-2 font-semibold whitespace-nowrap">Nama PIC</th>
-                <th className="px-3 py-2 font-semibold whitespace-nowrap">No PIC</th>
-                <th className="px-3 py-2 font-semibold whitespace-nowrap">Jenis Pekerjaan</th>
-                <th className="px-3 py-2 font-semibold whitespace-nowrap">Status</th>
-                <th className="px-3 py-2 font-semibold whitespace-nowrap">Aksi</th>
+              <tr className="border-b border-slate-200 bg-slate-50 text-[15px] font-bold tracking-wide text-black uppercase">
+                <th className="px-3 py-2 text-[15px] font-bold text-black whitespace-nowrap">Nama Vendor</th>
+                <th className="px-3 py-2 text-[15px] font-bold text-black whitespace-nowrap">Alamat</th>
+                <th className="px-3 py-2 text-[15px] font-bold text-black whitespace-nowrap">Nama PIC</th>
+                <th className="px-3 py-2 text-[15px] font-bold text-black whitespace-nowrap">No PIC</th>
+                <th className="px-3 py-2 text-[15px] font-bold text-black whitespace-nowrap">Jenis Pekerjaan</th>
+                <th className="px-3 py-2 text-[15px] font-bold text-black whitespace-nowrap">Status</th>
+                <th className="px-3 py-2 text-[15px] font-bold text-black whitespace-nowrap">Aksi</th>
               </tr>
             </thead>
             <tbody>

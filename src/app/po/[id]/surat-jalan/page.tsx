@@ -67,7 +67,7 @@ export default async function SuratJalanPage({ params }: { params: Promise<{ id:
 
         <table className="mt-5 w-full text-sm">
           <thead>
-            <tr className="border-b-2 border-slate-900 text-left text-xs tracking-wide text-slate-500 uppercase">
+            <tr className="border-b-2 border-slate-900 text-left text-[15px] font-bold tracking-wide text-black uppercase">
               <th className="py-2 pr-2">Barang</th>
               <th className="py-2 pr-2 text-right">Jumlah</th>
               <th className="py-2">Keterangan</th>

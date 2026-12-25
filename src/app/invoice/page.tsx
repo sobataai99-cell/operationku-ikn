@@ -162,13 +162,13 @@ export default async function InvoicePage({
         <div className="overflow-x-auto">
           <table className="w-full min-w-[900px] text-left text-sm">
             <thead>
-              <tr className="border-b border-slate-200 bg-slate-50 text-xs tracking-wide text-slate-500 uppercase">
+              <tr className="border-b border-slate-200 bg-slate-50 text-[15px] font-bold tracking-wide text-black uppercase">
                 {head("Vendor / proses", "vendor")}
                 {head("Untuk PO", "po")}
                 {head("No. invoice vendor (Kledo)", "invoice")}
                 {head("Nilai", "nilai")}
                 {head("Tanggal", "tanggal")}
-                <th className="px-3 py-2 font-semibold whitespace-nowrap">Status cocok</th>
+                <th className="px-3 py-2 text-[15px] font-bold text-black whitespace-nowrap">Status cocok</th>
                 {head("Status lunas", "status")}
               </tr>
             </thead>

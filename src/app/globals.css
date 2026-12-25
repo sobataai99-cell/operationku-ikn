@@ -24,3 +24,10 @@ body {
    menjadi pilihan di droplist (opsi placeholder hidden+disabled). */
 select:has(> option[value=""]:checked) { color: #94a3b8; }
 select option { color: #0f1930; }
+
+/* Header tabel: lebih besar 2pt, bold hitam, jangan abu-abu (Amir 2026-12-25). */
+thead th {
+  font-size: 15px;
+  font-weight: 700;
+  color: #000;
+}

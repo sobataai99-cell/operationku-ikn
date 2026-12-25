@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-/** Kepala kolom bisa sortir ▲▼ (Amir 2026-12-24) — gaya sama halaman PO. */
+/** Kepala kolom bisa sortir ▲▼ — header tabel 15px bold hitam (Amir 2026-12-25). */
 export function SortHeader({
   label,
   sortKey,
@@ -27,10 +27,10 @@ export function SortHeader({
   qs.set("sort", sortKey);
   qs.set("dir", nextDir);
   return (
-    <th className={`px-3 py-2 font-semibold whitespace-nowrap ${className}`}>
+    <th className={`px-3 py-2 text-[15px] font-bold text-black whitespace-nowrap ${className}`}>
       <Link
         href={`${basePath}?${qs.toString()}`}
-        className={`inline-flex items-center gap-1 hover:text-blue-800 ${active ? "font-bold text-blue-800" : ""}`}
+        className="inline-flex items-center gap-1 font-bold text-black hover:underline"
         title={`Sortir ${label}`}
       >
         {label}
