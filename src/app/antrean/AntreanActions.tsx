@@ -17,10 +17,9 @@ import {
   type PipelineResult,
 } from "@/app/actions-pipeline";
 import { isCetakProcess, isPondProcess } from "@/lib/pipeline";
-import { assignPisauPond } from "@/app/actions-pisau";
-import { pisauConditionLabel } from "@/lib/pisau-pond";
+import { PondVendorPopup, type PondPisauOption } from "./PondVendorPopup";
 
-export type PisauOption = { id: number; sku: string; name: string; positionLabel: string; condition: string };
+export type PisauOption = PondPisauOption;
 
 /**
  * Tombol aksi langsung di kartu Antrean Produksi (Amir 2026-12-24):
@@ -164,12 +163,14 @@ export function AntreanActions({
   user,
   users,
   pisauOptions = [],
+  pondVendors = [],
 }: {
   detail: PoDetail;
   tabKey: string;
   user: AntreanUser;
   users: { name: string; username: string; role: string }[];
   pisauOptions?: PisauOption[];
+  pondVendors?: { id: number; name: string }[];
 }) {
   const pl = detail.pipeline;
   const role = user?.role ?? "";
@@ -242,47 +243,47 @@ export function AntreanActions({
             (tabKey === "cetak" ? cetakStages : tabKey === "pond" ? pondStages : finishingStages).map((s, _i, arr) => (
               <VendorStageButtons key={s.id} detail={detail} stage={s} tabKey={tabKey} banyak={arr.length > 1} />
             ))}
-          {tabKey === "pond" &&
-            can("Koordinator Vendor") &&
-            pondStages.map((s) => (
-              <span key={`pisau-${s.id}`} className="inline-flex flex-wrap items-center gap-2">
-                {s.pisauSku ? (
-                  <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[11px] font-bold text-blue-800">
-                    Pisau {s.pisauSku} • posisi Di Vendor {s.vendor}
-                  </span>
-                ) : (
-                  <span className="text-xs text-slate-500">Pisau pond belum dipilih (tidak wajib).</span>
-                )}
-                <InputPopup
-                  buttonLabel={s.pisauSku ? "Ganti pisau" : "Pilih pisau pond"}
-                  title={`Pisau pond untuk ${detail.kledoNo && detail.kledoNo !== detail.id ? detail.kledoNo : detail.id}`}
-                  sub={`Pisau milik IKN yang dipakai di Vendor ${s.vendor} — posisinya berubah otomatis ke vendor itu dan riwayatnya tercatat. Kosongkan untuk melepas.`}
-                  submitLabel="Simpan pisau"
-                  action={assignPisauPond}
-                  variant="small"
-                  gridClassName="sm:grid-cols-1"
-                >
-                  <input type="hidden" name="stageId" value={s.id} />
-                  <Field label="Pisau pond (SKU)">
-                    <select name="pisauId" defaultValue={s.pisauPondId ?? ""} className={inputCls}>
-                      <option value="">— tanpa pisau tercatat —</option>
-                      {pisauOptions.map((x) => (
-                        <option key={x.id} value={x.id}>
-                          {x.sku} — {x.name} • {x.positionLabel} • {pisauConditionLabel(x.condition)}
-                        </option>
-                      ))}
-                    </select>
-                  </Field>
-                  {pisauOptions.length === 0 && (
-                    <p className="text-xs text-slate-600">
-                      Belum ada pisau terdaftar — daftarkan dulu di Data Master › Pisau Pond.
-                    </p>
+          {tabKey === "pond" && can("Koordinator Vendor") && (
+            <>
+              {pondStages.map((s) => (
+                <span key={`pisau-${s.id}`} className="inline-flex flex-wrap items-center gap-2">
+                  {s.pisauSku ? (
+                    <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[11px] font-bold text-blue-800">
+                      Pisau {s.pisauSku} • posisi Di Vendor {s.vendor}
+                    </span>
+                  ) : (
+                    <span className="text-xs text-slate-500">Pisau pond belum dipilih (tidak wajib).</span>
                   )}
-                </InputPopup>
-              </span>
-            ))}
+                  <PondVendorPopup
+                    poId={poId}
+                    poLabel={detail.kledoNo && detail.kledoNo !== detail.id ? detail.kledoNo : detail.id}
+                    product={detail.product}
+                    customer={detail.customer}
+                    stageId={s.id}
+                    currentVendorId={s.vendorId}
+                    currentPisauId={s.pisauPondId ?? null}
+                    vendors={pondVendors}
+                    pisauOptions={pisauOptions}
+                  />
+                </span>
+              ))}
+              {pondStages.length === 0 && (
+                <PondVendorPopup
+                  poId={poId}
+                  poLabel={detail.kledoNo && detail.kledoNo !== detail.id ? detail.kledoNo : detail.id}
+                  product={detail.product}
+                  customer={detail.customer}
+                  stageId={null}
+                  currentVendorId={null}
+                  currentPisauId={null}
+                  vendors={pondVendors}
+                  pisauOptions={pisauOptions}
+                />
+              )}
+            </>
+          )}
           {can("Koordinator Vendor") &&
-            (tabKey === "cetak" ? cetakStages : tabKey === "pond" ? pondStages : finishingStages).length === 0 && (
+            (tabKey === "cetak" ? cetakStages : tabKey === "pond" ? [1] : finishingStages).length === 0 && (
               <span className="text-xs text-slate-500">
                 Belum ada tahap vendor {tabKey} yang berjalan —{" "}
                 <Link href={`/po/${encodeURIComponent(poId)}`} className="font-semibold text-blue-800 underline">

@@ -203,7 +203,7 @@ export type MaterialView = {
 export type MovementView = {
   materialSku: string;
   material: string;
-  type: "masuk" | "pakai";
+  type: "masuk" | "pakai" | "pindah";
   qty: number;
   unitCost: number;
   avgBefore: number;
@@ -810,7 +810,7 @@ export async function loadMaterials(): Promise<{
         movements: movs.map((m) => ({
           materialSku: mats.find((x) => x.id === m.materialId)?.sku ?? "",
           material: mName(m.materialId),
-          type: m.type as "masuk" | "pakai",
+          type: m.type as "masuk" | "pakai" | "pindah",
           qty: m.qty,
           unitCost: m.unitCost,
           avgBefore: m.avgBefore,

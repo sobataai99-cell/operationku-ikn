@@ -6,7 +6,9 @@ import { db } from "@/db";
 import * as schema from "@/db/schema";
 import { getSessionUser, type SessionUser } from "@/lib/auth";
 import { isFullAccessRole } from "@/lib/rbac";
-import { isPondProcess } from "@/lib/pipeline";
+import { isPondProcess, stageSelected } from "@/lib/pipeline";
+import { nowStampIso } from "@/lib/format";
+import { refreshPipelineStage } from "@/app/actions-pipeline";
 import { PISAU_CONDITIONS } from "@/lib/pisau-pond";
 
 /**
@@ -283,4 +285,128 @@ export async function updateMaterial(formData: FormData): Promise<PisauResult> {
   await db!.update(schema.materials).set({ sku, name, unit }).where(eq(schema.materials.id, id));
   for (const p of ["/master/bahan", "/master", "/bahan"]) revalidatePath(p);
   return { ok: true, message: `Bahan ${name} tersimpan.` };
+}
+
+/**
+ * Tentukan vendor Pond + pisau pond dalam satu pop-up di Antrean Pond
+ * (Amir 2026-12-25): Koordinator Vendor memilih vendor pond, sekaligus
+ * pisau yang dipakai (boleh kosong). Simpan: tahap Pond tercatat ke
+ * vendor itu (dibuat bila belum ada, vendor diganti bila sudah ada),
+ * posisi pisau berubah otomatis ke vendor itu, riwayat perpindahan
+ * terhubung PO. Pisau rusak / sedang dipakai PO lain ditolak server.
+ * Pond selesai pisau tetap di vendor terakhir (tidak diutak-atik).
+ */
+export async function assignPondVendorPisau(formData: FormData): Promise<PisauResult> {
+  const g = await guardPisau();
+  if ("error" in g) return g.error;
+  if (!isFullAccessRole(g.user.role) && g.user.role !== "Koordinator Vendor") {
+    return { ok: false, error: "Vendor pond hanya bisa ditentukan Koordinator Vendor atau Admin/Konsultan Sistem." };
+  }
+  const poId = str(formData.get("poId"));
+  const stageId = Number(formData.get("stageId")) || 0;
+  const vendorId = Number(formData.get("vendorId")) || 0;
+  const pisauId = Number(formData.get("pisauId")) || 0;
+  if (!poId || !vendorId) return { ok: false, error: "PO dan vendor pond wajib dipilih." };
+  const vendorError = await checkPondVendor(vendorId);
+  if (vendorError) return { ok: false, error: vendorError };
+  const poRows = await db!.select().from(schema.pos).where(eq(schema.pos.id, poId)).limit(1);
+  const po = poRows[0];
+  if (!po) return { ok: false, error: "PO tidak ditemukan." };
+  if (!stageSelected(po.selectedStages, 6)) {
+    return { ok: false, error: "PO ini tidak melalui tahapan Pond (tidak dicentang sejak PO)." };
+  }
+  const poLabel = po.kledoNo && po.kledoNo !== poId ? po.kledoNo : poId;
+  const procs = await db!.select().from(schema.processes);
+  const pondProc = procs.find((x) => isPondProcess(x.name));
+  if (!pondProc) return { ok: false, error: "Jenis proses Pond belum terdaftar." };
+
+  // Pisau divalidasi dulu sebelum apa pun diubah.
+  let pisau: typeof schema.pisauPond.$inferSelect | undefined;
+  if (pisauId) {
+    pisau = (await db!.select().from(schema.pisauPond).where(eq(schema.pisauPond.id, pisauId)).limit(1))[0];
+    if (!pisau) return { ok: false, error: "Pisau tidak ditemukan." };
+    if (pisau.condition === "rusak") {
+      return { ok: false, error: `Pisau ${pisau.sku} kondisinya rusak — perbaiki dulu atau pilih pisau lain.` };
+    }
+    const stagesPisau = await db!.select().from(schema.poStages).where(eq(schema.poStages.pisauPondId, pisauId));
+    const busy = stagesPisau.find(
+      (x) => x.id !== stageId && x.poId !== poId && ["dikirim", "diterima", "dikerjakan"].includes(x.status),
+    );
+    if (busy) {
+      return { ok: false, error: `Pisau ${pisau.sku} sedang dipakai PO ${busy.poId} — lepas dulu dari sana.` };
+    }
+  }
+
+  const existingStages = await db!.select().from(schema.poStages).where(eq(schema.poStages.poId, poId));
+  let stage = stageId ? existingStages.find((x) => x.id === stageId) : undefined;
+  if (stageId && !stage) return { ok: false, error: "Tahap pond PO tidak ditemukan." };
+  if (!stage) {
+    stage = existingStages.find(
+      (x) => x.processId === pondProc.id && ["dikirim", "diterima", "dikerjakan"].includes(x.status),
+    );
+  }
+  const vendorLabel = await vendorName(vendorId);
+  let stageDbId: number;
+  if (stage) {
+    stageDbId = stage.id;
+    await db!.update(schema.poStages)
+      .set({ vendorId, pisauPondId: pisauId || null, updatedAt: new Date() })
+      .where(eq(schema.poStages.id, stage.id));
+    if (stage.vendorId !== vendorId) {
+      await db!.insert(schema.poStageEvents).values({
+        poId, stage: 6, stageKey: "pond",
+        event: `Vendor Pond ditentukan: ${vendorLabel.replace(/^Di Vendor /, "")} (SPK didistribusikan)`,
+        fromValue: await vendorName(stage.vendorId), toValue: vendorLabel,
+        actorName: g.user.name, actorRole: g.user.role,
+      });
+    }
+    if (!pisauId && stage.pisauPondId) {
+      const old = (await db!.select().from(schema.pisauPond).where(eq(schema.pisauPond.id, stage.pisauPondId)).limit(1))[0];
+      if (old) {
+        await recordMove(old.id, old.vendorId, old.vendorId, g.user, {
+          poId, stageId: stage.id,
+          note: `Dilepas dari PO ${poLabel} — posisi tetap ${await vendorName(old.vendorId)}`,
+        });
+      }
+    }
+  } else {
+    const seq = existingStages.reduce((m, x) => Math.max(m, x.seq), 0) + 1;
+    const inserted = await db!.insert(schema.poStages).values({
+      poId, seq, processId: pondProc.id, vendorId,
+      pisauPondId: pisauId || null, status: "dikirim", dateIn: nowStampIso(), qtyIn: 0,
+    }).returning({ id: schema.poStages.id });
+    stageDbId = inserted[0].id;
+    await db!.insert(schema.poStageEvents).values({
+      poId, stage: 6, stageKey: "pond",
+      event: `Vendor Pond ditentukan: ${vendorLabel.replace(/^Di Vendor /, "")} (SPK didistribusikan)`,
+      actorName: g.user.name, actorRole: g.user.role,
+    });
+  }
+
+  let pisauPesan = " Tanpa pisau pond tercatat.";
+  if (pisau) {
+    const dariLabel = await vendorName(pisau.vendorId);
+    if (pisau.vendorId !== vendorId) {
+      await db!.update(schema.pisauPond)
+        .set({ vendorId, positionSince: new Date(), updatedAt: new Date() })
+        .where(eq(schema.pisauPond.id, pisau.id));
+    }
+    await recordMove(pisau.id, pisau.vendorId, vendorId, g.user, {
+      poId, stageId: stageDbId,
+      note: `Dipakai PO ${poLabel} di ${vendorLabel}`,
+    });
+    await db!.insert(schema.poStageEvents).values({
+      poId, stage: 6, stageKey: "pond",
+      event: `Pisau pond ${pisau.sku} (${pisau.name}) dipakai di ${vendorLabel}`,
+      actorName: g.user.name, actorRole: g.user.role,
+    });
+    pisauPesan = pisau.vendorId === vendorId
+      ? ` Pisau ${pisau.sku} sudah di ${vendorLabel}.`
+      : ` Pisau ${pisau.sku} perlu dikirim dari ${dariLabel} ke ${vendorLabel} — posisi tercatat ${vendorLabel}.`;
+  }
+  await refreshPipelineStage(poId);
+  revalidatePisau(poId);
+  revalidatePath("/po");
+  revalidatePath("/");
+  return { ok: true, message: `Vendor Pond PO ${poLabel}: ${vendorLabel.replace(/^Di Vendor /, "")}.${pisauPesan}` };
 }

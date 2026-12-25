@@ -13,7 +13,7 @@ import { Card, CardBody, CardHeader, Empty, Field, filterBarCls, inputCls, reset
 import { AutoSearchInput, AutoSelect } from "@/components/AutoFilter";
 import { PipelineMarker } from "@/components/PipelineMarker";
 import { AntreanActions } from "../AntreanActions";
-import { loadPisauPond } from "@/lib/pisau-pond";
+import { loadPisauPond, loadPondVendors } from "@/lib/pisau-pond";
 
 /**
  * Antrean Produksi per sub-menu sidebar (Amir 2026-12-24): Menunggu
@@ -46,7 +46,7 @@ const TAHAP_INFO: Record<string, { head: string; desc: string }> = {
   },
   pond: {
     head: "Pond • PIC Koordinator Vendor, vendor terpantau",
-    desc: "Pond hanya dilalui PO yang mencentangnya sejak Input PO. PIC Koordinator Vendor, vendor pond terpantau siapa; pisau pond milik IKN yang dipakai bisa dipilih dari daftar SKU — posisinya berubah otomatis ke vendor pond itu dan riwayatnya tercatat (tanpa pisau pun alur tetap jalan). Selesai pond PO lanjut ke tahapan berikutnya yang dicentang.",
+    desc: "Pond hanya dilalui PO yang mencentangnya sejak Input PO. PIC Koordinator Vendor menentukan vendor pond sekaligus pisau pond yang dipakai dalam satu pop-up — posisi pisau berubah otomatis ke vendor itu dan riwayatnya tercatat (pisau boleh kosong, alur tetap jalan). Selesai pond PO lanjut ke tahapan berikutnya yang dicentang, pisau tetap di vendor terakhir.",
   },
   "qc-packing": {
     head: "QC & Packing • Petugas QC ditunjuk per PO",
@@ -132,10 +132,14 @@ export default async function AntreanTahapPage({
           id: x.id,
           sku: x.sku,
           name: x.name,
+          customer: x.customer,
+          vendorId: x.vendorId,
           positionLabel: x.positionLabel,
           condition: x.condition,
+          currentPoLabel: x.currentPo?.label ?? "",
         }))
       : [];
+  const pondVendors = tab.key === "pond" ? await loadPondVendors() : [];
   const users = db
     ? (await db.select().from(schema.users).orderBy(asc(schema.users.name))).map((u) => ({
         name: u.name,
@@ -374,7 +378,7 @@ export default async function AntreanTahapPage({
                         {d.stageCount} tahap vendor selesai
                       </p>
                       <div className="mt-2.5 border-t border-slate-200 pt-2.5">
-                        <AntreanActions detail={d} tabKey={tab.key} user={user} users={users} pisauOptions={pisauOptions} />
+                        <AntreanActions detail={d} tabKey={tab.key} user={user} users={users} pisauOptions={pisauOptions} pondVendors={pondVendors} />
                       </div>
                     </article>
                   );

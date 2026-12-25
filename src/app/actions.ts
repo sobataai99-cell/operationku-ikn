@@ -572,27 +572,86 @@ export async function useMaterial(formData: FormData): Promise<ActionResult> {
   }
 }
 
-/** Titip bahan ke vendor. Titipan bukan pembelian baru — stok tidak berubah. */
-export async function addConsignment(formData: FormData): Promise<ActionResult> {
+/**
+ * Pindah Lokasi (Amir 2026-12-25): memindah stok yang sudah ada antar
+ * lokasi — Gudang <-> Di Vendor, atau antar vendor. Bahan Masuk sudah
+ * langsung memilih tujuan; ini hanya perpindahan saldo posisi yang
+ * sama, total stok tidak berubah, pergerakan + riwayat titipan
+ * mengikuti. Server menolak asal = tujuan dan qty melebihi tersedia.
+ */
+export async function moveMaterialLocation(formData: FormData): Promise<ActionResult> {
   if (!db) return noDb();
   const sku = str(formData.get("sku"));
-  const vendorId = num(formData.get("vendorId"));
+  const fromVendorId = num(formData.get("fromVendorId")) || null;
+  const toVendorId = num(formData.get("toVendorId")) || null;
   const qty = num(formData.get("qty"));
-  const date = str(formData.get("date")) || todayIso();
-  if (!sku || !vendorId || qty <= 0) return { ok: false, error: "Bahan, vendor, dan jumlah titip wajib diisi." };
+  const note = str(formData.get("note"));
+  if (!sku || qty <= 0) return { ok: false, error: "Bahan dan qty dipindah wajib diisi." };
+  if (fromVendorId === toVendorId) {
+    return { ok: false, error: "Lokasi tujuan tidak boleh sama dengan lokasi asal." };
+  }
   try {
     const rows = await db.select().from(schema.materials).where(eq(schema.materials.sku, sku)).limit(1);
-    if (rows.length === 0) return { ok: false, error: `Bahan ${sku} tidak ditemukan.` };
-    if (!(await adjustPosition(rows[0].id, null, -qty))) {
-      return { ok: false, error: "Stok di Gudang tidak cukup untuk dititipkan sebanyak itu." };
+    const m = rows[0];
+    if (!m) return { ok: false, error: `Bahan ${sku} tidak ditemukan di master Bahan.` };
+    const vendorName = async (id: number | null) => {
+      if (!id) return "Gudang";
+      const v = (await db!.select().from(schema.vendors).where(eq(schema.vendors.id, id)).limit(1))[0];
+      if (!v || !v.active) throw new Error("Vendor lokasi tidak ditemukan / tidak aktif.");
+      return `Di Vendor ${v.name}`;
+    };
+    const fromName = await vendorName(fromVendorId);
+    const toName = await vendorName(toVendorId);
+    const posRows = await db.select().from(schema.materialStockPositions)
+      .where(and(eq(schema.materialStockPositions.materialId, m.id),
+        eq(schema.materialStockPositions.positionKey, fromVendorId ? `vendor:${fromVendorId}` : "gudang"))).limit(1);
+    const tersedia = posRows[0]?.qty ?? 0;
+    if (qty > tersedia) {
+      return { ok: false, error: `Qty dipindah melebihi stok tersedia di ${fromName}: tersedia ${tersedia.toLocaleString("id-ID")} ${m.unit}, diminta ${qty.toLocaleString("id-ID")} ${m.unit}.` };
     }
-    await adjustPosition(rows[0].id, vendorId, qty);
-    await db.insert(schema.consignments).values({ materialId: rows[0].id, vendorId, qtyTitip: qty, qtyTerpakai: 0, date, note: str(formData.get("note")) });
+    if (!(await adjustPosition(m.id, fromVendorId, -qty))) {
+      return { ok: false, error: `Stok di ${fromName} tidak cukup untuk dipindah sebanyak itu.` };
+    }
+    await adjustPosition(m.id, toVendorId, qty);
+    // Riwayat titipan mengikuti saldo Di Vendor: tujuan vendor bertambah
+    // catatan titipan; asal vendor sisa titipannya berkurang (FIFO).
+    if (toVendorId) {
+      await db.insert(schema.consignments).values({
+        materialId: m.id, vendorId: toVendorId, qtyTitip: qty, qtyTerpakai: 0,
+        date: todayIso(), note: note || `Pindah lokasi dari ${fromName}`,
+      });
+    }
+    if (fromVendorId) {
+      const cons = await db.select().from(schema.consignments)
+        .where(and(eq(schema.consignments.materialId, m.id), eq(schema.consignments.vendorId, fromVendorId)))
+        .orderBy(asc(schema.consignments.id));
+      let remaining = qty;
+      for (const c of cons) {
+        if (remaining <= 0) break;
+        const sisa = c.qtyTitip - c.qtyTerpakai;
+        if (sisa <= 0) continue;
+        const take = Math.min(sisa, remaining);
+        await db.update(schema.consignments).set({ qtyTerpakai: c.qtyTerpakai + take }).where(eq(schema.consignments.id, c.id));
+        remaining -= take;
+      }
+    }
+    await db.insert(schema.materialMovements).values({
+      materialId: m.id, type: "pindah", qty, unitCost: m.avgCost,
+      avgBefore: m.avgCost, avgAfter: m.avgCost,
+      qtyBefore: m.qtyOnHand, qtyAfter: m.qtyOnHand,
+      vendorId: toVendorId,
+      note: [`Pindah lokasi: ${fromName} → ${toName}`, note].filter(Boolean).join(" • "),
+    });
     revalidatePath("/bahan");
-  revalidatePath("/bahan/daftar");
-    return { ok: true };
+    revalidatePath("/bahan/daftar");
+    revalidatePath("/");
+    const fmt = (n: number) => n.toLocaleString("id-ID");
+    return {
+      ok: true,
+      message: `Pindah lokasi tercatat: ${fmt(qty)} ${m.unit} ${m.name} dari ${fromName} ke ${toName}. Sisa di ${fromName}: ${fmt(tersedia - qty)} ${m.unit}. Total stok tidak berubah.`,
+    };
   } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : "Gagal mencatat titipan" };
+    return { ok: false, error: e instanceof Error ? e.message : "Gagal mencatat pindah lokasi" };
   }
 }
 

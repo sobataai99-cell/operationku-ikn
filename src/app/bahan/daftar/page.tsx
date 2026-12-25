@@ -5,7 +5,8 @@ import { AutoSearchInput, AutoSelect } from "@/components/AutoFilter";
 import { SortHeader, sortRows } from "@/components/SortHeader";
 import { InputPopup } from "@/components/InputPopup";
 import { MasterSearch } from "@/components/MasterSearch";
-import { addConsignment, addMaterial, receiveMaterial, useMaterial } from "@/app/actions";
+import { addMaterial, receiveMaterial, useMaterial } from "@/app/actions";
+import { PindahLokasiPopup } from "./PindahLokasiPopup";
 import { formatDate, rupiah } from "@/lib/format";
 import { menungguBahanChecks, positionColor, vendorInitials } from "@/lib/bom-stock";
 import { loadLatestSync, formatSyncTimeWib } from "@/lib/sync-log";
@@ -124,7 +125,7 @@ export default async function DaftarBahanPage({
     return qs ? `/bahan/daftar?${qs}` : "/bahan/daftar";
   };
   const modeBtn = (active: boolean) =>
-    `rounded-lg px-3 py-1.5 text-sm font-bold whitespace-nowrap ${active ? "bg-blue-800 text-white" : "text-slate-600 hover:bg-white"}`;
+    `rounded-lg px-3 py-1.5 text-sm font-bold whitespace-nowrap ${active ? "bg-white text-blue-800" : "text-white/85 hover:bg-white/15"}`;
 
   return (
     <div>
@@ -134,15 +135,11 @@ export default async function DaftarBahanPage({
             <div className="min-w-0">
               <h1 className="text-xl font-bold tracking-tight text-slate-900">Daftar Bahan</h1>
               <p className="mt-0.5 max-w-3xl text-xs leading-relaxed text-slate-600">
-                Daftar stok bahan dan peralatan beserta posisinya — di Gudang dan di vendor mana saja. Peralatan pisau
-                pond dipantau di sub-menu <strong>Pisau Pond</strong>.
+                Stok bahan &amp; peralatan di Gudang dan di vendor — pisau pond di sub-menu <strong>Pisau Pond</strong>.
               </p>
             </div>
             <div className="ml-auto flex shrink-0 flex-wrap gap-2">
-              <span className="inline-flex items-center gap-1 rounded-xl bg-slate-200/80 p-1">
-                <Link href={modeHref("bahan")} className={modeBtn(!byVendor)}>By Bahan</Link>
-                <Link href={modeHref("vendor")} className={modeBtn(byVendor)}>By Vendor</Link>
-              </span>
+
               <BahanUploadButton />
               <InputPopup
                 buttonLabel="+ Input Bahan Baru"
@@ -155,56 +152,9 @@ export default async function DaftarBahanPage({
                 <Field label="SKU *"><input name="sku" required className={inputCls} placeholder="mis. DUP-350" /></Field>
                 <Field label="Satuan"><input name="unit" className={inputCls} placeholder="lembar" /></Field>
               </InputPopup>
-              <InputPopup buttonLabel="Bahan Masuk" title="Input Bahan Masuk" sub="Stok masuk ke Gudang (atau langsung Di Vendor), harga rata-rata tertimbang diperbarui. Bila ada kekurangan BOM PO yang sudah ACC, bahan masuk otomatis menutupnya dulu — pesan hasilnya menyebutkan jumlahnya." action={receiveMaterial}>
-                <Field label="Bahan *">
-                  <MasterSearch name="sku" required options={materialOptions.map((m) => ({ id: m.sku, label: m.name, hint: m.sku }))} placeholder="Ketik nama bahan…" />
-                </Field>
-                <Field label="Jumlah *"><input name="qty" type="number" min={1} required className={inputCls} /></Field>
-                <Field label="Harga per satuan (Rp) *"><input name="unitCost" type="number" min={0} required className={inputCls} /></Field>
-                <Field label="Posisi masuk">
-                  <select name="vendorId" className={inputCls} defaultValue="">
-                    <option value="">Gudang</option>
-                    {vendorOptions.map((v) => (
-                      <option key={v.id} value={v.id}>Di Vendor {v.name}</option>
-                    ))}
-                  </select>
-                </Field>
-                <Field label="Catatan"><input name="note" className={inputCls} /></Field>
-              </InputPopup>
-              <InputPopup buttonLabel="Titip ke Vendor" title="Titip Bahan ke Vendor" sub="Stok berpindah dari Gudang ke posisi Di Vendor — total stok tidak berubah." action={addConsignment} variant="ghost">
-                <Field label="Bahan *">
-                  <MasterSearch name="sku" required options={materialOptions.map((m) => ({ id: m.sku, label: m.name, hint: m.sku }))} placeholder="Ketik nama bahan…" />
-                </Field>
-                <Field label="Vendor *">
-                  <select name="vendorId" required className={inputCls} defaultValue="">
-                    <option value="" disabled>Pilih vendor…</option>
-                    {vendorOptions.map((v) => (
-                      <option key={v.id} value={v.id}>{v.name}</option>
-                    ))}
-                  </select>
-                </Field>
-                <Field label="Jumlah *"><input name="qty" type="number" min={1} required className={inputCls} /></Field>
-                <Field label="Tanggal"><input name="date" type="date" className={inputCls} /></Field>
-                <Field label="Catatan"><input name="note" className={inputCls} /></Field>
-              </InputPopup>
-              <InputPopup buttonLabel="Bahan Terpakai" title="Catat Bahan Terpakai" sub="Pemakaian di luar ACC BOM — stok posisi terpilih berkurang, snapshot rata-rata untuk Register." action={useMaterial} variant="ghost">
-                <Field label="Bahan *">
-                  <MasterSearch name="sku" required options={materialOptions.map((m) => ({ id: m.sku, label: m.name, hint: m.sku }))} placeholder="Ketik nama bahan…" />
-                </Field>
-                <Field label="Untuk PO *">
-                  <MasterSearch name="poId" required options={pos.map((p) => ({ id: p.id, label: p.kledoNo || p.id, hint: p.product }))} placeholder="Ketik nomor PO/SO…" />
-                </Field>
-                <Field label="Posisi terpakai">
-                  <select name="vendorId" className={inputCls} defaultValue="">
-                    <option value="">Gudang</option>
-                    {vendorOptions.map((v) => (
-                      <option key={v.id} value={v.id}>Di Vendor {v.name}</option>
-                    ))}
-                  </select>
-                </Field>
-                <Field label="Jumlah terpakai *"><input name="qty" type="number" min={1} required className={inputCls} /></Field>
-                <Field label="Catatan"><input name="note" className={inputCls} /></Field>
-              </InputPopup>
+
+
+
             </div>
           </div>
           <div className="mx-auto mb-2 w-fit max-w-full rounded-xl bg-gradient-to-r from-[#1d4ed8] to-[#1e40af] px-4 py-2 text-center text-[14px] leading-snug font-bold text-white shadow-[0_2px_8px_rgba(29,78,216,0.35)]">
@@ -258,7 +208,67 @@ export default async function DaftarBahanPage({
       </div>
 
       <Card className="mt-4">
-        <CardHeader color="blue" title={byVendor ? "Stok Bahan dan Peralatan — per Posisi / Vendor" : "Stok Bahan dan Peralatan"} />
+        <CardHeader
+          color="blue"
+          title={byVendor ? "Stok Bahan dan Peralatan — per Posisi / Vendor" : "Stok Bahan dan Peralatan"}
+          action={
+            <span className="inline-flex items-center gap-1 rounded-xl bg-white/15 p-1">
+              <Link href={modeHref("bahan")} className={modeBtn(!byVendor)}>By Bahan</Link>
+              <Link href={modeHref("vendor")} className={modeBtn(byVendor)}>By Vendor</Link>
+            </span>
+          }
+        />
+        <div className="flex flex-wrap gap-2 px-3 pt-3">
+            <InputPopup buttonLabel="Bahan Masuk" title="Input Bahan Masuk" sub="Stok masuk ke Gudang (atau langsung Di Vendor), harga rata-rata tertimbang diperbarui. Bila ada kekurangan BOM PO yang sudah ACC, bahan masuk otomatis menutupnya dulu — pesan hasilnya menyebutkan jumlahnya." action={receiveMaterial}>
+              <Field label="Bahan *">
+                <MasterSearch name="sku" required options={materialOptions.map((m) => ({ id: m.sku, label: m.name, hint: m.sku }))} placeholder="Ketik nama bahan…" />
+              </Field>
+              <Field label="Jumlah *"><input name="qty" type="number" min={1} required className={inputCls} /></Field>
+              <Field label="Harga per satuan (Rp) *"><input name="unitCost" type="number" min={0} required className={inputCls} /></Field>
+              <Field label="Posisi masuk">
+                <select name="vendorId" className={inputCls} defaultValue="">
+                  <option value="">Gudang</option>
+                  {vendorOptions.map((v) => (
+                    <option key={v.id} value={v.id}>Di Vendor {v.name}</option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Catatan"><input name="note" className={inputCls} /></Field>
+            </InputPopup>
+            <PindahLokasiPopup
+              materials={materials.map((m) => ({
+                sku: m.sku,
+                name: m.name,
+                unit: m.unit,
+                positions: positions
+                  .filter((x) => x.materialId === m.id)
+                  .map((x) => ({ vendorId: x.vendorId, label: x.positionLabel, qty: x.qty })),
+              }))}
+              vendors={vendorOptions.map((v) => ({ id: v.id, name: v.name }))}
+            />
+            <InputPopup buttonLabel="Bahan Terpakai" title="Catat Bahan Terpakai" sub="Pemakaian di luar ACC BOM — stok posisi terpilih berkurang, snapshot rata-rata untuk Register." action={useMaterial} variant="ghost">
+              <Field label="Bahan *">
+                <MasterSearch name="sku" required options={materialOptions.map((m) => ({ id: m.sku, label: m.name, hint: m.sku }))} placeholder="Ketik nama bahan…" />
+              </Field>
+              <Field label="Untuk PO *">
+                <MasterSearch name="poId" required options={pos.map((p) => ({ id: p.id, label: p.kledoNo || p.id, hint: p.product }))} placeholder="Ketik nomor PO/SO…" />
+              </Field>
+              <Field label="Posisi terpakai">
+                <select name="vendorId" className={inputCls} defaultValue="">
+                  <option value="">Gudang</option>
+                  {vendorOptions.map((v) => (
+                    <option key={v.id} value={v.id}>Di Vendor {v.name}</option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Jumlah terpakai *"><input name="qty" type="number" min={1} required className={inputCls} /></Field>
+              <Field label="Catatan"><input name="note" className={inputCls} /></Field>
+            </InputPopup>
+        </div>
+        <p className="px-3 pt-2 text-xs text-slate-600">
+          <strong>Bahan Masuk</strong> sudah langsung memilih tujuan Gudang atau Di Vendor.{" "}
+          <strong>Pindah Lokasi</strong> hanya memindah stok yang sudah ada antar lokasi.
+        </p>
         <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 px-3 pt-2 text-[11.5px] text-slate-500">
           <span><strong className="text-slate-600">Tanda posisi:</strong></span>
           {legendGudang && (
@@ -453,7 +463,7 @@ export default async function DaftarBahanPage({
                 {movements.slice(0, 30).map((mv, i) => (
                   <tr key={i} className="border-b border-slate-100">
                     <td className={td}>{mv.material}</td>
-                    <td className={td}>{mv.type === "masuk" ? "Masuk" : "Terpakai"}</td>
+                    <td className={td}>{mv.type === "masuk" ? "Masuk" : mv.type === "pindah" ? "Pindah lokasi" : "Terpakai"}</td>
                     <td className={`${td} text-right tabular-nums`}>{mv.qty.toLocaleString("id-ID")}</td>
                     <td className={`${td} text-right tabular-nums`}>{rupiah(mv.avgAfter)}</td>
                     <td className={`${td} text-xs text-slate-600`}>{[mv.poId, mv.note].filter(Boolean).join(" • ") || "—"}</td>
