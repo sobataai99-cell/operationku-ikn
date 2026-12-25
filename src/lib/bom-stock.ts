@@ -87,6 +87,21 @@ export function checkBomQueue(queue: PoView[], positions: StockPositionView[]): 
   });
 }
 
+/**
+ * Menunggu Bahan (Amir 2026-12-25): hanya PO yang bahannya belum ada —
+ * BOM belum diisi, stok kurang (termasuk sudah ACC bahan menyusul),
+ * atau dipesan menunggu datang selagi masih kurang. PO BOM terisi dan
+ * stok cukup tetapi belum ACC TIDAK tampil di Menunggu Bahan; PO itu
+ * tetap di Bill Of Material menunggu ACC Purchasing.
+ */
+export function isMenungguBahan(check: BomCheck): boolean {
+  return check.state !== "cukup";
+}
+
+export function menungguBahanChecks(pos: PoView[], positions: StockPositionView[]): BomCheck[] {
+  return checkBomQueue(confirmationQueue(pos), positions).filter(isMenungguBahan);
+}
+
 export function checkOnePo(po: PoView, allPos: PoView[], positions: StockPositionView[]): BomCheck {
   const queue = confirmationQueue(allPos);
   const checks = checkBomQueue(queue, positions);

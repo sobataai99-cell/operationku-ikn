@@ -29,6 +29,9 @@ export default async function BillOfMaterialPage() {
   const isPurchasing = !!user && (isFullAccessRole(user.role) || user.role === "Purchasing");
   const queue = confirmationQueue(pos);
   const checks = checkBomQueue(queue, positions);
+  // Menunggu Konfirmasi = belum ACC (termasuk stok cukup menunggu ACC);
+  // sudah ACC bahan menyusul dihitung di card-nya sendiri, tidak dobel.
+  const menungguKonfirmasi = checks.filter((c) => !c.alreadyAcc).length;
   const belumBom = checks.filter((c) => c.state === "belum-bom").length;
   const stokKurang = checks.filter(
     (c) => !c.alreadyAcc && c.lines.some((l) => l.short > 0),
@@ -50,7 +53,7 @@ export default async function BillOfMaterialPage() {
           </div>
         </div>
         <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Ringkasan Bill Of Material">
-          <StatCard label="Menunggu Konfirmasi" value={`${checks.length} PO`} sub="antrean Cek Bahan, urut deadline" tone="orange" />
+          <StatCard label="Menunggu Konfirmasi" value={`${menungguKonfirmasi} PO`} sub="antrean Cek Bahan, urut deadline" tone="orange" />
           <StatCard label="BOM Belum Diisi" value={`${belumBom} PO`} sub="diisi Purchasing di Bill Of Material" tone="red" />
           <StatCard label="Stok Kurang" value={`${stokKurang} PO`} sub="BOM terisi, stok tidak cukup — perlu pesan bahan" tone="blue" />
           <StatCard label="Sudah ACC, Bahan Menyusul" value={`${accMenyusul} PO`} sub="sudah naik ke Desain, kekurangan terpantau" tone="green" />
@@ -66,7 +69,9 @@ export default async function BillOfMaterialPage() {
           menampilkan <strong>semua posisi stok</strong> bahan BOM itu — gudang dan di vendor mana saja — karena stok
           bersifat universal. Pesan bahan dan ACC bisa jalan bersamaan asal BOM terisi: PO naik ke{" "}
           <strong>Desain</strong> dengan badge <strong>Sudah ACC, bahan menyusul</strong> bila stok belum cukup,
-          kekurangan tetap terpantau sampai <strong>Bahan Masuk</strong> menutupnya. Stok berkurang otomatis sejumlah
+          kekurangan tetap terpantau sampai <strong>Bahan Masuk</strong> menutupnya. PO yang stoknya sudah cukup
+          tetapi belum ACC tetap di daftar ini menunggu ACC Purchasing — PO itu bukan menunggu bahan dan tidak
+          tampil di sub-menu Menunggu Bahan. Stok berkurang otomatis sejumlah
           BOM yang tersedia (diambil dari vendor cetak dulu, lalu gudang, lalu vendor lain), tanpa minus.
         </p>
         <div className="overflow-x-auto">

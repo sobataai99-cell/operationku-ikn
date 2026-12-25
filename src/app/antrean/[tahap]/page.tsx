@@ -7,7 +7,7 @@ import { loadMaterials, loadPoDetail, loadPos, type PoDetail } from "@/lib/data"
 import { getSessionUser } from "@/lib/auth";
 import { antreanTabByKey, visibleAntreanTabs } from "@/lib/antrean";
 import { pipelinePoint, stageLabel } from "@/lib/pipeline";
-import { checkBomQueue, confirmationQueue, type BomCheck } from "@/lib/bom-stock";
+import { checkBomQueue, confirmationQueue, isMenungguBahan, type BomCheck } from "@/lib/bom-stock";
 import { formatDate, todayIso } from "@/lib/format";
 import { Card, CardBody, CardHeader, Empty, Field, filterBarCls, inputCls, resetBtnCls, stickyTopCls } from "@/components/ui";
 import { AutoSearchInput, AutoSelect } from "@/components/AutoFilter";
@@ -30,7 +30,7 @@ import { loadPisauPond } from "@/lib/pisau-pond";
 const TAHAP_INFO: Record<string, { head: string; desc: string }> = {
   "menunggu-bahan": {
     head: "Menunggu Bahan • Dikawal tim Purchasing",
-    desc: "PO yang bahannya belum siap dikawal tim Purchasing. Konfirmasi bahan dan ACC naik ke Desain dilakukan di menu BOM dan Stock — di sini tidak ada tombol ACC.",
+    desc: "Hanya PO yang bahannya belum ada: BOM belum diisi, stok kurang, sudah ACC bahan menyusul, atau dipesan menunggu datang. PO stok cukup yang belum ACC tetap di Bill Of Material menunggu ACC Purchasing — tidak tampil di sini. Di sini tidak ada tombol ACC.",
   },
   desain: {
     head: "Desain & SPK • Desain (ACC) / Admin SPK (SPK)",
@@ -73,7 +73,6 @@ function statusPill(d: PoDetail, tabKey: string, bom?: BomCheck): Pill {
     if (d.bomItems.length === 0) return { text: "BOM belum diisi", cls: PILL.tunggu };
     if (bom?.alreadyAcc) return { text: "Sudah ACC — bahan menyusul", cls: PILL.kerja };
     if (d.purchasingStatus === "dipesan") return { text: "Dipesan — menunggu bahan datang", cls: PILL.kerja };
-    if (bom?.state === "cukup") return { text: "Stok cukup — menunggu ACC", cls: PILL.ok };
     return { text: "Belum dipesan", cls: PILL.bad };
   }
   if (tabKey === "desain") {
@@ -155,12 +154,24 @@ export default async function AntreanTahapPage({
   const vendor = (params.vendor ?? "").trim();
   const today = todayIso();
 
-  let kartu = aktif.filter(
-    (d) =>
-      tab.stages.includes(d.pipelineStage) ||
-      // Sudah ACC tetapi bahan menyusul: tetap dikawal di Menunggu Bahan.
-      (tab.key === "menunggu-bahan" && d.bomShortages.length > 0),
-  );
+  // Menunggu Bahan hanya PO bahannya belum ada (BOM kosong / stok
+  // kurang / sudah ACC menyusul / dipesan menunggu datang) dari
+  // hitungan BOM yang sama dengan Bill Of Material. PO stok cukup
+  // belum ACC tidak tampil di sini.
+  const bomChecks = new Map<string, BomCheck>();
+  if (tab.key === "menunggu-bahan") {
+    const { positions } = await loadMaterials();
+    for (const c of checkBomQueue(confirmationQueue(pos), positions)) {
+      bomChecks.set(c.po.id, c);
+    }
+  }
+  let kartu =
+    tab.key === "menunggu-bahan"
+      ? aktif.filter((d) => {
+          const c = bomChecks.get(d.id);
+          return !!c && isMenungguBahan(c);
+        })
+      : aktif.filter((d) => tab.stages.includes(d.pipelineStage));
   const vendorOptions = [...new Set(kartu.map((d) => d.currentVendor).filter(Boolean))].sort();
   if (vendor) kartu = kartu.filter((d) => d.currentVendor === vendor);
   if (q) {
@@ -178,15 +189,6 @@ export default async function AntreanTahapPage({
     return (a.dueDate || "9999-12-31").localeCompare(b.dueDate || "9999-12-31");
   });
 
-  // Menunggu Bahan: rincian kebutuhan/stok/kurang per bahan dari
-  // hitungan yang sama dengan BOM dan Stock (satu data, tidak dobel).
-  const bomChecks = new Map<string, BomCheck>();
-  if (tab.key === "menunggu-bahan") {
-    const { positions } = await loadMaterials();
-    for (const c of checkBomQueue(confirmationQueue(pos), positions)) {
-      bomChecks.set(c.po.id, c);
-    }
-  }
   const info = TAHAP_INFO[tab.key] ?? { head: tab.label, desc: `Di tangan ${tab.owner}.` };
 
   return (
@@ -255,10 +257,12 @@ export default async function AntreanTahapPage({
           <CardBody>
             {tab.key === "menunggu-bahan" && (
               <p className="mb-3 text-xs leading-relaxed text-slate-600">
-                Sub-menu ini untuk <strong>mengawal PO yang menunggu bahan</strong>. Konfirmasi bahan dan{" "}
-                <strong>ACC naik ke Desain</strong> dilakukan di menu <strong>BOM dan Stock</strong> — di sini{" "}
-                <strong>tidak ada tombol ACC</strong>. Sesudah bahan datang dan stok tercatat di menu BOM dan Stock,
-                Purchasing ACC di sana — PO hilang dari sub-menu ini dan naik ke sub-menu Desain &amp; SPK.
+                Sub-menu ini hanya untuk <strong>PO yang bahannya belum ada</strong>: BOM belum diisi, stok kurang,
+                sudah ACC bahan menyusul, atau dipesan menunggu datang. PO yang stoknya sudah cukup tetapi belum ACC
+                tetap di <strong>Bill Of Material</strong> menunggu ACC Purchasing — tidak tampil di sini. Konfirmasi
+                bahan dan <strong>ACC naik ke Desain</strong> dilakukan di menu <strong>BOM dan Stock</strong> — di
+                sini <strong>tidak ada tombol ACC</strong>. Sesudah bahan datang sampai cukup, PO hilang dari sub-menu
+                ini.
               </p>
             )}
             {kartu.length === 0 ? (

@@ -4,6 +4,7 @@ import { Card, CardBody, CardHeader, PageTitle, PoStatusBadge, StatCard, stickyS
 import { formatDate, rupiah, todayIso } from "@/lib/format";
 import { PHASES, pipelinePoint, pointOfStage, stageLabel, type QueueInfo } from "@/lib/pipeline";
 import { getSessionUser } from "@/lib/auth";
+import { menungguBahanChecks } from "@/lib/bom-stock";
 
 /**
  * Dashboard pantau "sampai mana" (fase pratinjau Amir 2026-12-25):
@@ -31,7 +32,9 @@ export default async function DashboardPage() {
   const aktif = pos.filter((p) => p.pipelineStage < 9);
   const berjalan = pos.filter((p) => p.status === "berjalan");
   const terlambat = aktif.filter((p) => p.dueDate && p.dueDate < today);
-  const menungguBahan = aktif.filter((p) => p.selectedStages.includes(2) && (p.pipelineStage <= 2 || p.bomShortages.length > 0));
+  // Sama dengan sub-menu Menunggu Bahan: hanya BOM kosong / stok
+  // kurang / sudah ACC menyusul; stok cukup belum ACC tidak dihitung.
+  const menungguBahan = menungguBahanChecks(pos, bahan.positions).map((c) => c.po);
   const menungguValidasi = pos.filter((p) => p.pipelineStage >= 9 && !p.hppValidatedAt);
   const tersibuk = [...vendors].sort((a, b) => b.queue.length - a.queue.length)[0];
   const hampirHabis = bahan.consignments.filter((c) => c.sisa > 0 && c.sisa <= 500);
@@ -46,15 +49,25 @@ export default async function DashboardPage() {
   });
 
   /* Perhatian hari ini: antrean dikelompokkan per penanggung + pekerjaan. */
+  const menungguIds = new Set(menungguBahan.map((p) => p.id));
   const groups = new Map<string, QueueGroup>();
   for (const p of aktif) {
     if (!p.queue) continue;
-    const key = `${p.queue.holderKey}|${p.queue.holderLabel}|${p.queue.action}`;
+    // Satu definisi menunggu bahan: PO stok cukup belum ACC antreannya
+    // "menunggu ACC BOM", bukan "menunggu bahan".
+    const action =
+      p.pipelineStage <= 2 && p.selectedStages.includes(2)
+        ? menungguIds.has(p.id)
+          ? "menunggu bahan"
+          : "menunggu ACC BOM (stok cukup)"
+        : p.queue.action;
+    const key = `${p.queue.holderKey}|${p.queue.holderLabel}|${action}`;
     const g = groups.get(key);
     if (g) g.pos.push(p);
     else {
       groups.set(key, {
         ...p.queue,
+        action,
         pos: [p],
         mine: !!user && p.queue.usernames.includes(user.username),
       });
@@ -87,7 +100,7 @@ export default async function DashboardPage() {
             tone="orange"
             label="Menunggu bahan / BOM"
             value={menungguBahan.length}
-            sub={menungguBahan.map((p) => p.kledoNo || p.id).join(", ") || "tidak ada antrean Cek Bahan"}
+            sub={menungguBahan.map((p) => p.kledoNo || p.id).join(", ") || "tidak ada PO menunggu bahan"}
           />
           <StatCard
             tone="green"

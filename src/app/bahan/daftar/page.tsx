@@ -7,7 +7,7 @@ import { InputPopup } from "@/components/InputPopup";
 import { MasterSearch } from "@/components/MasterSearch";
 import { addConsignment, addMaterial, receiveMaterial, useMaterial } from "@/app/actions";
 import { formatDate, rupiah } from "@/lib/format";
-import { positionColor, vendorInitials } from "@/lib/bom-stock";
+import { menungguBahanChecks, positionColor, vendorInitials } from "@/lib/bom-stock";
 
 /**
  * BOM dan Stock › Daftar Bahan (Amir 2026-12-25): daftar stok bahan dan
@@ -96,7 +96,11 @@ export default async function DaftarBahanPage({
     .map((m) => ({ name: m.name, unit: m.unit, qty: stockOf(m.id) }))
     .filter((m) => m.qty < 1000)
     .sort((a, b) => a.qty - b.qty);
-  const poProses = pos.filter((p) => p.purchasingStatus === "dipesan").length;
+  // Satu definisi menunggu bahan: dipesan dihitung hanya selagi
+  // bahannya memang belum ada/kurang.
+  const poProses = menungguBahanChecks(pos, positions).filter(
+    (c) => c.po.purchasingStatus === "dipesan",
+  ).length;
 
   // Tanda posisi/legenda mengikuti posisi yang tampil (qty > 0 saja).
   const legendPositions = positions.filter(
