@@ -21,7 +21,7 @@ import {
   serializeSelectedStages,
 } from "@/lib/pipeline";
 
-export type ActionResult = { ok: boolean; error?: string };
+export type ActionResult = { ok: boolean; error?: string; message?: string };
 
 function noDb(): ActionResult {
   return { ok: false, error: "Database belum terhubung — isi DATABASE_URL di .env.local dulu, lalu migrasi + seed." };
@@ -355,8 +355,9 @@ async function allocateBomShortages(
   vendorId: number | null,
   incomingQty: number,
   state: { qty: number; avgCost: number; totalValue: number },
-): Promise<void> {
-  if (!db || incomingQty <= 0) return;
+): Promise<{ poId: string; take: number }[]> {
+  const alokasi: { poId: string; take: number }[] = [];
+  if (!db || incomingQty <= 0) return alokasi;
   const [bomRows, poRows] = await Promise.all([
     db.select().from(schema.poBomItems).where(eq(schema.poBomItems.materialId, materialId)),
     db.select().from(schema.pos),
@@ -431,7 +432,9 @@ async function allocateBomShortages(
       actorName: actor?.name ?? "", actorRole: actor?.role ?? "",
     });
     sisaMasuk -= take;
+    alokasi.push({ poId: po.id, take });
   }
+  return alokasi;
 }
 
 /** Bahan masuk: rata-rata tertimbang dihitung di src/lib/average.ts. */
@@ -468,16 +471,27 @@ export async function receiveMaterial(formData: FormData): Promise<ActionResult>
       vendorId: vendorId || null,
       note,
     });
-    await allocateBomShortages(m.id, vendorId || null, qty, {
+    const alokasi = await allocateBomShortages(m.id, vendorId || null, qty, {
       qty: r.qty, avgCost: r.avgCost, totalValue: r.totalValue,
     });
+    const posisiNama = vendorId
+      ? `Di Vendor ${(await db.select().from(schema.vendors).where(eq(schema.vendors.id, vendorId)).limit(1))[0]?.name ?? ""}`.trim()
+      : "Gudang";
+    const sisaPosisi = (await db.select().from(schema.materialStockPositions)
+      .where(and(eq(schema.materialStockPositions.materialId, m.id),
+        eq(schema.materialStockPositions.positionKey, vendorId ? `vendor:${vendorId}` : "gudang"))).limit(1))[0]?.qty ?? 0;
+    const fmt = (n: number) => n.toLocaleString("id-ID");
+    const pesanAlokasi = alokasi.length
+      ? ` ${fmt(alokasi.reduce((a, x) => a + x.take, 0))} langsung menutup kekurangan BOM ${alokasi.map((x) => `PO ${x.poId} (${fmt(x.take)})`).join(", ")} yang sudah ACC — karena itu stok tidak bertambah sebanyak yang masuk.`
+      : "";
+    const message = `Bahan masuk ${fmt(qty)} ${m.unit} ${m.name} ke ${posisiNama} tercatat.${pesanAlokasi} Stok tersisa di ${posisiNama}: ${fmt(sisaPosisi)} ${m.unit}.`;
     revalidatePath("/bahan");
   revalidatePath("/bahan/daftar");
     revalidatePath("/antrean/menunggu-bahan");
     revalidatePath("/");
     revalidatePath("/po");
     revalidatePath("/hpp");
-    return { ok: true };
+    return { ok: true, message };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "Gagal mencatat bahan masuk" };
   }

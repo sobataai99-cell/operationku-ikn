@@ -37,7 +37,7 @@ export function InputPopup({
   title: string;
   sub?: string;
   submitLabel?: string;
-  action: (fd: FormData) => Promise<{ ok: boolean; error?: string } | void>;
+  action: (fd: FormData) => Promise<{ ok: boolean; error?: string; message?: string } | void>;
   children: ReactNode;
   variant?: "orange" | "ghost" | "small";
   gridClassName?: string;
@@ -46,6 +46,7 @@ export function InputPopup({
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
+  const [successMsg, setSuccessMsg] = useState("");
   const submitting = useRef(false);
 
   function close() {
@@ -64,7 +65,12 @@ export function InputPopup({
       if (res && res.ok === false) {
         setErrorMsg(res.error ?? "Belum tersimpan — periksa isian wajib bertanda * lalu simpan lagi.");
       } else {
+        const pesan = res?.message ?? "";
         close();
+        if (pesan) {
+          setSuccessMsg(pesan);
+          window.setTimeout(() => setSuccessMsg(""), 6000);
+        }
         router.refresh();
       }
     } catch (err) {
@@ -95,6 +101,14 @@ export function InputPopup({
         {buttonLabel}
       </button>
 
+      {successMsg &&
+        createPortal(
+          <div className="fixed right-3 bottom-3 z-[60] max-w-sm rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-900 shadow-xl" role="status">
+            {successMsg}
+            <button type="button" onClick={() => setSuccessMsg("")} aria-label="Tutup pesan" className="ml-2 font-bold text-emerald-700">✕</button>
+          </div>,
+          document.body,
+        )}
       {open &&
         createPortal(
           <div

@@ -146,7 +146,7 @@ export default async function DaftarBahanPage({
                 <Field label="SKU *"><input name="sku" required className={inputCls} placeholder="mis. DUP-350" /></Field>
                 <Field label="Satuan"><input name="unit" className={inputCls} placeholder="lembar" /></Field>
               </InputPopup>
-              <InputPopup buttonLabel="Bahan Masuk" title="Input Bahan Masuk" sub="Stok masuk ke Gudang (atau langsung Di Vendor) dan harga rata-rata tertimbang diperbarui." action={receiveMaterial}>
+              <InputPopup buttonLabel="Bahan Masuk" title="Input Bahan Masuk" sub="Stok masuk ke Gudang (atau langsung Di Vendor), harga rata-rata tertimbang diperbarui. Bila ada kekurangan BOM PO yang sudah ACC, bahan masuk otomatis menutupnya dulu — pesan hasilnya menyebutkan jumlahnya." action={receiveMaterial}>
                 <Field label="Bahan *">
                   <MasterSearch name="sku" required options={materialOptions.map((m) => ({ id: m.sku, label: m.name, hint: m.sku }))} placeholder="Ketik nama bahan…" />
                 </Field>
