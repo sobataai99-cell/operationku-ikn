@@ -131,7 +131,13 @@ function injectDroplist(xlsx: Buffer): Buffer {
     if (name === "xl/worksheets/sheet1.xml") {
       const xml = data.toString("utf8");
       if (!xml.includes("dataValidations")) {
-        data = Buffer.from(xml.replace("</worksheet>", `${dv}</worksheet>`), "utf8");
+        // Urutan skema worksheet: dataValidations sebelum ignoredErrors.
+        data = Buffer.from(
+          xml.includes("<ignoredErrors>")
+            ? xml.replace("<ignoredErrors>", `${dv}<ignoredErrors>`)
+            : xml.replace("</worksheet>", `${dv}</worksheet>`),
+          "utf8",
+        );
       }
     }
     entries.push({ name, data });

@@ -66,16 +66,19 @@ function crc32(buf: Buffer): number {
   return (c ^ 0xffffffff) >>> 0;
 }
 
-const xmlEsc = (s: string) =>
-  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-
-/** Droplist Kirim ke Mana (kolom F): Gudang + vendor terdaftar. Pola sama po-import. */
-function injectDroplist(xlsx: Buffer, vendorNames: string[]): Buffer {
-  const pilihan = ["Gudang", ...vendorNames.map((v) => v.replace(/[",]/g, "").trim()).filter(Boolean)];
+/**
+ * Droplist Kirim ke Mana (kolom F): Gudang + vendor terdaftar.
+ * Daftar pilihan TIDAK ditulis langsung di formula1: Excel membatasi
+ * daftar langsung maksimal 255 karakter — 34 vendor = 273 karakter,
+ * file dianggap rusak dan di-repair (keluhan Amir 2026-12-25).
+ * Pilihan ditaruh di sheet tersembunyi "Pilihan Kirim" dan formula1
+ * merujuk range-nya, jadi berapa pun vendornya tetap aman.
+ */
+function injectDroplist(xlsx: Buffer, pilihanCount: number): Buffer {
   const dv =
     `<dataValidations count="1">` +
     `<dataValidation type="list" allowBlank="1" showDropDown="0" sqref="F2:F500">` +
-    `<formula1>"${xmlEsc(pilihan.join(","))}"</formula1></dataValidation>` +
+    `<formula1>'Pilihan Kirim'!$A$1:$A$${pilihanCount}</formula1></dataValidation>` +
     `</dataValidations>`;
   let eocd = -1;
   for (let i = xlsx.length - 22; i >= 0; i--) {
@@ -106,7 +109,13 @@ function injectDroplist(xlsx: Buffer, vendorNames: string[]): Buffer {
     if (name === "xl/worksheets/sheet1.xml") {
       const xml = data.toString("utf8");
       if (!xml.includes("dataValidations")) {
-        data = Buffer.from(xml.replace("</worksheet>", `${dv}</worksheet>`), "utf8");
+        // Urutan skema worksheet: dataValidations sebelum ignoredErrors.
+        data = Buffer.from(
+          xml.includes("<ignoredErrors>")
+            ? xml.replace("<ignoredErrors>", `${dv}<ignoredErrors>`)
+            : xml.replace("</worksheet>", `${dv}</worksheet>`),
+          "utf8",
+        );
       }
     }
     entries.push({ name, data });
@@ -160,7 +169,14 @@ export function buildBahanTemplateXlsx(vendorNames: string[] = []): Buffer {
   const ket = XLSX.utils.aoa_to_sheet(KETERANGAN);
   ket["!cols"] = [{ wch: 110 }];
   XLSX.utils.book_append_sheet(wb, ket, "Keterangan");
-  return injectDroplist(XLSX.write(wb, { type: "buffer", bookType: "xlsx" }) as Buffer, vendorNames);
+  const pilihan = ["Gudang", ...vendorNames.map((v) => v.trim()).filter(Boolean)];
+  const pil = XLSX.utils.aoa_to_sheet(pilihan.map((v) => [v]));
+  XLSX.utils.book_append_sheet(wb, pil, "Pilihan Kirim");
+  // Sheet pilihan disembunyikan; droplist kolom F merujuk range ini.
+  wb.Workbook = {
+    Sheets: wb.SheetNames.map((name) => ({ name, Hidden: name === "Pilihan Kirim" ? 1 : 0 })),
+  };
+  return injectDroplist(XLSX.write(wb, { type: "buffer", bookType: "xlsx" }) as Buffer, pilihan.length);
 }
 
 export function buildBahanTemplateCsv(): string {
