@@ -627,8 +627,9 @@ export function jadwalCocok(
   now: Date = new Date(),
 ): boolean {
   if (jadwal.jadwalMode === "mati") return false;
-  const { hari, jam } = bagianWib(now);
-  if (jam !== jadwal.jadwalJam) return false;
+  const { hari } = bagianWib(now);
+  // Paket Vercel Hobby hanya mengizinkan cron sekali sehari (00.00 WIB),
+  // jadi jam pilihan tidak lagi menyaring; hari tetap menyaring mingguan.
   return jadwal.jadwalMode === "harian" || hari === jadwal.jadwalHari;
 }
 

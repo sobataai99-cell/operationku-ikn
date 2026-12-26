@@ -1,1 +1,12 @@
-{"$schema":"https://openapi.vercel.sh/vercel.json","crons":[{"path":"/api/cron/backup-drive","schedule":"0 * * * *"}],"regions":["sin1"]}
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "crons": [
+    {
+      "path": "/api/cron/backup-drive",
+      "schedule": "0 17 * * *"
+    }
+  ],
+  "regions": [
+    "sin1"
+  ]
+}
