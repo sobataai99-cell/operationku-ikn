@@ -10,13 +10,13 @@ export default async function MasterPage() {
     {
       href: "/master/vendor",
       title: `Vendor (${vendors.length})`,
-      desc: "Daftar semua vendor beserta alamat, PIC, dan jenis pekerjaan yang bisa dikerjakan. Jenis pekerjaan dan tanda ★ unggulan diatur di sini.",
+      desc: "Daftar semua vendor beserta alamat, PIC, dan jenis pekerjaan berkelompok tahap (Cetak, Finishing Cetak, Pond, Perakitan, Lainnya). Jenis pekerjaan dan tanda ★ unggulan diatur di sini.",
       meta: nonaktif > 0 ? `${nonaktif} vendor nonaktif` : "Semua vendor aktif",
     },
     {
       href: "/master/proses",
       title: `Jenis proses (${processes.length})`,
-      desc: "Daftar jenis proses produksi, dari Cetak sampai Pengerajin Pisau, beserta jumlah vendor untuk tiap proses.",
+      desc: "Daftar jenis proses produksi berkelompok: Cetak, Finishing Cetak sebelum Pond, Pond, Perakitan sesudah Pond (pengeleman/pemasangan box), Lainnya — beserta jumlah vendor untuk tiap proses.",
       meta: "Klik satu proses untuk melihat vendornya",
     },
     {

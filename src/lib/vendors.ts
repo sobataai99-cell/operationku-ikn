@@ -3,7 +3,10 @@
  * dikirim Amir 2026-12-05 (19 jenis proses, 34 vendor unik,
  * 66 hubungan proses-vendor). Ejaan "Laminasi Efload" dan "Steaching"
  * ditulis persis seperti daftar aslinya; perbaikannya cukup sekali
- * di Data Master.
+ * di Data Master. Kelompok tiap proses (Cetak/Finishing Cetak/Pond/
+ * Perakitan/Lainnya) ada di kolom processes.kelompok — Lem Box, Lem
+ * Samping, Lem Hangtag, Lem Manual, Vendor Packing berkelompok
+ * Perakitan (sesudah Pond), Steaching bawaan Finishing Cetak.
  *
  * Bintang 5: Dasa AOP (Cetak) dan Dasa 157 (Laminating Glossy,
  * Laminating Doff, UV Varnish, Pond).

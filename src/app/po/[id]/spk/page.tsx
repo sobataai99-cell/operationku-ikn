@@ -4,6 +4,7 @@ import { loadPoDetail } from "@/lib/data";
 import { formatDate, todayIso } from "@/lib/format";
 import { PrintButton } from "@/app/antrean/DistribusiPopups";
 import type { GambarKerja, StageLite } from "@/app/antrean/distribusi";
+import { processLabelWithGroup, processStageKey, stageLabel } from "@/lib/pipeline";
 
 /**
  * Lembar SPK A4 untuk vendor (pratinjau papan pantau 2026-12-26):
@@ -28,6 +29,7 @@ export default async function SpkPage({
     id: s.id ?? 0,
     seq: s.seq ?? 0,
     process: s.process ?? "",
+    kelompok: s.kelompok ?? "",
     vendor: s.vendor ?? "",
     vendorId: s.vendorId ?? null,
     status: s.status ?? "dikirim",
@@ -62,7 +64,8 @@ export default async function SpkPage({
     ["Pelanggan", detail.customer],
     ["Produk", detail.product],
     ["Qty", `${detail.qty.toLocaleString("id-ID")} ${detail.unit}`],
-    ["Proses", stage?.process || "—"],
+    ["Tahap", stage ? stageLabel({ cetak: 4, finishing: 5, pond: 6, perakitan: 7 }[processStageKey(stage.process, stage.kelompok)] ?? 4) : "—"],
+    ["Proses", stage ? processLabelWithGroup(stage.process, stage.kelompok) : "—"],
     ["Vendor tujuan", stage?.vendor || "belum ditentukan"],
     ["Deadline", detail.dueDate ? formatDate(detail.dueDate) : "—"],
     ["Perlengkapan", perlengkapan],
@@ -149,7 +152,7 @@ export default async function SpkPage({
               )}
               <small className="mt-1.5 block text-slate-600">
                 Gambar kerja v{gambar.version} — {gambar.filename} • versi aktif gambar kerja PO
-                ini, sama untuk SPK Cetak, Finishing, dan Pond.
+                ini, sama untuk SPK Cetak, Finishing, Pond, dan Perakitan.
               </small>
             </>
           ) : (

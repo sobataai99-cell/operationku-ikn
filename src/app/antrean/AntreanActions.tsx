@@ -32,15 +32,17 @@ import {
   SelesaiPopup,
   StatusVendorButton,
   TambahFinishingPopup,
+  TambahPerakitanPopup,
   TentukanVendorPopup,
   UnggahGambarPopup,
 } from "./DistribusiPopups";
 
 /**
  * Tombol aksi di kolom Aksi tabel Antrean Produksi persis pratinjau
- * (Amir 2026-12-26): Cetak/Finishing/Pond distribusi vendor oleh
- * Koordinator Vendor — Tentukan/Ganti vendor, Diterima Vendor → Mulai
- * Dikerjakan → Selesai, Catatan, Cetak SPK (+ Tambah proses finishing);
+ * (Amir 2026-12-26): Cetak/Finishing/Pond/Perakitan distribusi vendor
+ * oleh Koordinator Vendor — Tentukan/Ganti vendor, Diterima Vendor →
+ * Mulai Dikerjakan → Selesai, Catatan, Cetak SPK (+ Tambah proses
+ * finishing/perakitan sesuai kelompoknya);
  * Desain & SPK ACC pelanggan/percetakan terpisah + Terbitkan SPK +
  * Unggah Gambar Kerja. Sub-menu lain (Menunggu Bahan/QC/Pengiriman)
  * fungsi dan gerbangnya tetap seperti sebelumnya.
@@ -129,6 +131,7 @@ export function AntreanActions({
   vendorOptionsByProcess = {},
   equipmentOptions = [],
   finishingProcesses = [],
+  perakitanProcesses = [],
 }: {
   detail: PoDetail;
   tabKey: string;
@@ -140,6 +143,7 @@ export function AntreanActions({
   vendorOptionsByProcess?: Record<string, VendorOption[]>;
   equipmentOptions?: EquipmentOption[];
   finishingProcesses?: { name: string; vendors: VendorOption[] }[];
+  perakitanProcesses?: { name: string; vendors: VendorOption[] }[];
 }) {
   const pl = detail.pipeline;
   const role = user?.role ?? "";
@@ -234,6 +238,9 @@ export function AntreanActions({
           {koordinator && vendorTab === "finishing" && (
             <TambahFinishingPopup poId={poId} poLabel={poLabel} processes={finishingProcesses} />
           )}
+          {koordinator && vendorTab === "perakitan" && (
+            <TambahPerakitanPopup poId={poId} poLabel={poLabel} processes={perakitanProcesses} />
+          )}
           {koordinator && berjalan && (
             <CatatanPopup
               key={`catatan-${berjalan.id}-${berjalan.kendala}-${berjalan.qtyDone}-${berjalan.qtyReject}`}
@@ -316,10 +323,11 @@ export function AntreanActions({
               variant="blue"
             >
               <Field label="Barang balik ke *">
-                <select name="qcRejectTarget" className={inputCls} defaultValue={detail.selectedStages.includes(5) ? "finishing" : "qc"}>
+                <select name="qcRejectTarget" className={inputCls} defaultValue={detail.selectedStages.includes(7) ? "perakitan" : detail.selectedStages.includes(5) ? "finishing" : "qc"}>
                   {detail.selectedStages.includes(4) && <option value="cetak">Cetak (perbaikan)</option>}
                   {detail.selectedStages.includes(5) && <option value="finishing">Finishing (perbaikan)</option>}
                   {detail.selectedStages.includes(6) && <option value="pond">Pond (perbaikan)</option>}
+                  {detail.selectedStages.includes(7) && <option value="perakitan">Perakitan (lem lepas/pemasangan — perbaikan)</option>}
                   <option value="qc">QC ulang langsung</option>
                 </select>
               </Field>
@@ -341,7 +349,7 @@ export function AntreanActions({
               </AForm>
               <AForm poId={poId} tabKey={tabKey} aksi="packing-selesai" action={packingAction}>
                 <input type="hidden" name="packingAction" value="terjadwal" />
-                <button type="submit" className={actGreen}>{detail.selectedStages.includes(8) ? "Packing selesai — naik Pengiriman" : "Packing selesai — PO Selesai"}</button>
+                <button type="submit" className={actGreen}>{detail.selectedStages.includes(9) ? "Packing selesai — naik Pengiriman" : "Packing selesai — PO Selesai"}</button>
               </AForm>
             </>
           )}
@@ -379,7 +387,7 @@ export function AntreanActions({
               {!pl.deliveryNoteNo && (
                 <p className="text-xs font-semibold text-rose-700">Gerbang: ditolak sebelum surat jalan ada.</p>
               )}
-              {detail.selectedStages.includes(7) && pl.qcStatus !== "lolos" && (
+              {detail.selectedStages.includes(8) && pl.qcStatus !== "lolos" && (
                 <p className="text-xs font-semibold text-rose-700">Gerbang: ditolak sebelum QC lolos.</p>
               )}
             </APopup>

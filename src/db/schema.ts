@@ -24,6 +24,9 @@ export const companies = pgTable("companies", {
 export const processes = pgTable("processes", {
   id: serial("id").primaryKey(),
   name: text("name").notNull().unique(), // mis. "Cetak", "Pond"
+  /** Kelompok proses: cetak | finishing | pond | perakitan | lainnya
+   * (2026-12-26). Kosong = diturunkan dari nama (pipeline.ts). */
+  kelompok: text("kelompok").notNull().default(""),
   active: boolean("active").notNull().default(true),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
@@ -119,9 +122,9 @@ export const pos = pgTable("pos", {
   notes: text("notes").notNull().default(""),
   isExample: boolean("is_example").notNull().default(false),
   createdAt: timestamp("created_at").defaultNow().notNull(),
-  /* Rangkaian tahapan (2026-12-24): 1 PO → 2 Cek Bahan → 3 Desain →
-   * 4 Cetak → 5 Finishing → 6 Pond → 7 QC & Packing → 8 Pengiriman →
-   * 9 Selesai. pipeline_stage dihitung ulang tiap aksi dari data ini. */
+  /* Rangkaian tahapan (2026-12-26): 1 PO → 2 Cek Bahan → 3 Desain →
+   * 4 Cetak → 5 Finishing → 6 Pond → 7 Perakitan → 8 QC & Packing →
+   * 9 Pengiriman → 10 Selesai. pipeline_stage dihitung ulang tiap aksi. */
   pipelineStage: integer("pipeline_stage").notNull().default(2),
   designAccCustomerAt: text("design_acc_customer_at").notNull().default(""),
   designAccCustomerBy: text("design_acc_customer_by").notNull().default(""),
@@ -138,12 +141,15 @@ export const pos = pgTable("pos", {
   purchasingAt: text("purchasing_at").notNull().default(""),
   purchasingBy: text("purchasing_by").notNull().default(""),
   /* Pipeline disesuaikan sejak PO (2026-12-24 malam): tahapan terpilih
-   * (koma kunci cek-bahan,desain,cetak,finishing,pond,qc-packing,
-   * pengiriman; kosong = lengkap/PO lama) + rencana kepingan finishing
-   * (JSON array nama proses, 1-5; kosong = belum ditentukan/tidak ada
-   * bila finishing tidak dicentang). */
+   * (koma kunci cek-bahan,desain,cetak,finishing,pond,perakitan,
+   * qc-packing,pengiriman; kosong = lengkap termasuk Perakitan —
+   * PO lama lengkap dipetakan eksplisit migrasi 0010) + rencana
+   * kepingan finishing cetak dan perakitan (JSON array nama proses,
+   * masing-masing 1-5; kosong = belum ditentukan/tidak ada bila
+   * tahapannya tidak dicentang). */
   selectedStages: text("selected_stages").notNull().default(""),
   finishingPlan: text("finishing_plan").notNull().default(""),
+  perakitanPlan: text("perakitan_plan").notNull().default(""),
   bomAccAt: text("bom_acc_at").notNull().default(""),
   bomAccBy: text("bom_acc_by").notNull().default(""),
   qcOfficerUsername: text("qc_officer_username").notNull().default("humam"),
@@ -155,7 +161,7 @@ export const pos = pgTable("pos", {
   qcAt: text("qc_at").notNull().default(""),
   qcBy: text("qc_by").notNull().default(""),
   qcRejectDecision: text("qc_reject_decision").notNull().default(""),
-  qcRejectTarget: text("qc_reject_target").notNull().default(""), // cetak | finishing | qc
+  qcRejectTarget: text("qc_reject_target").notNull().default(""), // cetak | finishing | pond | perakitan | qc
   packingStatus: text("packing_status").notNull().default("belum"), // belum | packing | terjadwal | surat_jalan | terkirim | diterima
   deliveryNoteNo: text("delivery_note_no").notNull().default(""),
   deliveryNoteAt: text("delivery_note_at").notNull().default(""),
@@ -179,8 +185,8 @@ export const poStageEvents = pgTable("po_stage_events", {
   poId: text("po_id")
     .notNull()
     .references(() => pos.id),
-  stage: integer("stage").notNull(), // 1-9
-  stageKey: text("stage_key").notNull(), // po | desain | bahan | cetak | finishing | qc | kirim | validasi | faktur
+  stage: integer("stage").notNull(), // 1-10
+  stageKey: text("stage_key").notNull(), // po | cek-bahan | desain | cetak | finishing | pond | perakitan | qc-packing | pengiriman | selesai
   event: text("event").notNull(), // kalimat kejadian bahasa awam
   fromValue: text("from_value").notNull().default(""),
   toValue: text("to_value").notNull().default(""),

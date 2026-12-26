@@ -45,6 +45,8 @@ type IconName =
   | "briefcase"
   | "slice"
   | "clipboard-check"
+  | "wrench"
+  | "download"
   | "copy";
 
 const ICON_PATHS: Record<IconName, ReactNode> = {
@@ -280,6 +282,16 @@ const ICON_PATHS: Record<IconName, ReactNode> = {
       <path d="m9 14 2 2 4-4" />
     </>
   ),
+  wrench: (
+    <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" />
+  ),
+  download: (
+    <>
+      <path d="M12 3v10" />
+      <path d="m7 9 5 5 5-5" />
+      <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+    </>
+  ),
   copy: (
     <>
       <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
@@ -318,7 +330,7 @@ function MenuIcon({ name, className = "h-5 w-5" }: { name: IconName; className?:
   );
 }
 
-type NavChild = { href: string; label: string; icon: IconName };
+type NavChild = { href: string; label: string; icon: IconName; fullAccessOnly?: boolean };
 /** module = nama modul di matriks hak akses; menu level "none" tidak tampil. */
 type NavItem = { href: string; label: string; icon: IconName; module: string; children?: NavChild[] };
 
@@ -350,6 +362,7 @@ const NAV: NavItem[] = [
       { href: "/antrean/cetak", label: "Cetak", icon: "printer" },
       { href: "/antrean/finishing", label: "Finishing", icon: "sparkles" },
       { href: "/antrean/pond", label: "Pond", icon: "circle-dot" },
+      { href: "/antrean/perakitan", label: "Perakitan", icon: "wrench" },
       { href: "/antrean/qc-packing", label: "QC & Packing", icon: "package-check" },
       { href: "/antrean/pengiriman", label: "Pengiriman", icon: "truck" },
     ],
@@ -391,6 +404,8 @@ const NAV: NavItem[] = [
       { href: "/pengaturan/pengguna", label: "Pengguna", icon: "users" },
       { href: "/pengaturan/hak-akses", label: "Hak Akses", icon: "shield-check" },
       { href: "/pengaturan/keamanan", label: "Keamanan", icon: "key-round" },
+      // Backup & Pulihkan hanya Admin / Konsultan Sistem (server juga menolak role lain).
+      { href: "/pengaturan/backup", label: "Backup & Pulihkan", icon: "download", fullAccessOnly: true },
     ],
   },
 ];
@@ -512,7 +527,10 @@ export default function Sidebar({
               </Link>
             );
           }
-          const childActive = n.children.some((c) => pathname === c.href || (c.href !== n.href && pathname.startsWith(c.href + "/")));
+          const children = n.children.filter(
+            (c) => !c.fullAccessOnly || userRole === "Admin" || userRole === "Konsultan Sistem",
+          );
+          const childActive = children.some((c) => pathname === c.href || (c.href !== n.href && pathname.startsWith(c.href + "/")));
           const expanded = openOverride[n.href] ?? childActive;
           if (collapsed) {
             return (
@@ -549,7 +567,7 @@ export default function Sidebar({
               </button>
               {expanded && (
                 <div className="ml-6 border-l border-blue-800/60 pl-2">
-                  {n.children.map((c) => (
+                  {children.map((c) => (
                     <Link
                       key={c.href}
                       href={c.href}

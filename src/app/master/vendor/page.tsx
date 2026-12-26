@@ -6,13 +6,14 @@ import { AutoSearchInput, AutoSelect } from "@/components/AutoFilter";
 import { InputPopup } from "@/components/InputPopup";
 import { MultiCheckDropdown } from "@/components/MultiCheckDropdown";
 import { hasDb } from "@/db";
+import { PROCESS_GROUPS, groupedProcessNames, processGroupOf, processLabelWithGroup } from "@/lib/pipeline";
 
 /** Isian form vendor — sama untuk tambah dan ubah (Amir 2026-12-23). */
 function VendorFields({
   processes,
   vendor,
 }: {
-  processes: { id: number; name: string }[];
+  processes: { id: number; name: string; kelompok: string }[];
   vendor?: VendorView;
 }) {
   const selectedIds = vendor
@@ -44,7 +45,7 @@ function VendorFields({
         <Field label="Jenis pekerjaan">
           <MultiCheckDropdown
             name="processIds"
-            options={processes.map((p) => ({ id: String(p.id), label: p.name }))}
+            options={processes.map((p) => ({ id: String(p.id), label: processLabelWithGroup(p.name, p.kelompok) }))}
             placeholder="Pilih jenis pekerjaan (boleh lebih dari satu)…"
             defaultSelected={selectedIds}
             starName="starredProcessIds"
@@ -86,7 +87,7 @@ export default async function VendorMasterPage({
       <div className={stickyTopCls}>
         <PageTitle
           title="Vendor"
-          sub="Data Master › Vendor. Daftar semua vendor beserta alamat, PIC, jenis pekerjaan, dan status aktifnya."
+          sub="Data Master › Vendor. Daftar semua vendor beserta alamat, PIC, jenis pekerjaan berkelompok tahap (Cetak, Finishing Cetak, Pond, Perakitan, Lainnya), dan status aktifnya."
           action={
             bolehKelola && hasDb ? (
               <InputPopup
@@ -109,11 +110,18 @@ export default async function VendorMasterPage({
           <Field label="Proses">
             <AutoSelect name="proses" defaultValue={sp.proses ?? ""} className={inputCls}>
               <option value="">Semua proses</option>
-              {processes.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
+              {PROCESS_GROUPS.map((g) => {
+                const items = processes.filter((p) => processGroupOf(p.name, p.kelompok) === g.key);
+                return items.length ? (
+                  <optgroup key={g.key} label={g.label}>
+                    {items.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {processLabelWithGroup(p.name, p.kelompok)}
+                      </option>
+                    ))}
+                  </optgroup>
+                ) : null;
+              })}
             </AutoSelect>
           </Field>
           <Field label="Status">
@@ -152,7 +160,7 @@ export default async function VendorMasterPage({
                   <td className="px-3 py-2 whitespace-nowrap text-slate-700">{v.picName || "—"}</td>
                   <td className="px-3 py-2 whitespace-nowrap text-slate-700">{v.picPhone || "—"}</td>
                   <td className="min-w-[180px] px-3 py-2 text-slate-700">
-                    {v.processes.map((p) => p.name + (p.starred ? " ★" : "")).join(", ") || "—"}
+                    {groupedProcessNames(v.processes) || "—"}
                   </td>
                   <td className="px-3 py-2 whitespace-nowrap">
                     {v.active ? (

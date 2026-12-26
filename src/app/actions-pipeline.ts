@@ -7,10 +7,10 @@ import * as schema from "@/db/schema";
 import { getSessionUser, type SessionUser } from "@/lib/auth";
 import { formatDateTimeWib, nowStampIso } from "@/lib/format";
 import { isFullAccessRole } from "@/lib/rbac";
-import { computePipelineStage, materialReady, parseFinishingPlan, stageLabel, stageSelected } from "@/lib/pipeline";
+import { computePipelineStage, materialReady, parseFinishingPlan, parsePerakitanPlan, stageLabel, stageSelected } from "@/lib/pipeline";
 
 /**
- * Aksi pipeline 9 tahap PO (tahap 2 swimlane, 2026-12-23).
+ * Aksi pipeline 10 tahap PO (Perakitan sesudah Pond, 2026-12-26).
  * Gerbang titik kontrol + hak ubah per tahap ditegakkan di server;
  * pesan penolakan bahasa awam. Semua perubahan masuk po_stage_events.
  */
@@ -36,16 +36,16 @@ async function loadPo(poId: string): Promise<PoRow | null> {
   return rows[0] ?? null;
 }
 
-async function vendorStages(poId: string): Promise<{ process: string; status: string }[]> {
+async function vendorStages(poId: string): Promise<{ process: string; status: string; kelompok: string }[]> {
   if (!db) return [];
   const [stages, procs] = await Promise.all([
     db.select().from(schema.poStages).where(eq(schema.poStages.poId, poId)),
     db.select().from(schema.processes),
   ]);
-  return stages.map((s) => ({
-    process: procs.find((p) => p.id === s.processId)?.name ?? "",
-    status: s.status,
-  }));
+  return stages.map((s) => {
+    const proc = procs.find((p) => p.id === s.processId);
+    return { process: proc?.name ?? "", status: s.status, kelompok: proc?.kelompok ?? "" };
+  });
 }
 
 /** Hitung ulang tahap aktif dari keadaan terbaru lalu simpan. */
@@ -86,7 +86,7 @@ function revalidatePo(poId: string) {
   for (const path of [
     "/", "/po", "/bahan", "/bahan/daftar", "/hpp", "/vendor/aktif", "/vendor/history",
     "/antrean/menunggu-bahan", "/antrean/desain", "/antrean/cetak",
-    "/antrean/finishing", "/antrean/pond", "/antrean/qc-packing", "/antrean/pengiriman",
+    "/antrean/finishing", "/antrean/pond", "/antrean/perakitan", "/antrean/qc-packing", "/antrean/pengiriman",
   ]) revalidatePath(path);
   revalidatePath(`/po/${poId}`);
   revalidatePath(`/po/${poId}/surat-jalan`);
@@ -208,7 +208,7 @@ export async function assignQc(formData: FormData): Promise<PipelineResult> {
   const rows = await db!.select().from(schema.users).where(eq(schema.users.username, username)).limit(1);
   if (rows.length === 0 || !rows[0].active) return { ok: false, error: "Pengguna petugas QC tidak ditemukan / tidak aktif." };
   await db!.update(schema.pos).set({ qcOfficerUsername: username, qcOfficerName: rows[0].name }).where(eq(schema.pos.id, poId));
-  await recordEvent(poId, 7, "qc-packing", `Petugas QC ditunjuk: ${rows[0].name}`, g.user, {
+  await recordEvent(poId, 8, "qc-packing", `Petugas QC ditunjuk: ${rows[0].name}`, g.user, {
     fromValue: po.qcOfficerName, toValue: rows[0].name,
   });
   return finish(poId, `Petugas QC sekarang ${rows[0].name}.`);
@@ -229,19 +229,25 @@ export async function submitQc(formData: FormData): Promise<PipelineResult> {
   const rejectQty = num(formData.get("qcRejectQty"));
   const reason = str(formData.get("qcReason"));
   if (result !== "lolos" && result !== "reject") return { ok: false, error: "Hasil QC harus Lolos atau Reject." };
-  if (!stageSelected(po.selectedStages, 7)) return { ok: false, error: "PO ini tidak melalui tahapan QC & Packing (tidak dicentang sejak PO)." };
+  if (!stageSelected(po.selectedStages, 8)) return { ok: false, error: "PO ini tidak melalui tahapan QC & Packing (tidak dicentang sejak PO)." };
   if (po.qcStatus === "perbaikan") return { ok: false, error: "Barang masih perbaikan sesudah reject — Koordinator Vendor menandai perbaikan selesai dulu, baru QC lagi." };
   if (po.qcStatus === "reject") return { ok: false, error: "QC reject menunggu keputusan Koordinator Vendor dulu." };
   const stages = await vendorStages(poId);
-  const plan = parseFinishingPlan(po.finishingPlan);
+  const plan = [...parseFinishingPlan(po.finishingPlan), ...parsePerakitanPlan(po.perakitanPlan)];
   const planBelum = plan.filter(
     (proc) => !stages.some((x) => x.process.toLowerCase() === proc.toLowerCase() && (x.status === "selesai" || x.status === "lanjut")),
   );
   const vendorBelum =
     stages.some((s) => s.status !== "selesai" && s.status !== "lanjut") || planBelum.length > 0;
-  const adaTahapVendor = [4, 5, 6].some((n) => stageSelected(po.selectedStages, n));
-  if ((adaTahapVendor && stages.length === 0 && plan.length === 0) || vendorBelum) {
-    return { ok: false, error: "QC belum bisa dilakukan — tahap cetak/finishing/pond vendor belum semua selesai." };
+  const adaTahapVendor = [4, 5, 6, 7].some((n) => stageSelected(po.selectedStages, n));
+  // Perakitan dicentang tanpa kepingan pun menahan QC: kepingannya
+  // ditambah Koordinator Vendor di antrean Perakitan dulu.
+  const perakitanTanpaKepingan =
+    stageSelected(po.selectedStages, 7) &&
+    parsePerakitanPlan(po.perakitanPlan).length === 0 &&
+    !stages.some((x) => x.kelompok === "perakitan" || ["lem box", "lem samping", "lem hangtag", "lem manual", "vendor packing"].includes(x.process.toLowerCase()));
+  if ((adaTahapVendor && stages.length === 0 && plan.length === 0) || vendorBelum || perakitanTanpaKepingan) {
+    return { ok: false, error: "QC belum bisa dilakukan — tahap cetak/finishing/pond/perakitan vendor belum semua selesai." };
   }
   if (result === "reject" && !reason) return { ok: false, error: "Alasan reject wajib diisi." };
   await db.update(schema.pos).set({
@@ -254,7 +260,7 @@ export async function submitQc(formData: FormData): Promise<PipelineResult> {
     qcRejectDecision: result === "lolos" ? po.qcRejectDecision : "",
     qcRejectTarget: result === "lolos" ? po.qcRejectTarget : "",
   }).where(eq(schema.pos.id, poId));
-  await recordEvent(poId, 7, "qc-packing",
+  await recordEvent(poId, 8, "qc-packing",
     result === "lolos" ? `QC lolos (${passQty || po.qty} ${po.unit})` : `QC reject (${rejectQty} ${po.unit}) — ${reason}`,
     user, { fromValue: po.qcStatus, toValue: result, note: reason });
   return finish(poId, result === "lolos" ? "QC lolos. Lanjut packing & kirim." : "QC reject tercatat. Menunggu keputusan Koordinator Vendor.");
@@ -264,20 +270,20 @@ export async function qcRejectDecision(formData: FormData): Promise<PipelineResu
   const g = await guard(["Koordinator Vendor"], "Keputusan reject QC hanya Koordinator Vendor atau Admin/Konsultan Sistem.");
   if ("error" in g) return g.error;
   const poId = str(formData.get("poId"));
-  const target = str(formData.get("qcRejectTarget")); // cetak | finishing | qc
+  const target = str(formData.get("qcRejectTarget")); // cetak | finishing | pond | perakitan | qc
   const decision = str(formData.get("qcRejectDecision"));
   const po = await loadPo(poId);
   if (!po) return { ok: false, error: "PO tidak ditemukan." };
   if (po.qcStatus !== "reject") return { ok: false, error: "PO ini tidak sedang QC reject." };
-  if (!["cetak", "finishing", "pond", "qc"].includes(target)) return { ok: false, error: "Pilih barang balik ke mana: cetak, finishing, pond, atau QC ulang." };
-  const targetStage = target === "cetak" ? 4 : target === "finishing" ? 5 : target === "pond" ? 6 : 7;
+  if (!["cetak", "finishing", "pond", "perakitan", "qc"].includes(target)) return { ok: false, error: "Pilih barang balik ke mana: cetak, finishing, pond, perakitan (lem lepas/pemasangan), atau QC ulang." };
+  const targetStage = target === "cetak" ? 4 : target === "finishing" ? 5 : target === "pond" ? 6 : target === "perakitan" ? 7 : 8;
   if (!stageSelected(po.selectedStages, targetStage)) {
     return { ok: false, error: "Barang tidak bisa balik ke tahapan yang tidak dilalui PO ini (tidak dicentang sejak PO)." };
   }
   if (!decision) return { ok: false, error: "Keputusan Koordinator Vendor wajib ditulis (mis. cetak ulang sebagian, sortir, dll)." };
   const nextStatus = target === "qc" ? "menunggu" : "perbaikan";
   await db!.update(schema.pos).set({ qcStatus: nextStatus, qcRejectTarget: target, qcRejectDecision: decision }).where(eq(schema.pos.id, poId));
-  await recordEvent(poId, 7, "qc-packing",
+  await recordEvent(poId, 8, "qc-packing",
     `Keputusan reject QC: balik ke ${target === "qc" ? "QC ulang" : target} — ${decision}`,
     g.user, { fromValue: "reject", toValue: nextStatus, note: decision });
   return finish(poId, target === "qc" ? "Keputusan tercatat. Barang masuk QC ulang." : `Keputusan tercatat. Barang balik ke ${target} untuk perbaikan.`);
@@ -291,7 +297,7 @@ export async function reworkDone(formData: FormData): Promise<PipelineResult> {
   if (!po) return { ok: false, error: "PO tidak ditemukan." };
   if (po.qcStatus !== "perbaikan") return { ok: false, error: "PO ini tidak sedang perbaikan." };
   await db!.update(schema.pos).set({ qcStatus: "menunggu" }).where(eq(schema.pos.id, poId));
-  await recordEvent(poId, 7, "qc-packing", "Perbaikan selesai — masuk QC lagi", g.user, { fromValue: "perbaikan", toValue: "menunggu" });
+  await recordEvent(poId, 8, "qc-packing", "Perbaikan selesai — masuk QC lagi", g.user, { fromValue: "perbaikan", toValue: "menunggu" });
   return finish(poId, "Perbaikan selesai. Petugas QC bisa memeriksa lagi.");
 }
 
@@ -308,31 +314,31 @@ export async function packingAction(formData: FormData): Promise<PipelineResult>
 
   if (
     ["packing", "terjadwal", "surat_jalan", "terkirim"].includes(action) &&
-    stageSelected(po.selectedStages, 7) &&
+    stageSelected(po.selectedStages, 8) &&
     po.qcStatus !== "lolos"
   ) {
     return { ok: false, error: "Belum bisa packing/kirim — QC belum lolos." };
   }
-  if (["surat_jalan", "terkirim", "diterima"].includes(action) && !stageSelected(po.selectedStages, 8)) {
+  if (["surat_jalan", "terkirim", "diterima"].includes(action) && !stageSelected(po.selectedStages, 9)) {
     return { ok: false, error: "PO ini tidak melalui tahapan Pengiriman (tidak dicentang sejak PO) — Selesai sesudah packing." };
   }
   if (action === "packing" || action === "terjadwal") {
     await db!.update(schema.pos).set({ packingStatus: action }).where(eq(schema.pos.id, poId));
-    await recordEvent(poId, action === "packing" ? 7 : 8, action === "packing" ? "qc-packing" : "pengiriman", action === "packing" ? "Mulai packing" : "Packing selesai — siap kirim", g.user, { fromValue: po.packingStatus, toValue: action });
+    await recordEvent(poId, action === "packing" ? 8 : 9, action === "packing" ? "qc-packing" : "pengiriman", action === "packing" ? "Mulai packing" : "Packing selesai — siap kirim", g.user, { fromValue: po.packingStatus, toValue: action });
     return finish(poId, action === "packing" ? "Status packing tercatat." : "Pengiriman terjadwal.");
   }
   if (action === "surat_jalan") {
     if (po.deliveryNoteNo) return { ok: false, error: `Surat jalan sudah terbit: ${po.deliveryNoteNo}.` };
     const no = await nextNumber("SJ");
     await db!.update(schema.pos).set({ packingStatus: "surat_jalan", deliveryNoteNo: no, deliveryNoteAt: today }).where(eq(schema.pos.id, poId));
-    await recordEvent(poId, 8, "pengiriman", `Surat jalan terbit: ${no}`, g.user, { toValue: no });
+    await recordEvent(poId, 9, "pengiriman", `Surat jalan terbit: ${no}`, g.user, { toValue: no });
     return finish(poId, `Surat jalan terbit: ${no}. Bisa dicetak dari halaman surat jalan.`);
   }
   if (action === "terkirim") {
     if (!po.deliveryNoteNo) return { ok: false, error: "Belum bisa ditandai terkirim — surat jalan belum diterbitkan. Terbitkan surat jalan dulu." };
     const shipDate = str(formData.get("shipDate")) || today;
     await db!.update(schema.pos).set({ packingStatus: "terkirim", status: "terkirim", shipDate, shippedBy: g.user.name }).where(eq(schema.pos.id, poId));
-    await recordEvent(poId, 8, "pengiriman", `Terkirim ke pelanggan (surat jalan ${po.deliveryNoteNo})`, g.user, { fromValue: po.packingStatus, toValue: "terkirim" });
+    await recordEvent(poId, 9, "pengiriman", `Terkirim ke pelanggan (surat jalan ${po.deliveryNoteNo})`, g.user, { fromValue: po.packingStatus, toValue: "terkirim" });
     return finish(poId, "PO ditandai terkirim.");
   }
   if (action === "diterima") {
@@ -342,7 +348,7 @@ export async function packingAction(formData: FormData): Promise<PipelineResult>
     await db!.update(schema.pos).set({
       packingStatus: "diterima", status: "selesai", receivedAt, receivedBy: g.user.name, receiverName: receiver,
     }).where(eq(schema.pos.id, poId));
-    await recordEvent(poId, 9, "selesai", `Diterima pelanggan — Selesai — bukti terima oleh ${receiver}`, g.user, { fromValue: "terkirim", toValue: "diterima" });
+    await recordEvent(poId, 10, "selesai", `Diterima pelanggan — Selesai — bukti terima oleh ${receiver}`, g.user, { fromValue: "terkirim", toValue: "diterima" });
     return finish(poId, "Bukti terima tercatat — PO Selesai. Register HPP menunggu validasi Finance.");
   }
   return { ok: false, error: "Aksi packing/kirim tidak dikenal." };
@@ -357,14 +363,14 @@ export async function validateHpp(formData: FormData): Promise<PipelineResult> {
   const po = await loadPo(poId);
   if (!po) return { ok: false, error: "PO tidak ditemukan." };
   if (po.hppValidatedAt) return { ok: false, error: `HPP sudah divalidasi ${formatDateTimeWib(po.hppValidatedAt)} oleh ${po.hppValidatedBy}.` };
-  if (computePipelineStage(po, await vendorStages(poId)) < 9) {
+  if (computePipelineStage(po, await vendorStages(poId)) < 10) {
     return { ok: false, error: "Validasi HPP menunggu PO Selesai dulu, sesuai urutan tahapan yang dilalui." };
   }
   await db!.update(schema.pos).set({
     hppValidatedAt: nowStampIso(),
     hppValidatedBy: g.user.name,
   }).where(eq(schema.pos.id, poId));
-  await recordEvent(poId, 9, "selesai", "Register HPP divalidasi Finance", g.user, { toValue: "validasi-hpp" });
+  await recordEvent(poId, 10, "selesai", "Register HPP divalidasi Finance", g.user, { toValue: "validasi-hpp" });
   return finish(poId, "Register HPP tervalidasi Finance.");
 }
 
@@ -388,7 +394,7 @@ export async function invoiceAction(formData: FormData): Promise<PipelineResult>
   const today = nowStampIso();
   const entry = `[${formatDateTimeWib(today)} — ${g.user.name}] ${text}`;
   await db!.update(schema.pos).set({ complaint: po.complaint ? `${po.complaint}\n${entry}` : entry }).where(eq(schema.pos.id, poId));
-  await recordEvent(poId, 9, "selesai", `Keluhan pelanggan dicatat: ${text}`, g.user, { note: text });
+  await recordEvent(poId, 10, "selesai", `Keluhan pelanggan dicatat: ${text}`, g.user, { note: text });
   return finish(poId, "Keluhan tercatat menempel di PO.");
 }
 

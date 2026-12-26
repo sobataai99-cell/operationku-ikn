@@ -4,6 +4,7 @@ import { Card, CardBody, CardHeader, Field, inputCls, stickyTopCls } from "@/com
 import { AutoSearchInput, AutoSelect } from "@/components/AutoFilter";
 import { SortHeader, sortRows } from "@/components/SortHeader";
 import { formatDate } from "@/lib/format";
+import { PROCESS_GROUPS, processGroupOf, processLabelWithGroup } from "@/lib/pipeline";
 
 /**
  * Vendor Aktif (Amir 2026-12-24, disamakan pratinjau 2026-12-25):
@@ -11,7 +12,8 @@ import { formatDate } from "@/lib/format";
  * tampil By Vendor / By Pekerjaan dalam satu kartu kepala oranye,
  * filter di dalam kartu. Statistik menghitung semua pekerjaan
  * berjalan tanpa filter. Diturunkan dari tahapan vendor PO yang sama
- * dengan antrean Cetak/Finishing/Pond, bukan tabel dobel.
+ * dengan antrean Cetak/Finishing/Pond/Perakitan, bukan tabel dobel.
+ * Pekerjaan berkelompok tahap: label Perakitan — Lem Box dsb.
  */
 
 type Row = {
@@ -21,6 +23,7 @@ type Row = {
   kledoNo: string;
   product: string;
   process: string;
+  kelompok: string;
   status: string;
   dateIn: string;
   daysRunning: number | null;
@@ -53,7 +56,9 @@ export default async function VendorAktifPage({
   const allRows: Row[] = vendors.flatMap((v) =>
     v.queue.map((x) => ({ vendorId: v.id, vendor: v.name, ...x })),
   );
-  const prosesOptions = [...new Set(allRows.map((r) => r.process))].sort();
+  const prosesOptions = [...new Map(allRows.map((r) => [r.process, r.kelompok])).entries()]
+    .sort((a, b) => PROCESS_GROUPS.findIndex((g) => g.key === processGroupOf(a[0], a[1])) - PROCESS_GROUPS.findIndex((g) => g.key === processGroupOf(b[0], b[1])) || a[0].localeCompare(b[0], "id"))
+    .map(([name]) => name);
   const vendorOptions = [...new Set(allRows.map((r) => r.vendor))].sort();
   const proses = prosesOptions.includes(params.proses ?? "") ? params.proses! : "";
   const vendor = vendorOptions.includes(params.vendor ?? "") ? params.vendor! : "";
@@ -68,7 +73,7 @@ export default async function VendorAktifPage({
     sort,
     dir,
     (r, k) =>
-      k === "proses" ? r.process.toLowerCase()
+      k === "proses" ? processLabelWithGroup(r.process, r.kelompok).toLowerCase()
       : k === "pcs" ? r.qty
       : r.vendor.toLowerCase(),
   );
@@ -83,7 +88,7 @@ export default async function VendorAktifPage({
 
   const groups = new Map<string, Row[]>();
   for (const r of rows) {
-    const key = tampil === "vendor" ? r.vendor : r.process;
+    const key = tampil === "vendor" ? r.vendor : processLabelWithGroup(r.process, r.kelompok);
     groups.set(key, [...(groups.get(key) ?? []), r]);
   }
   const groupList = [...groups.entries()].sort((a, b) => {
@@ -126,7 +131,7 @@ export default async function VendorAktifPage({
               Vendor <strong className="text-slate-900">{r.vendor}</strong>
             </>
           ) : (
-            r.process
+            processLabelWithGroup(r.process, r.kelompok)
           )}{" "}
           • {r.qty.toLocaleString("id-ID")} pcs • {statusLabel[r.status] ?? r.status} • sejak{" "}
           {r.dateIn ? formatDate(r.dateIn) : "—"}
@@ -178,7 +183,14 @@ export default async function VendorAktifPage({
             <Field label="Proses">
               <AutoSelect name="proses" defaultValue={proses} className={inputCls}>
                 <option value="">Semua proses</option>
-                {prosesOptions.map((x) => <option key={x} value={x}>{x}</option>)}
+                {PROCESS_GROUPS.map((g) => {
+                  const items = prosesOptions.filter((x) => processGroupOf(x, allRows.find((r) => r.process === x)?.kelompok) === g.key);
+                  return items.length ? (
+                    <optgroup key={g.key} label={g.label}>
+                      {items.map((x) => <option key={x} value={x}>{processLabelWithGroup(x, allRows.find((r) => r.process === x)?.kelompok)}</option>)}
+                    </optgroup>
+                  ) : null;
+                })}
               </AutoSelect>
             </Field>
             <Field label="Vendor">

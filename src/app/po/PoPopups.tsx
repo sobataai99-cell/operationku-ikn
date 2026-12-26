@@ -108,6 +108,7 @@ const TAHAPAN_CENTANG = [
   { key: "desain", label: "Desain & SPK" },
   { key: "cetak", label: "Cetak" },
   { key: "pond", label: "Pond" },
+  { key: "perakitan", label: "Perakitan" },
   { key: "qc-packing", label: "QC & Packing" },
   { key: "pengiriman", label: "Pengiriman" },
 ] as const;
@@ -115,26 +116,45 @@ const TAHAPAN_CENTANG = [
 export function PoInputButtons({
   hasDb,
   finishingProcesses = [],
+  perakitanProcesses = [],
 }: {
   hasDb: boolean;
   finishingProcesses?: string[];
+  perakitanProcesses?: string[];
 }) {
-  // Tahapan yang dilalui PO ini (Amir 2026-12-24/25, persis pratinjau):
-  // centangan tahapan + centangan proses finishing sejak PO. Salah satu
-  // proses finishing dicentang berarti ada finishing; tidak ada yang
-  // dicentang berarti tidak ada finishing — tanpa droplist ada/tanpa.
+  // Tahapan yang dilalui PO ini (Amir 2026-12-26, persis pratinjau):
+  // centangan tahapan + centangan proses finishing cetak dan proses
+  // perakitan terpisah sejak PO. Mencentang proses perakitan otomatis
+  // mencentang tahapan Perakitan; mengosongkan tahapan Perakitan
+  // mengosongkan kepingannya.
   const [tahapan, setTahapan] = useState<string[]>(TAHAPAN_CENTANG.map((t) => t.key));
   const [finishingPilih, setFinishingPilih] = useState<string[]>([]);
+  const [perakitanPilih, setPerakitanPilih] = useState<string[]>([]);
   function toggleTahapan(key: string, checked: boolean) {
     setTahapan((prev) => (checked ? [...new Set([...prev, key])] : prev.filter((k) => k !== key)));
+    if (key === "perakitan" && !checked) setPerakitanPilih([]);
   }
-  function toggleFinishing(nama: string, checked: boolean) {
-    setFinishingPilih((prev) => {
+  function toggleKepingan(
+    daftar: string[],
+    setPilih: (fn: (prev: string[]) => string[]) => void,
+    nama: string,
+    checked: boolean,
+  ) {
+    setPilih((prev) => {
       if (!checked) return prev.filter((x) => x !== nama);
       if (prev.includes(nama) || prev.length >= 5) return prev;
       // Urutan kepingan mengikuti urutan daftar Jenis Proses.
-      return finishingProcesses.filter((x) => x === nama || prev.includes(x));
+      return daftar.filter((x) => x === nama || prev.includes(x));
     });
+  }
+  function toggleFinishing(nama: string, checked: boolean) {
+    toggleKepingan(finishingProcesses, setFinishingPilih, nama, checked);
+  }
+  function togglePerakitan(nama: string, checked: boolean) {
+    toggleKepingan(perakitanProcesses, setPerakitanPilih, nama, checked);
+    if (checked) {
+      setTahapan((prev) => (prev.includes("perakitan") ? prev : [...prev, "perakitan"]));
+    }
   }
   const router = useRouter();
   const [open, setOpen] = useState<"" | "input" | "upload">("");
@@ -334,7 +354,10 @@ export function PoInputButtons({
                     </label>
                   ))}
                 </div>
-                <p className="mt-2.5 text-xs font-bold text-slate-800">Proses finishing</p>
+                <p className="mt-2.5 text-xs font-bold text-slate-800">
+                  Proses finishing cetak{" "}
+                  <span className="font-semibold text-slate-500">(sebelum Pond — laminating, hotprint, spot UV, dll)</span>
+                </p>
                 <div className="mt-1.5 grid grid-cols-2 gap-1.5 sm:grid-cols-3">
                     {finishingProcesses.map((nama) => (
                       <label key={nama} className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs font-semibold text-slate-800">
@@ -351,9 +374,30 @@ export function PoInputButtons({
                       </label>
                     ))}
                 </div>
+                <p className="mt-2.5 text-xs font-bold text-slate-800">
+                  Proses perakitan{" "}
+                  <span className="font-semibold text-slate-500">(sesudah Pond — pengeleman/pemasangan box, bukan finishing cetak)</span>
+                </p>
+                <div className="mt-1.5 grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+                    {perakitanProcesses.map((nama) => (
+                      <label key={nama} className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs font-semibold text-slate-800">
+                        <input
+                          type="checkbox"
+                          name="perakitanProcesses"
+                          value={nama}
+                          checked={perakitanPilih.includes(nama)}
+                          disabled={!perakitanPilih.includes(nama) && perakitanPilih.length >= 5}
+                          onChange={(e) => togglePerakitan(nama, e.target.checked)}
+                          className="h-4 w-4 shrink-0 accent-blue-800"
+                        />
+                        {nama}
+                      </label>
+                    ))}
+                </div>
                 <p className="mt-2 text-xs text-slate-600">
-                  Kepingan finishing terbentuk sejak PO sesuai proses terpilih; vendor tiap kepingan ditentukan
-                  Koordinator Vendor belakangan.
+                  Kepingan finishing dan perakitan terbentuk sejak PO sesuai proses terpilih; mencentang proses
+                  perakitan otomatis mencentang tahapan Perakitan, mengosongkan tahapan Perakitan mengosongkan
+                  kepingannya. Vendor tiap kepingan ditentukan Koordinator Vendor belakangan.
                 </p>
               </div>
               <p className="text-xs text-slate-500 sm:col-span-2">
@@ -379,6 +423,9 @@ export function PoInputButtons({
                 <p className="text-sm font-bold text-slate-900">1. Unduh templat resmi</p>
                 <p className="mt-0.5 text-xs leading-relaxed text-slate-600">
                   Kolom bertanda * wajib diisi (Nomor PO, Pelanggan, Produk, Jumlah), sisanya boleh kosong — termasuk kolom BOM.
+                  Kolom Finishing (proses cetak sebelum Pond) dan Perakitan (pengeleman/pemasangan box sesudah Pond)
+                  masing-masing droplist tidak wajib: kosong = tahapan lengkap, &quot;Tidak ada&quot;, atau prosesnya
+                  dipisah titik koma (1–5 proses).
                   Di dalam templat ada baris contoh dan keterangan cara isi. Templat Excel untuk diisi
                   manual; CSV untuk file hasil ekspor sistem lain.
                 </p>

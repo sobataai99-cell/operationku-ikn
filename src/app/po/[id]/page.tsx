@@ -10,7 +10,7 @@ import { PipelineMarker } from "@/components/PipelineMarker";
 import { formatDate, formatDateTimeWib, formatStamp, daysBetween, todayIso } from "@/lib/format";
 import { getSessionUser } from "@/lib/auth";
 import { isFullAccessRole } from "@/lib/rbac";
-import { MATERIAL_STATUS_LABEL, QC_STATUS_LABEL, isCetakProcess, isPondProcess, stageLabel } from "@/lib/pipeline";
+import { MATERIAL_STATUS_LABEL, QC_STATUS_LABEL, isCetakProcess, isPondProcess, processLabelWithGroup, stageLabel } from "@/lib/pipeline";
 import { GambarKerjaField, SudahSampaiButton } from "./DetailActions";
 
 /**
@@ -32,8 +32,9 @@ const ANTREAN_HREF: Record<number, string> = {
   4: "/antrean/cetak",
   5: "/antrean/finishing",
   6: "/antrean/pond",
-  7: "/antrean/qc-packing",
-  8: "/antrean/pengiriman",
+  7: "/antrean/perakitan",
+  8: "/antrean/qc-packing",
+  9: "/antrean/pengiriman",
 };
 
 const th = "px-3 py-2 text-[15px] font-bold text-black";
@@ -70,7 +71,7 @@ export default async function PoDetailPage({
   // Badge urgensi: sudah berapa hari di tahapan ini + H-/H+ deadline.
   const diffDeadline = detail.dueDate ? daysBetween(today, detail.dueDate) : null;
   const badgeDeadline =
-    stage >= 9
+    stage >= 10
       ? { text: "Selesai", cls: "bg-slate-200 text-slate-700" }
       : diffDeadline === null
         ? { text: "Belum ada deadline", cls: "bg-slate-200 text-slate-700" }
@@ -82,7 +83,7 @@ export default async function PoDetailPage({
               ? { text: `H-${diffDeadline}`, cls: "bg-[#ea580c] text-white" }
               : { text: `H-${diffDeadline}`, cls: "bg-[#16a34a] text-white" };
   const badgeAging =
-    stage < 9 && detail.agingDays !== null
+    stage < 10 && detail.agingDays !== null
       ? detail.agingDays <= 0
         ? "Masuk tahapan ini hari ini"
         : `Sudah ${detail.agingDays} hari di tahapan ini`
@@ -106,7 +107,7 @@ export default async function PoDetailPage({
     detail.stages.find((s) => s.process.toLowerCase() === name.toLowerCase());
   const sudahAdaBelum = (process: string) =>
     belumVendor.some((b) => b.process.toLowerCase() === process.toLowerCase());
-  if (detail.selectedStages.includes(4) && !detail.stages.some((x) => isCetakProcess(x.process)) && !sudahAdaBelum("Cetak")) {
+  if (detail.selectedStages.includes(4) && !detail.stages.some((x) => isCetakProcess(x.process, x.kelompok)) && !sudahAdaBelum("Cetak")) {
     belumVendor.push({ process: "Cetak", stageId: null });
   }
   for (const chip of detail.finishingChips) {
@@ -114,8 +115,13 @@ export default async function PoDetailPage({
       belumVendor.push({ process: chip.process, stageId: chip.stageId ?? stageOfProcess(chip.process)?.id ?? null });
     }
   }
-  if (detail.selectedStages.includes(6) && !detail.stages.some((x) => isPondProcess(x.process)) && !sudahAdaBelum("Pond")) {
+  if (detail.selectedStages.includes(6) && !detail.stages.some((x) => isPondProcess(x.process, x.kelompok)) && !sudahAdaBelum("Pond")) {
     belumVendor.push({ process: "Pond", stageId: null });
+  }
+  for (const chip of detail.perakitanChips) {
+    if (!chip.vendor && !sudahAdaBelum(chip.process)) {
+      belumVendor.push({ process: chip.process, stageId: chip.stageId ?? stageOfProcess(chip.process)?.id ?? null });
+    }
   }
   const vendorOptionsOf = (process: string) =>
     vendors
@@ -151,7 +157,7 @@ export default async function PoDetailPage({
     (s) => !detail.invoices.some((i) => i.process.toLowerCase() === s.process.toLowerCase() && i.vendor === s.vendor),
   );
   const invoiceText = `${detail.invoices.length} dari ${riwayatStages.length} proses tercatat sama dengan Kledo${
-    prosesTanpaInvoice.length ? ` • menunggu invoice ${prosesTanpaInvoice.map((s) => s.process).join(", ")}` : ""
+    prosesTanpaInvoice.length ? ` • menunggu invoice ${prosesTanpaInvoice.map((s) => processLabelWithGroup(s.process, s.kelompok)).join(", ")}` : ""
   }`;
   const registerText = `Total sementara ${detail.hpp.total.toLocaleString("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 })} • ${detail.hpp.perBox.toLocaleString("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 })} / ${detail.unit} • ${
     detail.hppValidatedAt
@@ -230,7 +236,7 @@ export default async function PoDetailPage({
                 <td className={`${td} whitespace-nowrap`}>{formatDate(detail.poDate)}</td>
                 <td className={`${td} whitespace-nowrap`}>
                   {detail.dueDate ? formatDate(detail.dueDate) : "—"}
-                  {diffDeadline !== null && stage < 9 && (
+                  {diffDeadline !== null && stage < 10 && (
                     <span className={`ml-1.5 rounded-full px-2 py-0.5 text-[11px] font-extrabold ${badgeDeadline.cls}`}>
                       {diffDeadline < 0 ? `lewat ${Math.abs(diffDeadline)} hari` : `H-${diffDeadline}`}
                     </span>
@@ -259,6 +265,7 @@ export default async function PoDetailPage({
             holder={detail.pipelineHolder}
             vendor={detail.currentVendor}
             finishingChips={detail.finishingChips}
+            perakitanChips={detail.perakitanChips}
             selectedStages={detail.selectedStages}
           />
           <div className="mt-3 space-y-1.5 text-sm text-slate-700">
@@ -380,7 +387,7 @@ export default async function PoDetailPage({
               <Link href={antreanHref} className={btnPrimary}>
                 Kerjakan di Antrean {stageLabel(stage)} →
               </Link>
-              <span>Distribusi vendor, tambah proses finishing, dan penyelesaian kepingan dikerjakan di antrean tahap yang sedang berjalan.</span>
+              <span>Distribusi vendor, tambah proses finishing/perakitan, dan penyelesaian kepingan dikerjakan di antrean tahap yang sedang berjalan. Vendor kepingan berikutnya boleh ditentukan perencanaan di muka dari antreannya.</span>
             </p>
           )}
         </CardBody>
@@ -511,7 +518,7 @@ export default async function PoDetailPage({
               {riwayatStages.map((s) => (
                 <tr key={s.id} className="border-b border-slate-100 align-top last:border-b-0">
                   <td className={`${td} font-bold text-slate-900`}>
-                    {s.process}
+                    {processLabelWithGroup(s.process, s.kelompok)}
                     <span className="mt-0.5 block">
                       <StageBadge status={s.status} />
                     </span>

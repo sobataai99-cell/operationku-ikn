@@ -1,9 +1,10 @@
 import { loadPos } from "@/lib/data";
+import { stageLabel } from "@/lib/pipeline";
 
 /** Unduh laporan PO sebagai CSV (dibuka di Excel / Spreadsheet). */
 export async function GET() {
   const pos = await loadPos();
-  const header = "No PO,No Kledo,Pelanggan,Produk,Jumlah,Satuan,Tanggal PO,Tanggal Harus Selesai,Tanggal Kirim,Total Hari,Reject,Status,Tahap Sekarang,Vendor Sekarang";
+  const header = "No PO,No Kledo,Pelanggan,Produk,Jumlah,Satuan,Tanggal PO,Tanggal Harus Selesai,Tanggal Kirim,Total Hari,Reject,Status,Tahap Sekarang,Proses Finishing Cetak,Proses Perakitan,Vendor Sekarang";
   const rows = pos.map((p) =>
     [
       p.id,
@@ -18,7 +19,9 @@ export async function GET() {
       p.totalDays ?? "",
       p.totalReject,
       p.status,
-      `"${p.currentStage}"`,
+      `"${stageLabel(p.pipelineStage)}"`,
+      `"${p.finishingPlan.join("; ")}"`,
+      `"${p.perakitanPlan.join("; ")}"`,
       `"${p.currentVendor}"`,
     ].join(","),
   );

@@ -5,7 +5,7 @@ import * as seed from "./seed-data";
 import { PROCESSES, VENDOR_PROCESS_MAP, vendorName, isStarred, uniqueVendors } from "./vendors";
 import { daysBetween, daysSince } from "./format";
 import { computeHpp, type HppResult } from "./hpp";
-import { computePipelineStage, materialReady, parseFinishingPlan, parseSelectedStages, pipelineHolder, queueOf, stageLabel, EMPTY_PIPELINE, isCetakProcess, isFinishingProcess, isPondProcess, type PipelineFields, type QueueInfo } from "./pipeline";
+import { computePipelineStage, materialReady, parseFinishingPlan, parsePerakitanPlan, parseSelectedStages, pipelineHolder, queueOf, stageLabel, EMPTY_PIPELINE, isCetakProcess, isFinishingProcess, isPerakitanProcess, isPondProcess, processGroupOf, processLabelWithGroup, type PipelineFields, type QueueInfo } from "./pipeline";
 import { ensurePlannedStages } from "./planned-stages";
 
 export const STAGE_LABEL: Record<seed.StageStatus, string> = {
@@ -65,6 +65,8 @@ export type StageView = {
   poId: string;
   seq: number;
   process: string;
+  /** Kelompok proses master: cetak/finishing/pond/perakitan/lainnya. */
+  kelompok: string;
   vendor: string;
   status: seed.StageStatus;
   dateIn: string;
@@ -141,15 +143,19 @@ export type PoView = {
   bomItems: BomItemView[];
   /** Kekurangan bahan sesudah ACC (bahan menyusul), dari baris BOM yang sama. */
   bomShortages: { materialId: number; material: string; qty: number; unit: string }[];
-  /** Tahapan yang dilalui PO ini (nomor 2-8 terpilih sejak PO). */
+  /** Tahapan yang dilalui PO ini (nomor 2-9 terpilih sejak PO). */
   selectedStages: number[];
-  /** Rencana kepingan finishing sejak PO (nama proses berurutan). */
+  /** Rencana kepingan finishing cetak sejak PO (nama proses berurutan). */
   finishingPlan: string[];
   /** Kepingan Finishing: rencana sejak PO digabung tahap vendor riil. */
   finishingChips: { process: string; vendor: string; status: string; stageId?: number }[];
+  /** Rencana kepingan perakitan sejak PO (nama proses berurutan). */
+  perakitanPlan: string[];
+  /** Kepingan Perakitan: rencana sejak PO digabung tahap vendor riil. */
+  perakitanChips: { process: string; vendor: string; status: string; stageId?: number }[];
   /**
    * Tahap vendor yang sedang berjalan sesuai pipeline (Cetak/
-   * Finishing/Pond): kepingan pertama yang belum selesai urut seq,
+   * Finishing/Pond/Perakitan): kepingan pertama belum selesai urut seq,
    * termasuk belum_vendor (vendor "" = belum ditentukan).
    */
   currentVendorStage: {
@@ -219,7 +225,7 @@ export type PoDetail = PoView & {
   events: PoEventView[];
   stages: StageView[];
   usages: { material: string; unit: string; vendor: string; qty: number; unitCost: number; amount: number; note: string }[];
-  invoices: { invoiceNo: string; vendor: string; stageSeq: number; process: string; date: string; amount: number; status: string; note: string }[];
+  invoices: { invoiceNo: string; vendor: string; stageSeq: number; process: string; kelompok?: string; date: string; amount: number; status: string; note: string }[];
   hpp: HppResult;
   shippingCost: number;
   otherCost: number;
@@ -232,10 +238,10 @@ export type VendorView = {
   address: string;
   picName: string;
   picPhone: string;
-  processes: { name: string; starred: boolean }[];
+  processes: { name: string; starred: boolean; kelompok: string }[];
   active: boolean;
-  queue: { poId: string; kledoNo: string; product: string; process: string; status: seed.StageStatus; dateIn: string; daysRunning: number | null; qty: number; unit: string }[];
-  history: { poId: string; kledoNo: string; product: string; process: string; dateIn: string; dateOut: string; days: number | null; qtyDone: number; qtyReject: number; qty: number; unit: string; invoiceAmount: number }[];
+  queue: { poId: string; kledoNo: string; product: string; process: string; kelompok: string; status: seed.StageStatus; dateIn: string; daysRunning: number | null; qty: number; unit: string }[];
+  history: { poId: string; kledoNo: string; product: string; process: string; kelompok: string; dateIn: string; dateOut: string; days: number | null; qtyDone: number; qtyReject: number; qty: number; unit: string; invoiceAmount: number }[];
   avgDaysByProcess: { process: string; avgDays: number; count: number }[];
 };
 
@@ -276,6 +282,7 @@ export type ConsignmentView = {
 };
 
 type StageLike = seed.StageSeed & {
+  kelompok?: string;
   id?: number;
   vendorId?: number | null;
   pisauPondId?: number | null;
@@ -291,6 +298,7 @@ function stageView(s: StageLike, id: number): StageView {
     poId: s.poId,
     seq: s.seq,
     process: s.process,
+    kelompok: processGroupOf(s.process, s.kelompok),
     vendor: s.vendor,
     status: s.status,
     dateIn: s.dateIn,
@@ -341,12 +349,12 @@ type EventLite = { stage: number; createdAt: string; actorName?: string; actorRo
 
 /**
  * Tanggal masuk tahap aktif (untuk aging "sudah X hari di tahap ini"):
- * tahap vendor (4/5) dari tanggal masuk tahap vendor yang sedang jalan;
+ * tahap vendor (4-7) dari tanggal masuk tahap vendor yang sedang jalan;
  * tahap lain dari kejadian riwayat paling awal di tahap itu, atau
  * kejadian terakhir tahap sebelumnya, atau tanggal PO.
  */
 function stageSinceOf(stage: number, p: seed.PoSeed, stages: StageLike[], events: EventLite[], current?: StageLike | null): string {
-  if (stage === 4 || stage === 5 || stage === 6) {
+  if (stage >= 4 && stage <= 7) {
     if (current?.dateIn) return current.dateIn;
     const open = stages
       .filter((s) => s.status === "dikerjakan" || s.status === "diterima" || s.status === "dikirim")
@@ -365,7 +373,7 @@ function stageSinceOf(stage: number, p: seed.PoSeed, stages: StageLike[], events
 
 /**
  * Tahap vendor yang sedang berjalan sesuai pipeline: pada tahapan
- * Cetak (4) / Finishing (5) / Pond (6) ambil kepingan kategori itu
+ * Cetak (4) / Finishing (5) / Pond (6) / Perakitan (7) ambil kepingan itu
  * pertama yang belum selesai urut seq — belum_vendor termasuk,
  * vendornya "" sampai Koordinator Vendor menentukan. Di luar
  * tahapan vendor tidak ada tahap vendor berjalan (rencana di muka
@@ -373,25 +381,51 @@ function stageSinceOf(stage: number, p: seed.PoSeed, stages: StageLike[], events
  */
 function pickCurrentVendorStage(stage: number, stages: StageLike[]): StageLike | null {
   const pred =
-    stage === 4 ? isCetakProcess : stage === 5 ? isFinishingProcess : stage === 6 ? isPondProcess : null;
+    stage === 4 ? isCetakProcess
+    : stage === 5 ? isFinishingProcess
+    : stage === 6 ? isPondProcess
+    : stage === 7 ? isPerakitanProcess
+    : null;
   if (!pred) return null;
   return (
     [...stages]
       .sort((a, b) => a.seq - b.seq)
-      .find((x) => pred(x.process) && x.status !== "selesai" && x.status !== "lanjut") ?? null
+      .find((x) => pred(x.process, x.kelompok) && x.status !== "selesai" && x.status !== "lanjut") ?? null
   );
 }
 
-function poView(p: seed.PoSeed, stagesIn: StageLike[], pipeline?: PipelineDetail, events: EventLite[] = [], bomItems: BomItemView[] = [], purchasingStatus = "belum_dipesan", selectedStagesRaw = "", finishingPlanRaw = "", gambarVersions: GambarKerjaView[] = []): PoView {
+function poView(p: seed.PoSeed, stagesIn: StageLike[], pipeline?: PipelineDetail, events: EventLite[] = [], bomItems: BomItemView[] = [], purchasingStatus = "belum_dipesan", selectedStagesRaw = "", finishingPlanRaw = "", gambarVersions: GambarKerjaView[] = [], perakitanPlanRaw = ""): PoView {
   const stages = [...stagesIn].sort((a, b) => a.seq - b.seq);
-  const pl = { ...(pipeline ?? seedPipeline(p)), selectedStages: selectedStagesRaw, finishingPlan: finishingPlanRaw };
+  const pl = { ...(pipeline ?? seedPipeline(p)), selectedStages: selectedStagesRaw, finishingPlan: finishingPlanRaw, perakitanPlan: perakitanPlanRaw };
   const stage = computePipelineStage(pl, stages);
   const current = pickCurrentVendorStage(stage, stages);
   const firstIn = stages.map((s) => s.dateIn).filter(Boolean).sort()[0] ?? "";
   const end = p.shipDate || stages.map((s) => s.dateOut).filter(Boolean).sort().pop() || "";
-  const stageSince = stage >= 9 ? "" : stageSinceOf(stage, p, stages, events, current);
+  const stageSince = stage >= 10 ? "" : stageSinceOf(stage, p, stages, events, current);
   const last = [...events].sort((a, b) => a.createdAt.localeCompare(b.createdAt)).pop();
   const versions = [...gambarVersions].sort((a, b) => b.version - a.version);
+  const chipsOf = (
+    stageNo: number,
+    planRaw: string,
+    pred: (x: StageLike) => boolean,
+  ): { process: string; vendor: string; status: string; stageId?: number }[] => {
+    if (!parseSelectedStages(selectedStagesRaw).includes(stageNo)) return [];
+    const actual = stages.filter(pred).map((x) => ({
+      process: x.process,
+      vendor: x.vendor,
+      status: x.status as string,
+      ...(x.id ? { stageId: x.id } : {}),
+    }));
+    const plan = parseFinishingPlan(planRaw);
+    if (plan.length === 0) return actual;
+    const pool = [...actual];
+    const chips = plan.map((proc) => {
+      const i = pool.findIndex((x) => x.process.toLowerCase() === proc.toLowerCase());
+      if (i < 0) return { process: proc, vendor: "", status: "rencana" };
+      return pool.splice(i, 1)[0];
+    });
+    return [...chips, ...pool];
+  };
   return {
     id: p.id,
     kledoNo: p.kledoNo,
@@ -427,26 +461,9 @@ function poView(p: seed.PoSeed, stagesIn: StageLike[], pipeline?: PipelineDetail
       : [],
     selectedStages: parseSelectedStages(selectedStagesRaw),
     finishingPlan: parseFinishingPlan(finishingPlanRaw),
-    finishingChips: (() => {
-      if (!parseSelectedStages(selectedStagesRaw).includes(5)) return [];
-      const actual = stages
-        .filter((x) => isFinishingProcess(x.process))
-        .map((x) => ({
-          process: x.process,
-          vendor: x.vendor,
-          status: x.status as string,
-          ...(x.id ? { stageId: x.id } : {}),
-        }));
-      const plan = parseFinishingPlan(finishingPlanRaw);
-      if (plan.length === 0) return actual;
-      const pool = [...actual];
-      const chips = plan.map((proc) => {
-        const i = pool.findIndex((x) => x.process.toLowerCase() === proc.toLowerCase());
-        if (i < 0) return { process: proc, vendor: "", status: "rencana" };
-        return pool.splice(i, 1)[0];
-      });
-      return [...chips, ...pool];
-    })(),
+    finishingChips: chipsOf(5, finishingPlanRaw, (x) => isFinishingProcess(x.process, x.kelompok)),
+    perakitanPlan: parsePerakitanPlan(perakitanPlanRaw),
+    perakitanChips: chipsOf(7, perakitanPlanRaw, (x) => isPerakitanProcess(x.process, x.kelompok)),
     currentVendorStage: current
       ? {
           stageId: current.id ?? 0,
@@ -489,6 +506,7 @@ function buildDetail(p: seed.PoSeed): PoDetail {
       vendor: i.vendor,
       stageSeq: i.stageSeq,
       process: st?.process ?? "",
+      kelompok: processGroupOf(st?.process ?? ""),
       date: i.date,
       amount: i.amount,
       status: i.status,
@@ -499,7 +517,7 @@ function buildDetail(p: seed.PoSeed): PoDetail {
   const hpp = computeHpp({
     qty: p.qty,
     usages: usages.map((u) => ({ materialName: u.material, unit: u.unit, qty: u.qty, unitCost: u.unitCost })),
-    invoices: invoices.map((i) => ({ label: `${i.process} — ${i.vendor}`, amount: i.amount, invoiceNo: i.invoiceNo, status: i.status })),
+    invoices: invoices.map((i) => ({ label: `${processLabelWithGroup(i.process, (i as { kelompok?: string }).kelompok)} — ${i.vendor}`, amount: i.amount, invoiceNo: i.invoiceNo, status: i.status })),
     shippingCost: hppRow.shippingCost,
     otherCost: hppRow.otherCost,
   });
@@ -527,20 +545,20 @@ function seedPos(): PoView[] {
 function seedVendors(): VendorView[] {
   return uniqueVendors().map((name, i) => {
     const processes = VENDOR_PROCESS_MAP.filter(([, list]) => list.some((v) => vendorName(v) === name)).map(
-      ([p, list]) => ({ name: p, starred: list.some((v) => vendorName(v) === name && isStarred(v)) }),
+      ([p, list]) => ({ name: p, starred: list.some((v) => vendorName(v) === name && isStarred(v)), kelompok: processGroupOf(p) }),
     );
     const all = seed.STAGES.filter((s) => s.vendor === name);
     const queue = all
       .filter((s) => s.status === "dikerjakan" || s.status === "diterima" || s.status === "dikirim")
       .map((s) => {
         const po = seed.POS.find((p) => p.id === s.poId);
-        return { poId: s.poId, kledoNo: po?.kledoNo ?? "", product: po?.product ?? "", process: s.process, status: s.status, dateIn: s.dateIn, daysRunning: daysSince(s.dateIn), qty: po?.qty ?? 0, unit: po?.unit ?? "box" };
+        return { poId: s.poId, kledoNo: po?.kledoNo ?? "", product: po?.product ?? "", process: s.process, kelompok: processGroupOf(s.process), status: s.status, dateIn: s.dateIn, daysRunning: daysSince(s.dateIn), qty: po?.qty ?? 0, unit: po?.unit ?? "box" };
       });
     const history = all
       .filter((s) => s.status === "selesai" || s.status === "lanjut")
       .map((s) => {
         const po = seed.POS.find((p) => p.id === s.poId);
-        return { poId: s.poId, kledoNo: po?.kledoNo ?? "", product: po?.product ?? "", process: s.process, dateIn: s.dateIn, dateOut: s.dateOut, days: daysBetween(s.dateIn, s.dateOut), qtyDone: s.qtyDone, qtyReject: s.qtyReject, qty: po?.qty ?? 0, unit: po?.unit ?? "box", invoiceAmount: 0 };
+        return { poId: s.poId, kledoNo: po?.kledoNo ?? "", product: po?.product ?? "", process: s.process, kelompok: processGroupOf(s.process), dateIn: s.dateIn, dateOut: s.dateOut, days: daysBetween(s.dateIn, s.dateOut), qtyDone: s.qtyDone, qtyReject: s.qtyReject, qty: po?.qty ?? 0, unit: po?.unit ?? "box", invoiceAmount: 0 };
       });
     const byProcess = new Map<string, number[]>();
     for (const h of history) {
@@ -573,7 +591,7 @@ function pipelineOfRow(r: typeof schema.pos.$inferSelect): PipelineDetail {
     qcReason: r.qcReason, qcAt: r.qcAt, qcBy: r.qcBy, qcRejectDecision: r.qcRejectDecision,
     packingNote: "", deliveryNoteAt: r.deliveryNoteAt, shippedBy: r.shippedBy,
     receivedBy: r.receivedBy, receiverName: r.receiverName, hppValidatedBy: r.hppValidatedBy,
-    selectedStages: r.selectedStages, finishingPlan: r.finishingPlan,
+    selectedStages: r.selectedStages, finishingPlan: r.finishingPlan, perakitanPlan: r.perakitanPlan,
     customerInvoiceNo: r.customerInvoiceNo, invoiceIssuedAt: r.invoiceIssuedAt,
     paidAt: r.paidAt, complaint: r.complaint, closedAt: r.closedAt,
   };
@@ -703,6 +721,7 @@ export async function loadPos(): Promise<PoView[]> {
               poId: s.poId,
               seq: s.seq,
               process: pName(s.processId),
+              kelompok: procs.find((x) => x.id === s.processId)?.kelompok ?? "",
               vendor: vName(s.vendorId),
               vendorId: s.vendorId,
               status: s.status as seed.StageStatus,
@@ -737,6 +756,7 @@ export async function loadPos(): Promise<PoView[]> {
           r.selectedStages,
           r.finishingPlan,
           gambarByPo.get(r.id) ?? [],
+          r.perakitanPlan,
         ),
       );
     } catch {
@@ -779,6 +799,7 @@ export async function loadPoDetail(id: string): Promise<PoDetail | null> {
         poId: s.poId,
         seq: s.seq,
         process: pName(s.processId),
+        kelompok: procs.find((x) => x.id === s.processId)?.kelompok ?? "",
         vendor: vName(s.vendorId),
         vendorId: s.vendorId,
         pisauPondId: s.pisauPondId,
@@ -828,6 +849,9 @@ export async function loadPoDetail(id: string): Promise<PoDetail | null> {
             vendor: vName(i.vendorId),
             stageSeq: st?.seq ?? 0,
             process: st ? pName(st.processId) : i.processName,
+            kelompok: st
+              ? (procs.find((x) => x.id === st.processId)?.kelompok ?? "")
+              : processGroupOf(i.processName),
             date: i.date,
             amount: i.amount,
             status: i.status,
@@ -851,6 +875,7 @@ export async function loadPoDetail(id: string): Promise<PoDetail | null> {
         r.selectedStages,
         r.finishingPlan,
         gambarByPo.get(id) ?? [],
+        r.perakitanPlan,
       );
       return detail;
     } catch {
@@ -875,16 +900,17 @@ function buildDetailFromParts(
   selectedStagesRaw = "",
   finishingPlanRaw = "",
   gambarVersions: GambarKerjaView[] = [],
+  perakitanPlanRaw = "",
 ): PoDetail {
   const hpp = computeHpp({
     qty: p.qty,
     usages: usages.map((u) => ({ materialName: u.material, unit: u.unit, qty: u.qty, unitCost: u.unitCost })),
-    invoices: invoices.map((i) => ({ label: `${i.process} — ${i.vendor}`, amount: i.amount, invoiceNo: i.invoiceNo, status: i.status })),
+    invoices: invoices.map((i) => ({ label: `${processLabelWithGroup(i.process, (i as { kelompok?: string }).kelompok)} — ${i.vendor}`, amount: i.amount, invoiceNo: i.invoiceNo, status: i.status })),
     shippingCost: hppRow.shippingCost,
     otherCost: hppRow.otherCost,
   });
   return {
-    ...poView(p, stages, pipeline, events, bomItems, purchasingStatus, selectedStagesRaw, finishingPlanRaw, gambarVersions),
+    ...poView(p, stages, pipeline, events, bomItems, purchasingStatus, selectedStagesRaw, finishingPlanRaw, gambarVersions, perakitanPlanRaw),
     pipeline,
     events,
     stages: stages.map((s, i) => stageView(s, stageIds[i] ?? i + 1)),
@@ -912,7 +938,7 @@ export async function loadVendors(): Promise<VendorView[]> {
       return vends.map((v, i) => {
         const processes = links
           .filter((l) => l.vendorId === v.id)
-          .map((l) => ({ name: pName(l.processId), starred: l.starred }));
+          .map((l) => ({ name: pName(l.processId), starred: l.starred, kelompok: processGroupOf(pName(l.processId), procs.find((x) => x.id === l.processId)?.kelompok) }));
         const mine = stages.filter((s) => s.vendorId === v.id);
         const queue = mine
           .filter((s) => ["dikerjakan", "diterima", "dikirim"].includes(s.status))
@@ -923,6 +949,7 @@ export async function loadVendors(): Promise<VendorView[]> {
               kledoNo: po?.kledoNo ?? "",
               product: po?.product ?? "",
               process: pName(s.processId),
+              kelompok: processGroupOf(pName(s.processId), procs.find((x) => x.id === s.processId)?.kelompok),
               status: s.status as seed.StageStatus,
               dateIn: s.dateIn,
               daysRunning: daysSince(s.dateIn),
@@ -939,6 +966,7 @@ export async function loadVendors(): Promise<VendorView[]> {
               kledoNo: po?.kledoNo ?? "",
               product: po?.product ?? "",
               process: pName(s.processId),
+              kelompok: processGroupOf(pName(s.processId), procs.find((x) => x.id === s.processId)?.kelompok),
               dateIn: s.dateIn,
               dateOut: s.dateOut,
               days: daysBetween(s.dateIn, s.dateOut),
@@ -1083,7 +1111,7 @@ export async function loadMaterials(): Promise<{
 }
 
 export async function loadInvoices(): Promise<
-  { id: number; invoiceNo: string; vendor: string; vendorId: number; poId: string; kledoNo: string; product: string; process: string; date: string; amount: number; status: string; note: string; source: string }[]
+  { id: number; invoiceNo: string; vendor: string; vendorId: number; poId: string; kledoNo: string; product: string; process: string; kelompok: string; date: string; amount: number; status: string; note: string; source: string }[]
 > {
   const productOf = (list: PoView[], id: string) => list.find((p) => p.id === id)?.product ?? "";
   if (db) {
@@ -1106,6 +1134,9 @@ export async function loadInvoices(): Promise<
           kledoNo: pos.find((p) => p.id === r.poId)?.kledoNo ?? "",
           product: productOf(pos, r.poId),
           process: st ? (procs.find((p) => p.id === st.processId)?.name ?? "") : r.processName,
+          kelompok: st
+            ? processGroupOf(procs.find((p) => p.id === st.processId)?.name ?? "", procs.find((p) => p.id === st.processId)?.kelompok)
+            : processGroupOf(r.processName),
           date: r.date,
           amount: r.amount,
           status: r.status,
@@ -1119,7 +1150,7 @@ export async function loadInvoices(): Promise<
   }
   return seed.INVOICES.map((i, idx) => {
     const st = seed.STAGES.find((s) => s.poId === i.poId && s.seq === i.stageSeq);
-    return { id: idx + 1, invoiceNo: i.invoiceNo, vendor: i.vendor, vendorId: 0, poId: i.poId, kledoNo: seedPos().find((p) => p.id === i.poId)?.kledoNo ?? "", product: productOf(seedPos(), i.poId), process: st?.process ?? "", date: i.date, amount: i.amount, status: i.status, note: i.note, source: "manual" };
+    return { id: idx + 1, invoiceNo: i.invoiceNo, vendor: i.vendor, vendorId: 0, poId: i.poId, kledoNo: seedPos().find((p) => p.id === i.poId)?.kledoNo ?? "", product: productOf(seedPos(), i.poId), process: st?.process ?? "", kelompok: processGroupOf(st?.process ?? ""), date: i.date, amount: i.amount, status: i.status, note: i.note, source: "manual" };
   });
 }
 
@@ -1131,24 +1162,29 @@ export async function loadHppList(): Promise<{ po: PoView; hpp: HppResult }[]> {
     .filter((x): x is { po: PoView; hpp: HppResult } => x !== null);
 }
 
-export async function loadProcesses(): Promise<{ id: number; name: string; active: boolean; vendorCount: number }[]> {
+export async function loadProcesses(): Promise<{ id: number; name: string; active: boolean; vendorCount: number; kelompok: string }[]> {
   if (db) {
     try {
       const [procs, links] = await Promise.all([
         db.select().from(schema.processes).orderBy(asc(schema.processes.name)),
         db.select().from(schema.vendorProcesses),
       ]);
-      return procs.map((p) => ({ id: p.id, name: p.name, active: p.active, vendorCount: links.filter((l) => l.processId === p.id).length }));
+      const urutKelompok = ["cetak", "finishing", "pond", "perakitan", "lainnya"];
+      return procs
+        .map((p) => ({ id: p.id, name: p.name, active: p.active, vendorCount: links.filter((l) => l.processId === p.id).length, kelompok: processGroupOf(p.name, p.kelompok) }))
+        .sort((a, b) => urutKelompok.indexOf(a.kelompok) - urutKelompok.indexOf(b.kelompok) || a.name.localeCompare(b.name, "id"));
     } catch {
       // jatuh ke data contoh
     }
   }
+  const urutKelompok = ["cetak", "finishing", "pond", "perakitan", "lainnya"];
   return PROCESSES.map((name, i) => ({
     id: i + 1,
     name,
     active: true,
     vendorCount: VENDOR_PROCESS_MAP.find(([p]) => p === name)?.[1].length ?? 0,
-  }));
+    kelompok: processGroupOf(name),
+  })).sort((a, b) => urutKelompok.indexOf(a.kelompok) - urutKelompok.indexOf(b.kelompok) || a.name.localeCompare(b.name, "id"));
 }
 
 export async function loadSettings(): Promise<Record<string, string>> {

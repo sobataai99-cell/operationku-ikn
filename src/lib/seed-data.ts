@@ -8,7 +8,7 @@
  *
  * SEMUA angka di sini contoh awal dari blueprint, BUKAN data asli IKN.
  * Contoh alur blueprint: kertas 1 rim -> Cetak 2 hari -> Laminasi 2 hari
- * -> finishing lem -> kirim.
+ * -> Pond -> perakitan lem -> QC -> kirim.
  */
 
 export type StageStatus =
@@ -144,7 +144,7 @@ export const POS: PoSeed[] = [
     dueDate: "2026-12-10",
     shipDate: "",
     status: "berjalan",
-    notes: "Contoh alur blueprint: Cetak 2 hari, Laminasi 2 hari, lalu finishing lem.",
+    notes: "Contoh alur blueprint: Cetak 2 hari, Laminasi 2 hari, Pond, lalu perakitan Lem Box.",
   },
   {
     id: "PO-2026-002",

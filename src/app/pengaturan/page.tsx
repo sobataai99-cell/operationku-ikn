@@ -3,7 +3,8 @@ import { connection } from "next/server";
 import { redirect } from "next/navigation";
 import { loadSettings } from "@/lib/data";
 import { saveKledoSettings } from "@/app/actions";
-import { can, moduleLevel } from "@/lib/rbac";
+import { can, isFullAccessRole, moduleLevel } from "@/lib/rbac";
+import { getSessionUser } from "@/lib/auth";
 import { Card, CardBody, CardHeader, Field, PageTitle, inputCls } from "@/components/ui";
 import { InputPopup } from "@/components/InputPopup";
 import { hasDb } from "@/db";
@@ -14,6 +15,8 @@ export default async function PengaturanPage() {
   const levelPengaturan = await moduleLevel("Pengaturan");
   if (levelPengaturan === "none") redirect("/");
   const bolehKelola = can(levelPengaturan, "kelola");
+  const user = await getSessionUser();
+  const bolehBackup = !!user && isFullAccessRole(user.role);
   const settings = await loadSettings();
   const subdomain = settings.kledo_subdomain ?? "";
   const apiStatus = settings.kledo_api_status ?? "belum-disambung";
@@ -22,7 +25,7 @@ export default async function PengaturanPage() {
     <div>
       <PageTitle
         title="Pengaturan"
-        sub="Sambungan ke Kledo, cara PO masuk ke OperationKu, dan siapa boleh apa. OperationKu tidak menggantikan Kledo."
+        sub="Sambungan Kledo, siapa boleh apa, dan cadangan data. OperationKu tidak menggantikan Kledo."
       />
 
       <Card className="mb-4">
@@ -147,6 +150,11 @@ export default async function PengaturanPage() {
           <Link href="/pengaturan/hak-akses" className="rounded-lg bg-blue-800 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-900">
             Matriks hak akses →
           </Link>
+          {bolehBackup && (
+            <Link href="/pengaturan/backup" className="rounded-lg bg-gradient-to-r from-[#f97316] to-[#ea580c] px-3 py-2 text-sm font-bold text-white shadow-[0_2px_8px_rgba(234,88,12,0.4)]">
+              Backup &amp; Pulihkan
+            </Link>
+          )}
         </div>
         </CardBody>
       </Card>

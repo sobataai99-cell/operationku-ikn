@@ -11,7 +11,7 @@ export default async function AntreanIndexPage({
 }) {
   const params = await searchParams;
   const [user, pos] = await Promise.all([getSessionUser(), loadPos()]);
-  const isQcOfficer = !!user && pos.some((p) => p.pipelineStage === 7);
+  const isQcOfficer = !!user && pos.some((p) => p.pipelineStage === 8);
   const tabs = visibleAntreanTabs(user?.role ?? "", isQcOfficer);
   const wanted = tabs.find((t) => t.key === params.tahap);
   redirect((wanted ?? tabs[0])?.href ?? "/po");

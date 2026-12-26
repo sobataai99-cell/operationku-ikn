@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Field, inputCls } from "@/components/ui";
 import { MasterSearch } from "@/components/MasterSearch";
 import { addInvoice } from "@/app/actions";
+import { PROCESS_GROUPS, processGroupOf, processLabelWithGroup } from "@/lib/pipeline";
 import {
   previewInvoiceImport,
   importInvoices,
@@ -52,7 +53,7 @@ export function InvoiceInputButtons({
 }: {
   vendors: { id: number; name: string }[];
   pos: { id: string; kledoNo: string; product: string }[];
-  processes: string[];
+  processes: { name: string; kelompok: string }[];
 }) {
   const router = useRouter();
   const [open, setOpen] = useState<"" | "input" | "upload">("");
@@ -137,7 +138,14 @@ export function InvoiceInputButtons({
               <Field label="Proses *">
                 <select name="processName" required className={inputCls} defaultValue="">
                   <option value="" disabled>Pilih proses…</option>
-                  {processes.map((x) => <option key={x} value={x}>{x}</option>)}
+                  {PROCESS_GROUPS.map((g) => {
+                    const items = processes.filter((x) => processGroupOf(x.name, x.kelompok) === g.key);
+                    return items.length ? (
+                      <optgroup key={g.key} label={g.label}>
+                        {items.map((x) => <option key={x.name} value={x.name}>{processLabelWithGroup(x.name, x.kelompok)}</option>)}
+                      </optgroup>
+                    ) : null;
+                  })}
                 </select>
               </Field>
               <Field label="Nilai (Rp) *">
@@ -189,7 +197,7 @@ export function InvoiceInputButtons({
                     {preview.rows.map((r) => (
                       <li key={r.line}>
                         Baris {r.line}: <strong>{r.invoiceNo}</strong> — {r.vendor} • {r.poRef}
-                        {r.process ? ` • ${r.process}` : ""} • Rp{r.amount.toLocaleString("id-ID")}
+                        {r.process ? ` • ${processLabelWithGroup(r.process)}` : ""} • Rp{r.amount.toLocaleString("id-ID")}
                         {r.state !== "siap" && <span className="font-semibold text-rose-700"> — {r.problem}</span>}
                       </li>
                     ))}

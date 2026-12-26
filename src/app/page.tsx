@@ -7,9 +7,9 @@ import { getSessionUser } from "@/lib/auth";
 import { menungguBahanChecks } from "@/lib/bom-stock";
 
 /**
- * Dashboard pantau "sampai mana" (fase pratinjau Amir 2026-12-25):
+ * Dashboard pantau "sampai mana" (fase pratinjau Amir 2026-12-26):
  * papan fase PO & Cek Bahan → Desain → Cetak → Finishing & Pond →
- * QC, Packing & Kirim (8 titik rangkaian), ditambah kartu Register
+ * Perakitan → QC, Packing & Kirim (9 titik rangkaian), ditambah kartu Register
  * HPP ungu — menunggu validasi Finance, bukan tahapan PO. Perhatian
  * hari ini per penanggung jawab dari pipeline nyata (antrean pengguna
  * login ditonjolkan paling atas), statistik nyambung pipeline. Isi
@@ -29,18 +29,18 @@ export default async function DashboardPage() {
   ]);
   const today = todayIso();
 
-  const aktif = pos.filter((p) => p.pipelineStage < 9);
+  const aktif = pos.filter((p) => p.pipelineStage < 10);
   const berjalan = pos.filter((p) => p.status === "berjalan");
   const terlambat = aktif.filter((p) => p.dueDate && p.dueDate < today);
   // Sama dengan sub-menu Menunggu Bahan: hanya BOM kosong / stok
   // kurang / sudah ACC menyusul; stok cukup belum ACC tidak dihitung.
   const menungguBahan = menungguBahanChecks(pos, bahan.positions).map((c) => c.po);
-  const menungguValidasi = pos.filter((p) => p.pipelineStage >= 9 && !p.hppValidatedAt);
+  const menungguValidasi = pos.filter((p) => p.pipelineStage >= 10 && !p.hppValidatedAt);
   const tersibuk = [...vendors].sort((a, b) => b.queue.length - a.queue.length)[0];
   const hampirHabis = bahan.consignments.filter((c) => c.sisa > 0 && c.sisa <= 500);
   const belumLunas = invoices.filter((i) => i.status === "belum");
 
-  /* Papan 5 fase pratinjau: jumlah PO aktif, terlambat, terlama diam. */
+  /* Papan 6 fase pratinjau: jumlah PO aktif, terlambat, terlama diam. */
   const papan = PHASES.map((fase) => {
     const isi = aktif.filter((p) => (fase.stages as readonly number[]).includes(p.pipelineStage));
     const telat = isi.filter((p) => p.dueDate && p.dueDate < today);
@@ -123,7 +123,7 @@ export default async function DashboardPage() {
             <div className={`bg-gradient-to-r px-3 py-2 text-white ${fase.gradient}`}>
               <p className="text-xs font-bold tracking-wide uppercase">{fase.label}</p>
               <p className="text-[11px] text-white/85">
-                Titik {[...new Set(fase.stages.map(pointOfStage))].join("–")} dari 8
+                Titik {[...new Set(fase.stages.map(pointOfStage))].join("–")} dari 9
               </p>
             </div>
             <div className="px-3 py-2.5">
@@ -183,7 +183,7 @@ export default async function DashboardPage() {
 
       <div className="mt-4 grid gap-4 lg:grid-cols-2">
         <Card>
-          <CardHeader title="PO sedang berjalan" sub="Klik PO untuk riwayat lengkap 8 titik tahapannya." />
+          <CardHeader title="PO sedang berjalan" sub="Klik PO untuk riwayat lengkap 9 titik tahapannya." />
           <CardBody>
             {berjalan.length === 0 && <p className="text-sm text-slate-500">Tidak ada PO berjalan.</p>}
             <ul className="divide-y divide-slate-100">

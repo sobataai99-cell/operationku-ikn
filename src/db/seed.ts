@@ -13,6 +13,7 @@ import * as schema from "./schema";
 import * as seed from "@/lib/seed-data";
 import { PROCESSES, VENDOR_PROCESS_MAP, vendorName, isStarred } from "@/lib/vendors";
 import { applyReceipt, applyUsage } from "@/lib/average";
+import { defaultProcessGroup, isFinishingProcess, isPerakitanProcess, serializeFinishingPlan } from "@/lib/pipeline";
 
 async function main() {
   if (!db) throw new Error("DATABASE_URL belum diisi di .env.local");
@@ -22,7 +23,7 @@ async function main() {
   // Proses (19) — simpan id-nya untuk dipakai di bawah.
   const processIds = new Map<string, number>();
   for (const name of PROCESSES) {
-    const rows = await db.insert(schema.processes).values({ name }).onConflictDoNothing().returning({ id: schema.processes.id });
+    const rows = await db.insert(schema.processes).values({ name, kelompok: defaultProcessGroup(name) }).onConflictDoNothing().returning({ id: schema.processes.id });
     if (rows.length > 0) {
       processIds.set(name, rows[0].id);
     } else {
@@ -108,9 +109,14 @@ async function main() {
   // PO + tahap + pemakaian bahan + invoice + Register HPP.
   const stageIds = new Map<string, number>(); // "PO-...:seq" -> id
   for (const p of seed.POS) {
+    // Rencana kepingan contoh mengikuti tahap contohnya: finishing
+    // cetak sebelum Pond, perakitan (lem/packing) sesudah Pond.
+    const tahapPo = seed.STAGES.filter((s) => s.poId === p.id);
+    const finishingPlan = tahapPo.filter((s) => isFinishingProcess(s.process)).map((s) => s.process);
+    const perakitanPlan = tahapPo.filter((s) => isPerakitanProcess(s.process)).map((s) => s.process);
     await db
       .insert(schema.pos)
-      .values({ id: p.id, kledoNo: p.kledoNo, customer: p.customer, product: p.product, qty: p.qty, unit: p.unit, poDate: p.poDate, dueDate: p.dueDate, shipDate: p.shipDate, status: p.status, notes: p.notes, isExample: true })
+      .values({ id: p.id, kledoNo: p.kledoNo, customer: p.customer, product: p.product, qty: p.qty, unit: p.unit, poDate: p.poDate, dueDate: p.dueDate, shipDate: p.shipDate, status: p.status, notes: p.notes, isExample: true, finishingPlan: serializeFinishingPlan(finishingPlan), perakitanPlan: serializeFinishingPlan(perakitanPlan) })
       .onConflictDoNothing();
     await db.insert(schema.hppRegisters).values({ poId: p.id, shippingCost: 0, otherCost: 0 }).onConflictDoNothing();
   }

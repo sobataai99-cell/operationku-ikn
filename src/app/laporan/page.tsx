@@ -3,7 +3,7 @@ import { loadHppList, loadPos, loadVendors } from "@/lib/data";
 import { Card, CardBody, CardHeader, Field, Money, PageTitle, filterBarCls, inputCls, resetBtnCls, stickyTopCls } from "@/components/ui";
 import { AutoSearchInput, AutoSelect } from "@/components/AutoFilter";
 import { SortHeader, sortRows } from "@/components/SortHeader";
-import { PIPELINE_STAGES, stageLabel } from "@/lib/pipeline";
+import { PIPELINE_STAGES, processLabelWithGroup, stageLabel } from "@/lib/pipeline";
 import { formatDate } from "@/lib/format";
 
 export default async function LaporanPage({
@@ -18,7 +18,8 @@ export default async function LaporanPage({
   const rejectByProcess = new Map<string, number>();
   for (const v of vendors) {
     for (const h of v.history) {
-      rejectByProcess.set(h.process, (rejectByProcess.get(h.process) ?? 0) + h.qtyReject);
+      const label = processLabelWithGroup(h.process, h.kelompok);
+      rejectByProcess.set(label, (rejectByProcess.get(label) ?? 0) + h.qtyReject);
     }
   }
 
@@ -51,7 +52,7 @@ export default async function LaporanPage({
   return (
     <div>
       <div className={stickyTopCls}>
-        <PageTitle title="Laporan" sub="Lama pengerjaan per PO, kemampuan vendor, jumlah reject, dan ringkasan Register HPP." />
+        <PageTitle title="Laporan" sub="Lama pengerjaan per PO, kemampuan vendor, jumlah reject, dan ringkasan Register HPP. Filter tahapan termasuk Perakitan sesudah Pond; proses vendor berlabel kelompoknya." />
         <form method="get" className={filterBarCls}>
           <Field label="Cari">
             <AutoSearchInput name="q" defaultValue={params.q ?? ""} placeholder="Cari SO, PO, pelanggan, produk…" className={inputCls} />
@@ -125,7 +126,7 @@ export default async function LaporanPage({
                   <Link href={`/vendor/${v.id}`} className="font-semibold text-blue-800 hover:underline">
                     {v.name}
                   </Link>{" "}
-                  — {v.avgDaysByProcess.map((a) => `${a.process}: ${a.avgDays} hari (${a.count}x)`).join(" • ")}
+                  — {v.avgDaysByProcess.map((a) => `${processLabelWithGroup(a.process)}: ${a.avgDays} hari (${a.count}x)`).join(" • ")}
                 </li>
               ))}
           </ul>

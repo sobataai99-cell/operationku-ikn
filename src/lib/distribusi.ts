@@ -5,8 +5,10 @@ import { nowStampIso, todayIso } from "./format";
 import {
   isCetakProcess,
   isFinishingProcess,
+  isPerakitanProcess,
   isPondProcess,
   parseFinishingPlan,
+  parsePerakitanPlan,
   parseSelectedStages,
   serializeFinishingPlan,
   serializeSelectedStages,
@@ -22,7 +24,7 @@ import {
 /**
  * Inti distribusi vendor (Amir 2026-12-26): Koordinator Vendor
  * menentukan vendor tiap proses tercentang sejak PO, perlengkapan
- * cetak yang dipakai + badge menunggunya, tambah finishing di tengah
+ * cetak yang dipakai + badge menunggunya, tambah finishing/perakitan di tengah
  * proses, catatan/kendala tahap, status diterima/mulai, selesai
  * tahap dengan selisih riil vs BOM + waste memotong/mengembalikan
  * stok, dan gambar kerja berversi nempel ke PO.
@@ -71,17 +73,22 @@ async function processNameOf(processId: number): Promise<string> {
   return rows[0]?.name ?? "";
 }
 
+async function processKelompokOf(processId: number): Promise<string> {
+  const rows = await db!.select().from(schema.processes).where(eq(schema.processes.id, processId)).limit(1);
+  return rows[0]?.kelompok ?? "";
+}
+
 async function recordEvent(
   poId: string,
   processName: string,
   event: string,
   user: DistribusiActor,
-  opts: { fromValue?: string; toValue?: string; note?: string; stage?: number; stageKey?: string } = {},
+  opts: { fromValue?: string; toValue?: string; note?: string; stage?: number; stageKey?: string; kelompok?: string } = {},
 ) {
   await db!.insert(schema.poStageEvents).values({
     poId,
-    stage: opts.stage ?? vendorStageNumber(processName),
-    stageKey: opts.stageKey ?? vendorStageKey(processName),
+    stage: opts.stage ?? vendorStageNumber(processName, opts.kelompok),
+    stageKey: opts.stageKey ?? vendorStageKey(processName, opts.kelompok),
     event,
     fromValue: opts.fromValue ?? "",
     toValue: opts.toValue ?? "",
@@ -125,7 +132,8 @@ async function loadStageContext(stageId: number) {
   const po = await loadPo(stage.poId);
   if (!po) return null;
   const processName = await processNameOf(stage.processId);
-  return { stage, po, processName };
+  const kelompok = await processKelompokOf(stage.processId);
+  return { stage, po, processName, kelompok };
 }
 
 /* ── Tentukan / ganti vendor + perlengkapan ─────────────────────── */
@@ -183,6 +191,7 @@ export async function tentukanVendorCore(
     return fail("Tahap ini sudah selesai — vendornya tidak bisa diganti.");
   }
   const processName = await processNameOf(stage.processId);
+  const kelompokProses = await processKelompokOf(stage.processId);
   const vendorError = await checkVendorCanProcess(input.vendorId, stage.processId, processName);
   if (vendorError) return fail(vendorError);
   const newVendorName = await vendorName(input.vendorId);
@@ -347,7 +356,7 @@ export async function tentukanVendorCore(
       processName,
       `Vendor ${processName} ditentukan: ${newVendorName} (SPK didistribusikan) — menunggu diterima vendor`,
       user,
-      { toValue: newVendorName, note: alasan },
+      { toValue: newVendorName, note: alasan, kelompok: kelompokProses },
     );
   } else if (vendorChanged) {
     await recordEvent(
@@ -355,7 +364,7 @@ export async function tentukanVendorCore(
       processName,
       `Vendor ${processName} diganti: ${await vendorName(oldVendorId)} → ${newVendorName} — ${alasan}`,
       user,
-      { fromValue: await vendorName(oldVendorId), toValue: newVendorName, note: alasan },
+      { fromValue: await vendorName(oldVendorId), toValue: newVendorName, note: alasan, kelompok: kelompokProses },
     );
   }
   if (menunggu.length || sudah.length) {
@@ -389,7 +398,7 @@ export async function tentukanVendorCore(
   };
 }
 
-/* ── Tambah finishing di tengah proses ──────────────────────────── */
+/* ── Tambah kepingan finishing/perakitan di tengah proses ───────── */
 
 export type TambahFinishingInput = {
   poId: string;
@@ -398,23 +407,40 @@ export type TambahFinishingInput = {
   alasan?: string;
 };
 
-export async function tambahFinishingCore(
+/**
+ * Tambah satu kepingan di tengah proses. Kelompoknya tegas:
+ * finishing hanya proses Finishing Cetak/Lainnya (sebelum Pond),
+ * perakitan hanya proses Perakitan (sesudah Pond) — nilai kelompok
+ * dari master Jenis Proses. Kepingan baru masuk rencana + baris
+ * tahap vendor, tahapan PO ikut tercentang, tercatat di log.
+ */
+export async function tambahKepinganCore(
   user: DistribusiActor,
   input: TambahFinishingInput,
+  kind: "finishing" | "perakitan",
 ): Promise<DistribusiResult> {
+  const label = kind === "perakitan" ? "Perakitan" : "Finishing";
   if (!db) return fail("Database belum terhubung.");
   const po = await loadPo(input.poId);
   if (!po) return fail("PO tidak ditemukan.");
   if (po.status === "selesai" || po.packingStatus === "diterima" || po.receivedAt) {
-    return fail("PO ini sudah selesai — finishing tidak bisa ditambah.");
+    return fail(`PO ini sudah selesai — ${kind} tidak bisa ditambah.`);
   }
   const wanted = (input.processName ?? "").trim();
-  if (!wanted) return fail("Proses finishing wajib dipilih.");
+  if (!wanted) return fail(`Proses ${kind} wajib dipilih.`);
   const procs = await db.select().from(schema.processes);
   const proc = procs.find((p) => p.name.toLowerCase() === wanted.toLowerCase());
   if (!proc || !proc.active) return fail(`Proses ${wanted} tidak terdaftar di Jenis Proses.`);
-  if (!isFinishingProcess(proc.name)) {
-    return fail(`${proc.name} bukan proses finishing — tambah finishing hanya untuk kepingan finishing.`);
+  const cocok =
+    kind === "perakitan"
+      ? isPerakitanProcess(proc.name, proc.kelompok)
+      : isFinishingProcess(proc.name, proc.kelompok);
+  if (!cocok) {
+    return fail(
+      kind === "perakitan"
+        ? `${proc.name} bukan proses perakitan — tambah perakitan hanya untuk pengeleman/pemasangan box sesudah Pond.`
+        : `${proc.name} bukan proses finishing cetak — tambah finishing hanya untuk kepingan sebelum Pond (pengeleman/pemasangan box masuk Perakitan).`,
+    );
   }
   const vendorId = input.vendorId || null;
   if (vendorId) {
@@ -428,35 +454,50 @@ export async function tambahFinishingCore(
     .where(eq(schema.poStages.poId, po.id))
     .orderBy(asc(schema.poStages.seq));
   const nameOf = (id: number) => procs.find((p) => p.id === id)?.name ?? "";
-  let plan = parseFinishingPlan(po.finishingPlan);
+  const kelompokOf = (id: number) => procs.find((p) => p.id === id)?.kelompok ?? "";
+  const pred =
+    kind === "perakitan"
+      ? (id: number) => isPerakitanProcess(nameOf(id), kelompokOf(id))
+      : (id: number) => isFinishingProcess(nameOf(id), kelompokOf(id));
+  let plan =
+    kind === "perakitan" ? parsePerakitanPlan(po.perakitanPlan) : parseFinishingPlan(po.finishingPlan);
   if (plan.length === 0) {
     // PO lama tanpa rencana: kepingan yang sudah ada jadi rencananya.
-    plan = stages.filter((s) => isFinishingProcess(nameOf(s.processId))).map((s) => nameOf(s.processId));
+    plan = stages.filter((s) => pred(s.processId)).map((s) => nameOf(s.processId));
   }
   if (plan.length >= 5) {
-    return fail(`Kepingan finishing PO ini sudah 5 (${plan.join(" → ")}) — paling banyak 5 proses.`);
+    return fail(`Kepingan ${kind} PO ini sudah 5 (${plan.join(" → ")}) — paling banyak 5 proses.`);
   }
   const newPlan = [...plan, proc.name];
   const selectedKeys = new Set(
     ALL_SELECTABLE_KEYS.filter((_, i) => parseSelectedStages(po.selectedStages).includes(i + 2)),
   );
-  selectedKeys.add("finishing");
+  selectedKeys.add(kind);
   await db
     .update(schema.pos)
     .set({
-      finishingPlan: serializeFinishingPlan(newPlan),
+      ...(kind === "perakitan"
+        ? { perakitanPlan: serializeFinishingPlan(newPlan) }
+        : { finishingPlan: serializeFinishingPlan(newPlan) }),
       selectedStages: serializeSelectedStages([...selectedKeys]),
     })
     .where(eq(schema.pos.id, po.id));
 
-  // Kepingan baru disisipkan sebelum Pond supaya urutan tahap benar.
-  const pondStage = stages.find((s) => isPondProcess(nameOf(s.processId)));
+  // Urutan seq: kepingan finishing disisipkan sebelum Pond/Perakitan
+  // pertama; kepingan perakitan sesudah tahap vendor terakhir.
   let seq: number;
-  if (pondStage) {
-    seq = pondStage.seq;
-    const shift = stages.filter((s) => s.seq >= seq).sort((a, b) => b.seq - a.seq);
-    for (const s of shift) {
-      await db.update(schema.poStages).set({ seq: s.seq + 1 }).where(eq(schema.poStages.id, s.id));
+  if (kind === "finishing") {
+    const sesudah = stages.find(
+      (s) => isPondProcess(nameOf(s.processId), kelompokOf(s.processId)) || isPerakitanProcess(nameOf(s.processId), kelompokOf(s.processId)),
+    );
+    if (sesudah) {
+      seq = sesudah.seq;
+      const shift = stages.filter((s) => s.seq >= seq).sort((a, b) => b.seq - a.seq);
+      for (const s of shift) {
+        await db.update(schema.poStages).set({ seq: s.seq + 1 }).where(eq(schema.poStages.id, s.id));
+      }
+    } else {
+      seq = stages.reduce((m, s) => Math.max(m, s.seq), 0) + 1;
     }
   } else {
     seq = stages.reduce((m, s) => Math.max(m, s.seq), 0) + 1;
@@ -479,17 +520,31 @@ export async function tambahFinishingCore(
   await recordEvent(
     po.id,
     proc.name,
-    `Finishing ditambah di tengah proses: ${proc.name} — ${vendorTxt}${alasan ? ` • ${alasan}` : ""}`,
+    `${label} ditambah di tengah proses: ${proc.name} — ${vendorTxt}${alasan ? ` • ${alasan}` : ""}`,
     user,
-    { note: alasan },
+    { note: alasan, kelompok: proc.kelompok },
   );
   await refreshPipelineStageDb(po.id);
   return {
     ok: true,
     poId: po.id,
     stageId: inserted[0].id,
-    message: `Finishing ${proc.name} ditambah ke ${poLabelOf(po)} (${vendorTxt}) — kepingan sekarang ${newPlan.join(" → ")}.`,
+    message: `${label} ${proc.name} ditambah ke ${poLabelOf(po)} (${vendorTxt}) — kepingan sekarang ${newPlan.join(" → ")}.`,
   };
+}
+
+export async function tambahFinishingCore(
+  user: DistribusiActor,
+  input: TambahFinishingInput,
+): Promise<DistribusiResult> {
+  return tambahKepinganCore(user, input, "finishing");
+}
+
+export async function tambahPerakitanCore(
+  user: DistribusiActor,
+  input: TambahFinishingInput,
+): Promise<DistribusiResult> {
+  return tambahKepinganCore(user, input, "perakitan");
 }
 
 /* ── Catatan / kendala tahap ────────────────────────────────────── */
@@ -514,7 +569,7 @@ export async function catatanStageCore(
   if (!db) return fail("Database belum terhubung.");
   const ctx = await loadStageContext(input.stageId);
   if (!ctx) return fail("Tahap vendor tidak ditemukan.");
-  const { stage, po, processName } = ctx;
+  const { stage, po, processName, kelompok } = ctx;
   for (const [label, value] of [
     ["Qty selesai", input.qtyDone],
     ["Qty reject/waste", input.qtyReject],
@@ -551,7 +606,7 @@ export async function catatanStageCore(
         ? `Kendala ${processName}: ${kendalaBaru}${input.kendalaEta?.trim() ? ` — perkiraan selesai ${input.kendalaEta.trim()}` : ""}`
         : `Kendala ${processName} selesai/dihapus`,
       user,
-      { fromValue: stage.kendala, toValue: kendalaBaru },
+      { fromValue: stage.kendala, toValue: kendalaBaru, kelompok },
     );
   }
   return {
@@ -571,7 +626,7 @@ export async function statusStageVendorCore(
   if (!db) return fail("Database belum terhubung.");
   const ctx = await loadStageContext(input.stageId);
   if (!ctx) return fail("Tahap vendor tidak ditemukan.");
-  const { stage, po, processName } = ctx;
+  const { stage, po, processName, kelompok } = ctx;
   const aksi = (input.aksi ?? "").trim().toLowerCase();
   const vendorTxt = stage.vendorId ? await vendorName(stage.vendorId) : "";
   if (aksi === "diterima") {
@@ -585,7 +640,7 @@ export async function statusStageVendorCore(
       .update(schema.poStages)
       .set({ status: "diterima", dateIn: stage.dateIn || nowStampIso(), updatedAt: new Date() })
       .where(eq(schema.poStages.id, stage.id));
-    await recordEvent(po.id, processName, `${processName} diterima vendor ${vendorTxt}`, user, {
+    await recordEvent(po.id, processName, `${processName} diterima vendor ${vendorTxt}`, user, { kelompok,
       fromValue: "dikirim",
       toValue: "diterima",
     });
@@ -606,7 +661,7 @@ export async function statusStageVendorCore(
       .update(schema.poStages)
       .set({ status: "dikerjakan", updatedAt: new Date() })
       .where(eq(schema.poStages.id, stage.id));
-    await recordEvent(po.id, processName, `${processName} mulai dikerjakan vendor ${vendorTxt}`, user, {
+    await recordEvent(po.id, processName, `${processName} mulai dikerjakan vendor ${vendorTxt}`, user, { kelompok,
       fromValue: "diterima",
       toValue: "dikerjakan",
     });
@@ -706,7 +761,7 @@ export async function selesaiStageCore(
   }
   const ctx = await loadStageContext(input.stageId);
   if (!ctx) return fail("Tahap vendor tidak ditemukan.");
-  const { stage, po, processName } = ctx;
+  const { stage, po, processName, kelompok } = ctx;
   if (DONE_STATUS.includes(stage.status)) {
     return fail(`Tahap ${processName} PO ini sudah selesai — selesai hanya bisa dicatat sekali.`);
   }
@@ -718,9 +773,9 @@ export async function selesaiStageCore(
   const so = poLabelOf(po);
 
   // Selisih riil vs BOM hanya di Cetak (qty riil = tercetak riil).
-  // Waste Finishing/Pond tetap memotong stok bahan di luar jadwal
+  // Waste Finishing/Pond/Perakitan tetap memotong stok bahan di luar jadwal
   // (lembar terbuang = bahan terpakai), tanpa selisih BOM berulang.
-  const isCetak = isCetakProcess(processName);
+  const isCetak = isCetakProcess(processName, kelompok);
   const wantsAdjustment = isCetak || input.waste > 0;
   let adjustment: {
     material: typeof schema.materials.$inferSelect;
@@ -943,7 +998,7 @@ export async function selesaiStageCore(
     processName,
     `${processName} selesai di vendor ${vendorTxt} — riil ${fmt(input.qtyReal)}, waste ${fmt(input.waste)}${adjustment ? `, selisih vs BOM ${adjustment.selisih > 0 ? "+" : ""}${fmt(adjustment.selisih)}` : ""}`,
     user,
-    { fromValue: stage.status, toValue: "selesai", note: input.note?.trim() ?? "" },
+    { fromValue: stage.status, toValue: "selesai", note: input.note?.trim() ?? "", kelompok },
   );
   await refreshPipelineStageDb(po.id);
   return {

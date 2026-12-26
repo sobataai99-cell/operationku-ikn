@@ -10,6 +10,7 @@ import {
   statusStageVendor,
   sudahSampaiPerlengkapan,
   tambahFinishing,
+  tambahPerakitan,
   tentukanVendor,
   uploadGambarKerja,
 } from "@/app/actions-distribusi";
@@ -27,7 +28,7 @@ import {
 } from "./distribusi";
 
 /**
- * Pop-up distribusi vendor Antrean Cetak/Finishing/Pond + unggah gambar
+ * Pop-up distribusi vendor Antrean Cetak/Finishing/Pond/Perakitan + unggah gambar
  * kerja Desain & SPK (pratinjau papan pantau 2026-12-26). Cangkang
  * pop-up mencontoh InputPopup gaya ERP (portal ke body, di tengah
  * halaman di PC, selebar layar di HP, kepala gradien biru, Batal/Simpan
@@ -273,12 +274,13 @@ const descCls = "text-xs leading-relaxed text-slate-600";
 const hintCls = "mt-0.5 block text-xs text-slate-400";
 
 /**
- * Tentukan/Ganti vendor satu tahap (Finishing: droplist kepingan PO itu
- * berstatus vendornya, bawaan kepingan berjalan; memilih kepingan lain
- * = perencanaan di muka. Cetak/Pond proses terkunci). Vendor hanya yang
- * bisa proses itu, unggulan ★ paling atas. Perlengkapan Cetak
- * (klise/film/plat) / Pond (Pisau Pond) baris pilihan + Tambah + Hapus;
- * Finishing tanpa perlengkapan persis pratinjau. Alasan wajib bila
+ * Tentukan/Ganti vendor satu tahap (Finishing/Perakitan: droplist
+ * kepingan PO itu berstatus vendornya, bawaan kepingan berjalan;
+ * memilih kepingan lain = perencanaan di muka. Cetak/Pond proses
+ * terkunci). Vendor hanya yang bisa proses itu, unggulan ★ paling
+ * atas. Perlengkapan Cetak (klise/film/plat) / Pond (Pisau Pond)
+ * baris pilihan + Tambah + Hapus; Finishing/Perakitan tanpa
+ * perlengkapan persis pratinjau. Alasan wajib bila
  * vendor diganti.
  */
 export function TentukanVendorPopup({
@@ -293,7 +295,7 @@ export function TentukanVendorPopup({
   poId: string;
   poLabel: string;
   tab: VendorTabKey;
-  /** Tahap terkait sub-menu ini urut seq (Finishing: semua kepingan). */
+  /** Tahap terkait sub-menu ini urut seq (Finishing/Perakitan: semua kepingan). */
   stages: StageLite[];
   runningId: number | null;
   vendorOptionsByProcess: Record<string, VendorOption[]>;
@@ -318,7 +320,7 @@ export function TentukanVendorPopup({
   const vendors = vendorOptionsByProcess[stage.process] ?? [];
   const vendorTerpilih = vendors.find((v) => String(v.id) === vendorId);
   const ganti = !!stage.vendorId && vendorId !== "" && Number(vendorId) !== stage.vendorId;
-  const adaPerlengkapan = tab !== "finishing";
+  const adaPerlengkapan = tab === "cetak" || tab === "pond";
   const verb = stage.vendorId ? "Ganti" : "Tentukan";
   const title =
     tab === "pond"
@@ -383,7 +385,7 @@ export function TentukanVendorPopup({
         )}
       </p>
       <Field label="Proses">
-        {tab === "finishing" && pilihan.length > 1 ? (
+        {(tab === "finishing" || tab === "perakitan") && pilihan.length > 1 ? (
           <>
             <select
               value={stage.id}
@@ -398,7 +400,7 @@ export function TentukanVendorPopup({
               ))}
             </select>
             <span className={hintCls}>
-              PO ini punya beberapa kepingan finishing — pilih proses yang mau ditentukan vendornya.
+              PO ini punya beberapa kepingan {tab} — pilih proses yang mau ditentukan vendornya.
               Kepingan yang sedang berjalan terpilih sebagai bawaan; memilih kepingan berikutnya
               berarti menentukan vendor <strong>perencanaan di muka</strong> untuk kepingan itu,
               daftar vendor menyesuaikan jenis prosesnya.
@@ -607,7 +609,7 @@ export function SelesaiPopup({
     <PopupShell
       buttonLabel={label}
       buttonClassName={actGreen}
-      title={`${label}${tab === "finishing" ? ` ${stage.process}` : ""} — ${poLabel}`}
+      title={`${label}${tab === "finishing" || tab === "perakitan" ? ` ${stage.process}` : ""} — ${poLabel}`}
       submitLabel="Simpan selesai"
       action={selesaiStage}
       validate={() => {
@@ -686,34 +688,37 @@ export function SelesaiPopup({
   );
 }
 
-/** Tambah proses finishing di tengah proses (master Jenis Proses). */
-export function TambahFinishingPopup({
+/** Tambah proses finishing/perakitan di tengah proses (master Jenis Proses). */
+export function TambahKepinganPopup({
   poId,
   poLabel,
   processes,
+  kind,
 }: {
   poId: string;
   poLabel: string;
   processes: { name: string; vendors: VendorOption[] }[];
+  kind: "finishing" | "perakitan";
 }) {
   const [processName, setProcessName] = useState(processes[0]?.name ?? "");
   const vendors = processes.find((p) => p.name === processName)?.vendors ?? [];
   return (
     <PopupShell
-      buttonLabel="+ Tambah proses finishing"
+      buttonLabel={`+ Tambah proses ${kind}`}
       buttonClassName={actOrange}
-      title={`Tambah proses finishing — ${poLabel}`}
+      title={`Tambah proses ${kind} — ${poLabel}`}
       submitLabel="Tambah proses"
-      action={tambahFinishing}
-      validate={() => (processName ? null : "Pilih proses finishing baru dari master Jenis Proses.")}
+      action={kind === "perakitan" ? tambahPerakitan : tambahFinishing}
+      validate={() => (processName ? null : `Pilih proses ${kind} baru dari master Jenis Proses.`)}
     >
       <input type="hidden" name="poId" value={poId} />
       <p className={descCls}>
-        Untuk perubahan di tengah proses. Proses baru dipilih dari master Jenis Proses, kepingannya
-        masuk antrean finishing PO ini, penanda tahapan ikut bertambah, dan tercatat di log siapa
-        yang menambah.
+        Untuk perubahan di tengah proses. Proses baru dipilih dari master Jenis Proses kelompok{" "}
+        {kind === "perakitan" ? "Perakitan (pengeleman/pemasangan box sesudah Pond)" : "Finishing Cetak (sebelum Pond)"},
+        kepingannya masuk antrean {kind} PO ini, penanda tahapan ikut bertambah, dan tercatat di log
+        siapa yang menambah.
       </p>
-      <Field label="Proses finishing baru *">
+      <Field label={`Proses ${kind} baru *`}>
         <select
           name="processName"
           value={processName}
@@ -743,10 +748,30 @@ export function TambahFinishingPopup({
         </span>
       </Field>
       <Field label="Alasan perubahan">
-        <input name="alasan" className={inputCls} placeholder="Mis. pelanggan minta tambah Spot UV…" />
+        <input
+          name="alasan"
+          className={inputCls}
+          placeholder={kind === "perakitan" ? "Mis. pelanggan minta Lem Box…" : "Mis. pelanggan minta tambah Spot UV…"}
+        />
       </Field>
     </PopupShell>
   );
+}
+
+export function TambahFinishingPopup(props: {
+  poId: string;
+  poLabel: string;
+  processes: { name: string; vendors: VendorOption[] }[];
+}) {
+  return <TambahKepinganPopup {...props} kind="finishing" />;
+}
+
+export function TambahPerakitanPopup(props: {
+  poId: string;
+  poLabel: string;
+  processes: { name: string; vendors: VendorOption[] }[];
+}) {
+  return <TambahKepinganPopup {...props} kind="perakitan" />;
 }
 
 /** Unggah/ganti gambar kerja PO (versi baru, tampil di lembar SPK). */

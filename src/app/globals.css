@@ -40,3 +40,22 @@ thead th {
   color: #000;
   background: #f8fafc;
 }
+
+/* Register HPP compact (pratinjau 2026-12-26): muat lebar halaman PC
+   1280 tanpa scroll menyamping — kolom % tetap (table-layout fixed),
+   padding/font kecil, angka nowrap rata kanan, rincian invoice baris
+   kecil, pill + tombol Validasi bertumpuk. Di HP scroll menyamping
+   wajar dengan min-width. */
+.register-wrap { overflow-x: visible; }
+table.register-table { width: 100%; min-width: 0; table-layout: fixed; border-collapse: collapse; }
+table.register-table th, table.register-table td { padding: 6px 7px; font-size: 12px; line-height: 1.35; vertical-align: top; overflow-wrap: break-word; }
+table.register-table th { font-size: 13px; white-space: normal; }
+table.register-table .angka { white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums; }
+table.register-table .angka span { font-size: 12px; }
+table.register-table .rincian-invoice { display: block; margin-top: 3px; font-size: 11px; line-height: 1.45; color: #475569; white-space: normal; }
+table.register-table .rincian-invoice b { color: #0f172a; white-space: nowrap; }
+table.register-table .validasi-cell .pil { display: inline-block; margin-bottom: 5px; white-space: normal; }
+@media (max-width: 820px) {
+  .register-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  table.register-table { min-width: 720px; }
+}

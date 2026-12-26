@@ -20,6 +20,7 @@ export type ParsedPoRow = {
   notes: string;
   bomText: string; // kolom BOM tidak wajib, mis. "Duplek 350gr:1100; Ivory 230gr:250"
   finishingText: string; // kolom Finishing droplist tidak wajib: "Tidak ada" / "Laminating Doff; Spot UV"
+  perakitanText: string; // kolom Perakitan droplist tidak wajib: "Tidak ada" / "Lem Box; Lem Samping"
   skippedText: string; // kolom Tahapan dilewati tidak wajib: "Pond" / "Finishing; Pond"
   problem: string; // "" bila siap
 };
@@ -35,6 +36,7 @@ export const TEMPLATE_HEADERS = [
   "Harus Selesai",
   "BOM",
   "Finishing",
+  "Perakitan",
   "Tahapan dilewati",
   "Catatan",
 ] as const;
@@ -49,7 +51,8 @@ const EXAMPLE_ROW = [
   "2026-12-23",
   "2027-01-05",
   "Duplek 350gr:1100",
-  "Laminating Doff; Spot UV; Lem Box",
+  "Laminating Doff; Spot UV",
+  "Lem Box",
   "",
   "Baris contoh — hapus, atau biarkan (otomatis dilewati)",
 ];
@@ -64,17 +67,18 @@ const KETERANGAN: string[][] = [
   ["5. Jumlah angka saja, boleh pakai pemisah ribuan (mis. 1.000)."],
   ["6. Tanggal format yyyy-mm-dd (mis. 2026-12-23) atau dd/mm/yyyy (mis. 23/12/2026)."],
   ["7. Kolom BOM tidak wajib. Bila diisi, formatnya Nama Bahan Terdaftar:Jumlah, pisahkan titik koma — mis. Duplek 350gr:1100; Ivory 230gr:250. Hanya bahan kertas terdaftar. PO tanpa BOM dilengkapi Purchasing di menu BOM dan Stock."],
-  ["8. Kolom Finishing tidak wajib (droplist): kosong = tahapan lengkap; \"Tidak ada\" = tanpa finishing; atau proses finishing dipisah titik koma 1-5 proses — mis. Laminating Doff; Spot UV; Lem Box."],
-  ["9. Kolom Tahapan dilewati tidak wajib: tahapan yang tidak dilalui PO ini dipisah titik koma — mis. Pond, atau Desain & SPK; Pond. Kosong = semua tahapan dilalui."],
-  ["10. Sesudah dilengkapi, unggah file ini kembali lewat tombol Upload Data di halaman Pesanan (PO). PO yang benar otomatis masuk dengan status Berjalan."],
+  ["8. Kolom Finishing tidak wajib (droplist): kosong = tahapan lengkap; \"Tidak ada\" = tanpa finishing; atau proses finishing cetak sebelum Pond dipisah titik koma 1-5 proses — mis. Laminating Doff; Spot UV. Pengeleman/pemasangan box BUKAN finishing, tulis di kolom Perakitan."],
+  ["9. Kolom Perakitan tidak wajib (droplist): kosong = tahapan lengkap; \"Tidak ada\" = tanpa perakitan; atau proses perakitan sesudah Pond dipisah titik koma 1-5 proses — mis. Lem Box, atau Lem Samping; Vendor Packing. Urutan baku: Cetak → Finishing → Pond → Perakitan → QC & Packing → Pengiriman."],
+  ["10. Kolom Tahapan dilewati tidak wajib: tahapan yang tidak dilalui PO ini dipisah titik koma — mis. Pond, atau Desain & SPK; Pond; Perakitan. Kosong = semua tahapan dilalui."],
+  ["11. Sesudah dilengkapi, unggah file ini kembali lewat tombol Upload Data di halaman Pesanan (PO). PO yang benar otomatis masuk dengan status Berjalan."],
 ];
 
 
 /**
  * SheetJS edisi komunitas tidak menulis droplist (dataValidation),
  * jadi XML sheet Data PO disuntik langsung dan zip ditulis ulang
- * tanpa kompresi (stored). Kolom Finishing (J) dan Tahapan dilewati
- * (K) jadi droplist sungguhan di Excel; isi bebas titik koma untuk
+ * tanpa kompresi (stored). Kolom Finishing (J), Perakitan (K), dan
+ * Tahapan dilewati (L) jadi droplist sungguhan di Excel; isi bebas titik koma untuk
  * beberapa proses tetap diterima pengimpor.
  */
 const CRC_TABLE = (() => {
@@ -95,11 +99,13 @@ function crc32(buf: Buffer): number {
 
 function injectDroplist(xlsx: Buffer): Buffer {
   const dv =
-    `<dataValidations count="2">` +
+    `<dataValidations count="3">` +
     `<dataValidation type="list" allowBlank="1" showDropDown="0" sqref="J2:J500">` +
-    `<formula1>"Tidak ada,Laminating Glossy,Laminating Doff,Laminating Metalize,Hotprint,Spot UV,UV Varnish,Microembos,Lem Samping,Lem Box,Lem Manual"</formula1></dataValidation>` +
+    `<formula1>"Tidak ada,Laminating Glossy,Laminating Doff,Laminating Metalize,Laminasi Efload,Hotprint,Spot UV,UV Varnish,Microembos,Steaching,Rajang,Potong Mika"</formula1></dataValidation>` +
     `<dataValidation type="list" allowBlank="1" showDropDown="0" sqref="K2:K500">` +
-    `<formula1>"Cek Bahan,Desain &amp; SPK,Cetak,Finishing,Pond,QC &amp; Packing,Pengiriman"</formula1></dataValidation>` +
+    `<formula1>"Tidak ada,Lem Box,Lem Samping,Lem Hangtag,Lem Manual,Vendor Packing"</formula1></dataValidation>` +
+    `<dataValidation type="list" allowBlank="1" showDropDown="0" sqref="L2:L500">` +
+    `<formula1>"Cek Bahan,Desain &amp; SPK,Cetak,Finishing,Pond,Perakitan,QC &amp; Packing,Pengiriman"</formula1></dataValidation>` +
     `</dataValidations>`;
   // Baca direktori pusat zip.
   let eocd = -1;
@@ -187,7 +193,7 @@ function injectDroplist(xlsx: Buffer): Buffer {
 export function buildTemplateXlsx(): Buffer {
   const wb = XLSX.utils.book_new();
   const ws = XLSX.utils.aoa_to_sheet([[...TEMPLATE_HEADERS], EXAMPLE_ROW]);
-  ws["!cols"] = [16, 14, 24, 24, 12, 10, 14, 14, 30, 34, 22, 30].map((wch) => ({ wch }));
+  ws["!cols"] = [16, 14, 24, 24, 12, 10, 14, 14, 30, 34, 30, 22, 30].map((wch) => ({ wch }));
   XLSX.utils.book_append_sheet(wb, ws, "Data PO");
   const ket = XLSX.utils.aoa_to_sheet(KETERANGAN);
   ket["!cols"] = [{ wch: 110 }];
@@ -279,6 +285,7 @@ const ALIASES: Record<string, string[]> = {
   notes: ["catatan", "keterangan", "note", "notes"],
   bomText: ["bom", "estimasibahan", "bahan"],
   finishingText: ["finishing", "prosesfinishing"],
+  perakitanText: ["perakitan", "prosesperakitan"],
   skippedText: ["tahapandilewati", "dilewati", "tahapandilalui"],
 };
 
@@ -393,7 +400,7 @@ export function parsePoFile(
     // mengubah isinya, baris itu dianggap data sungguhan dan masuk.
     const isExampleRow =
       id.toUpperCase() === "CONTOH-001" &&
-      (cellStr(get(raw, "notes")) === String(EXAMPLE_ROW[11]) ||
+      (cellStr(get(raw, "notes")) === String(EXAMPLE_ROW[12]) ||
         (customer === String(EXAMPLE_ROW[2]) && product === String(EXAMPLE_ROW[3])));
     if (isExampleRow) {
       contohDilewati++;
@@ -410,21 +417,30 @@ export function parsePoFile(
     if (poDate === null) problems.push("Tanggal PO tidak terbaca");
     if (dueDate === null) problems.push("Harus Selesai tidak terbaca");
     const finishingText = cellStr(get(raw, "finishingText"));
+    const perakitanText = cellStr(get(raw, "perakitanText"));
     const skippedText = cellStr(get(raw, "skippedText"));
-    const finParts = finishingText.split(";").map((x) => x.trim()).filter(Boolean);
-    const tanpaFinishing = finParts.length === 1 && finParts[0].toLowerCase() === "tidak ada";
-    if (finishingText && !tanpaFinishing && (finParts.length < 1 || finParts.length > 5)) {
-      problems.push("Finishing harus 1–5 proses atau \"Tidak ada\"");
-    }
-    if (new Set(finParts.map((x) => x.toLowerCase())).size !== finParts.length) {
-      problems.push("Proses finishing dobel");
-    }
-    const tahapDikenal = ["cek bahan", "desain", "desain & spk", "spk", "cetak", "finishing", "pond", "qc", "qc & packing", "packing", "pengiriman"];
+    const cekKepingan = (text: string, label: string) => {
+      const parts = text.split(";").map((x) => x.trim()).filter(Boolean);
+      const tanpa = parts.length === 1 && parts[0].toLowerCase() === "tidak ada";
+      if (text && !tanpa && (parts.length < 1 || parts.length > 5)) {
+        problems.push(`${label} harus 1–5 proses atau "Tidak ada"`);
+      }
+      if (!tanpa && new Set(parts.map((x) => x.toLowerCase())).size !== parts.length) {
+        problems.push(`Proses ${label.toLowerCase()} dobel`);
+      }
+      return { parts, tanpa };
+    };
+    const fin = cekKepingan(finishingText, "Finishing");
+    const rak = cekKepingan(perakitanText, "Perakitan");
+    const tahapDikenal = ["cek bahan", "desain", "desain & spk", "spk", "cetak", "finishing", "pond", "perakitan", "qc", "qc & packing", "packing", "pengiriman"];
     const skippedParts = skippedText.split(";").map((x) => x.trim()).filter(Boolean);
     const skippedTidakDikenal = skippedParts.filter((x) => !tahapDikenal.includes(x.toLowerCase()));
     if (skippedTidakDikenal.length > 0) problems.push(`Tahapan dilewati tidak dikenal: ${skippedTidakDikenal.join(", ")}`);
-    if (!tanpaFinishing && finParts.length > 0 && skippedParts.some((x) => x.toLowerCase() === "finishing")) {
+    if (!fin.tanpa && fin.parts.length > 0 && skippedParts.some((x) => x.toLowerCase() === "finishing")) {
       problems.push("Finishing diisi tetapi juga ditulis di Tahapan dilewati — pilih salah satu");
+    }
+    if (!rak.tanpa && rak.parts.length > 0 && skippedParts.some((x) => x.toLowerCase() === "perakitan")) {
+      problems.push("Perakitan diisi tetapi juga ditulis di Tahapan dilewati — pilih salah satu");
     }
     rows.push({
       line: i + 1,
@@ -439,6 +455,7 @@ export function parsePoFile(
       notes: cellStr(get(raw, "notes")),
       bomText: cellStr(get(raw, "bomText")),
       finishingText,
+      perakitanText,
       skippedText,
       problem: problems.join("; "),
     });

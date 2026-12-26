@@ -27,7 +27,7 @@ import {
 } from "@/app/actions-pipeline";
 
 /**
- * Panel rangkaian 9 tahapan di detail PO: penanda tahap, kartu aksi per
+ * Panel rangkaian 10 tahapan di detail PO: penanda tahap, kartu aksi per
  * tahap (hanya tampil untuk yang berhak; yang lain melihat statusnya),
  * gerbang ditegakkan di server (actions-pipeline.ts).
  */
@@ -160,7 +160,7 @@ export function PipelinePanel({
 }) {
   const pl = detail.pipeline;
   const stage = detail.pipelineStage;
-  const dilalui = (n: number) => n === 1 || n === 9 || detail.selectedStages.includes(n);
+  const dilalui = (n: number) => n === 1 || n === 10 || detail.selectedStages.includes(n);
   const role = user?.role ?? "";
   const isAdmin = isFullAccessRole(role);
   const can = (...roles: string[]) => isAdmin || roles.includes(role);
@@ -179,7 +179,7 @@ export function PipelinePanel({
         sub={`Tahapan terakhir: ${stageLabel(stage)} • PIC ${detail.pipelineHolder}${pl.spkNo ? ` • ${pl.spkNo}` : ""}`}
       />
       <CardBody>
-        <PipelineMarker stage={stage} holder={detail.pipelineHolder} detailed variant="pantau" vendor={detail.currentVendor} finishingChips={detail.finishingChips} selectedStages={detail.selectedStages} sederhana />
+        <PipelineMarker stage={stage} holder={detail.pipelineHolder} detailed variant="pantau" vendor={detail.currentVendor} finishingChips={detail.finishingChips} perakitanChips={detail.perakitanChips} selectedStages={detail.selectedStages} sederhana />
         <div className="mt-4 space-y-2">
           <StageSection n={1} title="PO tercatat — Purchasing" active={stage === 1} done={stage > 1}>
             <p>
@@ -253,7 +253,7 @@ export function PipelinePanel({
             </p>
           </StageSection>)}
 
-          {dilalui(5) && (<StageSection n={5} title="Finishing — kepingan proses dipilih sejak PO, vendor terpantau" active={stage === 5} done={stage > 5}>
+          {dilalui(5) && (<StageSection n={5} title="Finishing Cetak — kepingan proses dipilih sejak PO, vendor terpantau" active={stage === 5} done={stage > 5}>
             <p>
               {detail.finishingPlan.length > 0 ? `Kepingan sejak PO: ${detail.finishingPlan.join(" → ")}. ` : ""}
               {detail.doneCount}/{detail.stageCount} tahap vendor selesai
@@ -267,12 +267,22 @@ export function PipelinePanel({
               {detail.currentVendorStage && stage === 6
                 ? <>Pond di Vendor <strong>{detail.currentVendorStage.vendor}</strong> ({detail.currentVendorStage.status}).</>
                 : stage > 6
-                  ? "Pond selesai — lanjut QC & Packing."
+                  ? "Pond selesai — lanjut Perakitan bila dicentang, selain itu QC & Packing."
                   : "Pond sesudah Finishing sesuai tahapan yang dicentang sejak PO."}
             </p>
           </StageSection>)}
 
-          {dilalui(7) && (<StageSection n={7} title={`QC & Packing — petugas QC ditunjuk: ${pl.qcOfficerName}`} active={stage === 7} done={pl.qcStatus === "lolos"}>
+          {dilalui(7) && (<StageSection n={7} title="Perakitan — pengeleman/pemasangan box sesudah Pond, vendor terpantau" active={stage === 7} done={stage > 7}>
+            <p className="text-sm text-slate-600">
+              {detail.perakitanPlan.length > 0 ? `Kepingan sejak PO: ${detail.perakitanPlan.join(" → ")}. ` : ""}
+              {detail.currentVendorStage && stage === 7
+                ? `Sedang di ${detail.currentVendorStage.vendor} (${detail.currentVendorStage.process}).`
+                : stage > 7
+                  ? "Perakitan selesai — lanjut QC & Packing."
+                  : "Perakitan sesudah Pond sesuai kepingan yang dicentang sejak PO; distribusi vendor di Antrean Perakitan."}
+            </p>
+          </StageSection>)}
+          {dilalui(8) && (<StageSection n={8} title={`QC & Packing — petugas QC ditunjuk: ${pl.qcOfficerName}`} active={stage === 8} done={pl.qcStatus === "lolos"}>
             <p>
               Status: <strong>{QC_STATUS_LABEL[pl.qcStatus] ?? pl.qcStatus}</strong>
               {pl.qcAt ? ` • ${stamp(pl.qcAt, (e) => e.startsWith("QC lolos") || e.startsWith("QC reject"))} oleh ${pl.qcBy} • lolos ${pl.qcPassQty.toLocaleString("id-ID")} • reject ${pl.qcRejectQty.toLocaleString("id-ID")}` : ""}
@@ -320,10 +330,11 @@ export function PipelinePanel({
               (can("Koordinator Vendor") ? (
                 <PPopup poId={detail.id} aksi="keputusan-reject" action={qcRejectDecision} buttonLabel="Input keputusan reject" title="Keputusan reject — Koordinator Vendor" submitLabel="Simpan keputusan reject">
                   <Field label="Barang balik ke *">
-                    <select name="qcRejectTarget" className={inputCls} defaultValue="finishing">
-                      <option value="cetak">Cetak (perbaikan)</option>
-                      <option value="finishing">Finishing (perbaikan)</option>
-                      <option value="pond">Pond (perbaikan)</option>
+                    <select name="qcRejectTarget" className={inputCls} defaultValue={detail.selectedStages.includes(7) ? "perakitan" : "finishing"}>
+                      {detail.selectedStages.includes(4) && <option value="cetak">Cetak (perbaikan)</option>}
+                      {detail.selectedStages.includes(5) && <option value="finishing">Finishing (perbaikan)</option>}
+                      {detail.selectedStages.includes(6) && <option value="pond">Pond (perbaikan)</option>}
+                      {detail.selectedStages.includes(7) && <option value="perakitan">Perakitan (lem lepas/pemasangan — perbaikan)</option>}
                       <option value="qc">QC ulang langsung</option>
                     </select>
                   </Field>
@@ -344,7 +355,7 @@ export function PipelinePanel({
               ))}
           </StageSection>)}
 
-          {dilalui(8) && (<StageSection n={8} title="Pengiriman — PIC Pengiriman, surat jalan dari aplikasi" active={stage === 8} done={pl.packingStatus === "diterima"}>
+          {dilalui(9) && (<StageSection n={9} title="Pengiriman — PIC Pengiriman, surat jalan dari aplikasi" active={stage === 9} done={pl.packingStatus === "diterima"}>
             <p>
               Status: <strong>{PACKING_STATUS_LABEL[pl.packingStatus] ?? pl.packingStatus}</strong>
               {pl.deliveryNoteNo ? ` • surat jalan ${pl.deliveryNoteNo} (${stamp(pl.deliveryNoteAt, (e) => e.startsWith("Surat jalan terbit"))})` : " • surat jalan belum terbit"}
@@ -401,9 +412,9 @@ export function PipelinePanel({
             )}
           </StageSection>)}
 
-          <StageSection n={9} title="Selesai — PIC Pengiriman" active={stage === 9} done={stage === 9}>
+          <StageSection n={10} title="Selesai — PIC Pengiriman" active={stage === 10} done={stage === 10}>
             <p>
-              {stage === 9
+              {stage === 10
                 ? "Produksi dan pengiriman tuntas — bukti terima tercatat."
                 : "Selesai = produksi + pengiriman tuntas (bukti terima). Tagihan pelanggan wilayah Kledo/keuangan, tidak diurus di sini."}
             </p>
@@ -413,7 +424,7 @@ export function PipelinePanel({
                 ? <strong>tervalidasi Finance {stamp(pl.hppValidatedAt, (e) => e.startsWith("Register HPP"))} oleh {pl.hppValidatedBy}</strong>
                 : "menunggu validasi Finance (bukan tahapan rangkaian)."}
             </p>
-            {can("Finance") && !pl.hppValidatedAt && stage === 9 && (
+            {can("Finance") && !pl.hppValidatedAt && stage === 10 && (
               <PForm poId={detail.id} aksi="validasi-hpp" action={validateHpp}>
                 <button type="submit" className={btnPrimary}>Validasi Register HPP</button>
               </PForm>

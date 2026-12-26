@@ -1,7 +1,7 @@
 import { Fragment } from "react";
 import Link from "next/link";
 import { loadHppList, loadInvoices, loadVendors } from "@/lib/data";
-import { Card, CardBody, CardHeader, Field, Money, StatCard, btnPrimary, filterBarCls, inputCls, resetBtnCls, stickyTopCls } from "@/components/ui";
+import { Card, CardBody, CardHeader, Field, Money, StatCard, filterBarCls, inputCls, resetBtnCls, stickyTopCls } from "@/components/ui";
 import { AutoSearchInput, AutoSelect } from "@/components/AutoFilter";
 import { SortHeader, sortRows } from "@/components/SortHeader";
 import { validateHpp } from "@/app/actions-pipeline";
@@ -46,7 +46,7 @@ export default async function HppPage({
       : k === "perbox" ? hpp.perBox
       : hpp.total,
   );
-  const menunggu = list.filter(({ po }) => !po.hppValidatedAt && po.pipelineStage >= 9).length;
+  const menunggu = list.filter(({ po }) => !po.hppValidatedAt && po.pipelineStage >= 10).length;
   const tervalidasi = list.filter(({ po }) => po.hppValidatedAt).length;
   const head = (label: string, key: string, className = "") => (
     <SortHeader label={label} sortKey={key} sort={sort} dir={dir} basePath="/hpp" params={params} className={className} />
@@ -88,8 +88,8 @@ export default async function HppPage({
         <div className="mb-2">
           <h1 className="text-xl font-bold tracking-tight text-slate-900">Register HPP</h1>
           <p className="mt-0.5 max-w-3xl text-xs leading-relaxed text-slate-600">
-            Biaya per PO: Bahan (dari BOM/pemakaian tercatat) + Proses (dari invoice vendor tercatat) + Ongkir + Biaya
-            lain. Finance memvalidasi Register yang sudah lengkap.
+            Register HPP per PO: bahan, proses, ongkir, dan biaya lain. Tabel dipadatkan supaya muat lebar halaman
+            PC tanpa scroll menyamping; rincian invoice proses diringkas per baris kecil.
           </p>
         </div>
         <form method="get" className={filterBarCls}>
@@ -126,19 +126,31 @@ export default async function HppPage({
           color="purple"
           title="Register HPP — bahan dari BOM/pemakaian, proses dari invoice vendor tercatat"
         />
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[1080px] text-left text-sm">
+        <div className="register-wrap">
+          <table className="register-table text-left">
+            <colgroup>
+              {/* % pratinjau (11/15/11/25/10/10/8/10) disesuaikan kolom Rincian yang sudah ada di live */}
+              <col style={{ width: "10%" }} />
+              <col style={{ width: "12%" }} />
+              <col style={{ width: "11%" }} />
+              <col style={{ width: "21%" }} />
+              <col style={{ width: "10%" }} />
+              <col style={{ width: "10%" }} />
+              <col style={{ width: "8%" }} />
+              <col style={{ width: "10%" }} />
+              <col style={{ width: "8%" }} />
+            </colgroup>
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50 text-[15px] font-bold tracking-wide text-black uppercase">
                 {head("No. SO / PO", "po")}
                 {head("Produk", "produk")}
                 {head("Bahan", "bahan", "text-right")}
                 {head("Proses (invoice vendor)", "proses", "text-right")}
-                <th className="px-3 py-2 text-right text-[15px] font-bold text-black whitespace-nowrap">Ongkir + lain</th>
+                <th className="text-right font-bold text-black">Ongkir + lain</th>
                 {head("Total HPP", "total", "text-right")}
                 {head("Per box", "perbox", "text-right")}
-                <th className="px-3 py-2 text-[15px] font-bold text-black whitespace-nowrap">Validasi Finance</th>
-                <th className="px-3 py-2 text-[15px] font-bold text-black whitespace-nowrap">Rincian</th>
+                <th className="font-bold text-black">Validasi</th>
+                <th className="font-bold text-black">Rincian</th>
               </tr>
             </thead>
             <tbody>
@@ -156,7 +168,7 @@ export default async function HppPage({
                 return (
                 <Fragment key={po.id}>
                 <tr className="border-b border-slate-100 align-top hover:bg-blue-50/60">
-                  <td className="px-3 py-2 whitespace-nowrap">
+                  <td className="break-words">
                     <Link href={`/po/${encodeURIComponent(po.id)}`} className="font-bold text-blue-800 hover:underline">
                       {po.kledoNo && po.kledoNo !== po.id ? po.kledoNo : po.id}
                     </Link>
@@ -165,47 +177,58 @@ export default async function HppPage({
                       <strong>{stageLabel(po.pipelineStage)}</strong>
                     </span>
                   </td>
-                  <td className="px-3 py-2">
+                  <td className="break-words">
                     <span className="font-semibold text-slate-900">{po.product}</span>
                     <span className="block text-xs text-slate-500">
                       {po.customer} • {po.qty.toLocaleString("id-ID")} {po.unit}
                     </span>
                   </td>
-                  <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums">
+                  <td className="angka">
                     <Money value={hpp.materialCost} />
                     {hpp.materialRows.map((r, i) => (
-                      <span key={i} className="block text-[11px] text-slate-500">
+                      <span key={i} className="block text-[11px] whitespace-normal text-slate-500">
                         {r.label} {r.qty.toLocaleString("id-ID")} {r.unit}
                       </span>
                     ))}
                     {hpp.materialRows.length === 0 && (
-                      <span className="block text-[11px] font-semibold text-orange-700">
+                      <span className="block text-[11px] font-semibold whitespace-normal text-orange-700">
                         {po.bomItems.length === 0 ? "BOM belum diisi" : "belum ACC bahan"}
                       </span>
                     )}
                   </td>
-                  <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums">
-                    <Money value={hpp.processCost} />
-                    {hpp.processRows.map((r) => (
-                      <span key={r.invoiceNo} className="block text-[11px] text-slate-500">
-                        {r.label} • {r.invoiceNo}
+                  <td className="angka">
+                    <strong>
+                      <Money value={hpp.processCost} />
+                    </strong>
+                    {(hpp.processRows.length > 0 || waiting.length > 0) && (
+                      <span className="rincian-invoice">
+                        {hpp.processRows.map((r) => (
+                          <span key={r.invoiceNo} className="block">
+                            {r.label} <b><Money value={r.amount} /></b>
+                          </span>
+                        ))}
+                        {waiting.map((w) => (
+                          <span key={`${w.vendor}|${w.process}`} className="block">
+                            {w.process} <b>menunggu invoice</b>
+                          </span>
+                        ))}
                       </span>
-                    ))}
-                    {hpp.processRows.length === 0 && (
-                      <span className="block text-[11px] font-semibold text-orange-700">invoice vendor belum tercatat</span>
+                    )}
+                    {hpp.processRows.length === 0 && waiting.length === 0 && (
+                      <span className="rincian-invoice font-semibold text-orange-700">invoice vendor belum tercatat</span>
                     )}
                   </td>
-                  <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums">
+                  <td className="angka">
                     <Money value={hpp.shippingCost + hpp.otherCost} />
                   </td>
-                  <td className="px-3 py-2 text-right font-bold whitespace-nowrap tabular-nums"><Money value={hpp.total} /></td>
-                  <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums"><Money value={hpp.perBox} /></td>
-                  <td className="px-3 py-2 whitespace-nowrap">
+                  <td className="angka font-bold"><Money value={hpp.total} /></td>
+                  <td className="angka"><Money value={hpp.perBox} /></td>
+                  <td className="validasi-cell">
                     {po.hppValidatedAt ? (
-                      <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-900">
+                      <span className="pil rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-900">
                         Tervalidasi{po.hppValidatedBy ? ` — ${po.hppValidatedBy}` : ""}
                       </span>
-                    ) : isFinance && po.pipelineStage >= 9 ? (
+                    ) : isFinance && po.pipelineStage >= 10 ? (
                       <form
                         action={async (fd) => {
                           "use server";
@@ -215,18 +238,18 @@ export default async function HppPage({
                         }}
                       >
                         <input type="hidden" name="poId" value={po.id} />
-                        <button type="submit" className={btnPrimary}>Validasi Register</button>
+                        <button type="submit" className="rounded-lg bg-gradient-to-r from-[#f97316] to-[#ea580c] px-2.5 py-1 text-xs font-bold whitespace-nowrap text-white shadow-[0_2px_8px_rgba(234,88,12,0.4)]">Validasi</button>
                       </form>
                     ) : (
-                      <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-900">
-                        {po.pipelineStage >= 9 ? "Menunggu Finance" : "Belum Selesai"}
+                      <span className="pil rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-900">
+                        {po.pipelineStage >= 10 ? "Menunggu Finance" : "Belum Selesai"}
                       </span>
                     )}
                   </td>
-                  <td className="px-3 py-2 whitespace-nowrap">
+                  <td>
                     <Link
                       href={rincianHref(po.id)}
-                      className="rounded-lg bg-gradient-to-br from-[#1d4ed8] to-[#1e40af] px-3 py-1.5 text-[12.5px] font-bold whitespace-nowrap text-white"
+                      className="inline-block rounded-lg bg-gradient-to-br from-[#1d4ed8] to-[#1e40af] px-2 py-1 text-[11px] leading-tight font-bold text-white"
                     >
                       {params.rincian === po.id ? "Tutup Rincian" : "Lihat Rincian"}
                     </Link>
@@ -235,72 +258,77 @@ export default async function HppPage({
                 {params.rincian === po.id && (
                   <tr key={`${po.id}-rincian`} className="border-b border-slate-100 bg-slate-50/70">
                     <td colSpan={9} className="px-3 py-3">
-                      <div className="overflow-x-auto">
-                        <table className="w-full min-w-[640px] text-left text-sm">
+                      <div className="register-wrap">
+                        <table className="register-table text-left">
+                          <colgroup>
+                            <col style={{ width: "42%" }} />
+                            <col style={{ width: "38%" }} />
+                            <col style={{ width: "20%" }} />
+                          </colgroup>
                           <thead>
                             <tr className="border-b border-slate-200 text-[15px] font-bold tracking-wide text-black uppercase">
-                              <th className="px-3 py-2 text-[15px] font-bold text-black">Komponen HPP</th>
-                              <th className="px-3 py-2 text-[15px] font-bold text-black">Sumber</th>
-                              <th className="px-3 py-2 text-right text-[15px] font-bold text-black">Nilai</th>
+                              <th className="font-bold text-black">Komponen HPP</th>
+                              <th className="font-bold text-black">Sumber</th>
+                              <th className="text-right font-bold text-black">Nilai</th>
                             </tr>
                           </thead>
                           <tbody>
                             {hpp.materialRows.map((r, i) => (
                               <tr key={`bahan-${i}`} className="border-b border-slate-100">
-                                <td className="px-3 py-2">
+                                <td>
                                   <strong>Bahan</strong> — {r.label} {r.qty.toLocaleString("id-ID")} {r.unit} × harga rata-rata
                                 </td>
-                                <td className="px-3 py-2">otomatis dari pemakaian bahan {soLabel}</td>
-                                <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums"><Money value={r.amount} /></td>
+                                <td>otomatis dari pemakaian bahan {soLabel}</td>
+                                <td className="angka"><Money value={r.amount} /></td>
                               </tr>
                             ))}
                             {hpp.materialRows.length === 0 && (
                               <tr className="border-b border-slate-100">
-                                <td className="px-3 py-2"><strong>Bahan</strong></td>
-                                <td className="px-3 py-2">
+                                <td><strong>Bahan</strong></td>
+                                <td>
                                   {po.bomItems.length === 0
                                     ? "BOM belum diisi — nilai bahan masuk sesudah BOM/pemakaian tercatat"
                                     : "menunggu ACC bahan — nilai masuk dari pemakaian riil"}
                                 </td>
-                                <td className="px-3 py-2 text-right whitespace-nowrap">Rp …</td>
+                                <td className="angka">Rp …</td>
                               </tr>
                             )}
                             {hpp.processRows.map((r, i) => {
                               const [process, vendor] = r.label.split(" — ");
                               return (
                                 <tr key={r.invoiceNo} className="border-b border-slate-100">
-                                  <td className="px-3 py-2">
+                                  <td>
                                     <strong>Proses {i + 1}</strong> — {process}
                                     {vendor ? <>, Vendor <strong>{vendor}</strong></> : null}
                                   </td>
-                                  <td className="px-3 py-2">invoice vendor tercatat {r.invoiceNo} (dicocokkan Kledo)</td>
-                                  <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums"><Money value={r.amount} /></td>
+                                  <td>invoice vendor tercatat<span className="rincian-invoice">{r.invoiceNo} • dicocokkan Kledo</span></td>
+                                  <td className="angka"><Money value={r.amount} /></td>
                                 </tr>
                               );
                             })}
                             {waiting.map((w, i) => (
                               <tr key={`menunggu-${w.vendor}-${w.process}`} className="border-b border-slate-100">
-                                <td className="px-3 py-2">
+                                <td>
                                   <strong>Proses {hpp.processRows.length + i + 1}</strong> — {w.process}, Vendor{" "}
                                   <strong>{w.vendor}</strong>
                                 </td>
-                                <td className="px-3 py-2">menunggu invoice vendor tercatat</td>
-                                <td className="px-3 py-2 text-right whitespace-nowrap">Rp …</td>
+                                <td>menunggu invoice vendor tercatat</td>
+                                <td className="angka">Rp …</td>
                               </tr>
                             ))}
                             <tr className="border-b border-slate-100">
-                              <td className="px-3 py-2"><strong>Ongkir</strong></td>
-                              <td className="px-3 py-2">input Finance</td>
-                              <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums"><Money value={hpp.shippingCost} /></td>
+                              <td><strong>Ongkir</strong></td>
+                              <td>input Finance</td>
+                              <td className="angka"><Money value={hpp.shippingCost} /></td>
                             </tr>
                             <tr className="border-b border-slate-100">
-                              <td className="px-3 py-2"><strong>Biaya lain</strong> (bila ada)</td>
-                              <td className="px-3 py-2">input Finance</td>
-                              <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums"><Money value={hpp.otherCost} /></td>
+                              <td><strong>Biaya lain</strong> (bila ada)</td>
+                              <td>input Finance</td>
+                              <td className="angka"><Money value={hpp.otherCost} /></td>
                             </tr>
                             <tr>
-                              <td className="px-3 py-2" colSpan={2}><strong>Total HPP {soLabel}</strong></td>
-                              <td className="px-3 py-2 text-right font-bold whitespace-nowrap tabular-nums"><Money value={hpp.total} /></td>
+                              <td colSpan={2}><strong>Total HPP {soLabel}</strong></td>
+                              <td className="angka font-bold"><Money value={hpp.total} /></td>
                             </tr>
                           </tbody>
                         </table>

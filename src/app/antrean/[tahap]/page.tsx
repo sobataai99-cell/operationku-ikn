@@ -7,7 +7,7 @@ import * as schema from "@/db/schema";
 import { loadMaterials, loadPoDetail, loadPos, loadProcesses, type PoDetail } from "@/lib/data";
 import { getSessionUser } from "@/lib/auth";
 import { antreanTabByKey, visibleAntreanTabs } from "@/lib/antrean";
-import { isCetakProcess, isPondProcess, stageLabel } from "@/lib/pipeline";
+import { isFinishingProcess, isPerakitanProcess, stageLabel } from "@/lib/pipeline";
 import { checkBomQueue, confirmationQueue, isMenungguBahan, type BomCheck } from "@/lib/bom-stock";
 import { formatDate, todayIso } from "@/lib/format";
 import { Card, CardBody, CardHeader, Empty, Field, filterBarCls, inputCls, resetBtnCls, stickyTopCls } from "@/components/ui";
@@ -31,8 +31,8 @@ import { isFullAccessRole } from "@/lib/rbac";
 
 /**
  * Antrean Produksi per sub-menu sidebar persis pratinjau papan pantau
- * (Amir 2026-12-26): tabel PO / Produk / Vendor <tahap> (Finishing:
- * Kepingan Proses Finishing) / Status / Aksi, kepala kartu oranye +
+ * (Amir 2026-12-26): tabel PO / Produk / Vendor <tahap> (Finishing/
+ * Perakitan: Kepingan Prosesnya) / Status / Aksi, kepala kartu oranye +
  * penjelasan pratinjau, filter compact Cari/Status/Vendor. Baris dari
  * PO yang pipelineStage-nya tahap itu; tahap berjalan = tahap proses
  * terkait pertama belum selesai urut seq. Tahap terencana
@@ -88,16 +88,17 @@ const TAHAP_INFO: Record<string, { head: string; pageDesc: string; cardDesc: Rea
   finishing: {
     head: "Finishing • PIC Koordinator Vendor, vendor terpantau",
     pageDesc:
-      "Proses finishing sudah dipilih sejak input PO — Koordinator Vendor mendistribusikan tiap kepingan ke vendor mana. Bila di tengah proses ada perubahan, proses finishing bisa ditambah. PO tanpa finishing tidak masuk sini.",
+      "Finishing cetak sebelum Pond: laminating, hotprint, spot UV, UV varnish, microembos, dan sejenisnya. Prosesnya dipilih sejak input PO — Koordinator Vendor mendistribusikan tiap kepingan ke vendor mana. Pengeleman/pemasangan box bukan di sini, itu tahap Perakitan sesudah Pond. PO tanpa finishing cetak tidak masuk sini.",
     cardDesc: (
       <>
-        Finishing bisa 1–5 proses atau tidak ada, dipilih sejak Input PO dan tampil sebagai
+        Finishing cetak bisa 1–5 proses atau tidak ada, dipilih sejak Input PO dan tampil sebagai
         kepingan berurutan; <strong>Tentukan vendor</strong> tiap kepingan di sini (vendor sesuai
-        jenis proses, unggulan ★ paling atas). <strong>Tambah proses finishing</strong> untuk
-        perubahan di tengah proses: pilih dari master Jenis Proses, kepingan baru masuk antrean,
-        penanda tahapan PO ikut bertambah, tercatat di log. Koreksi qty jadi/reject/tanggal/catatan
-        lewat tombol <strong>Catatan</strong>. Selesaikan kepingan yang berjalan, sesudah semua
-        tuntas PO lanjut ke tahapan berikutnya yang dicentang.
+        jenis proses, unggulan ★ paling atas, proses kepingan bisa dipilih untuk perencanaan di
+        muka). <strong>Tambah proses finishing</strong> untuk perubahan di tengah proses: pilih dari
+        master Jenis Proses kelompok Finishing Cetak, kepingan baru masuk antrean, penanda tahapan
+        PO ikut bertambah, tercatat di log. Koreksi qty jadi/reject/tanggal/catatan lewat tombol{" "}
+        <strong>Catatan</strong>, lembar kerja lewat <strong>Cetak SPK</strong>. Selesaikan kepingan
+        yang berjalan, sesudah semua tuntas PO lanjut ke tahapan berikutnya yang dicentang.
       </>
     ),
   },
@@ -109,8 +110,24 @@ const TAHAP_INFO: Record<string, { head: string; pageDesc: string; cardDesc: Rea
         Pond hanya dilalui PO yang mencentangnya sejak Input PO. PIC Koordinator Vendor menentukan
         vendor pond sekaligus perlengkapan pond (jenis Pisau Pond) yang dipakai dalam satu pop-up —
         posisi perlengkapan berubah otomatis ke vendor itu dan riwayatnya tercatat (boleh kosong,
-        alur tetap jalan). Selesai pond PO lanjut ke tahapan berikutnya yang dicentang, perlengkapan
-        tetap di vendor terakhir.
+        alur tetap jalan). Selesai pond PO lanjut ke Perakitan bila dicentang, selain itu ke tahapan
+        berikutnya yang dicentang; perlengkapan tetap di vendor terakhir.
+      </>
+    ),
+  },
+  perakitan: {
+    head: "Perakitan • PIC Koordinator Vendor, vendor terpantau",
+    pageDesc:
+      "Tahap sesudah Pond, sebelum QC & Packing: pengeleman dan pemasangan box — Lem Box, Lem Samping, Lem Hangtag, Lem Manual, Vendor Packing. Ini bukan finishing cetak. Kepingannya dicentang sejak input PO, Koordinator Vendor mendistribusikannya ke vendor mana; bisa ditambah di tengah proses bila berubah. PO tanpa perakitan tidak masuk sini.",
+    cardDesc: (
+      <>
+        Urutan baku: <strong>Cetak → Finishing → Pond → Perakitan → QC &amp; Packing → Pengiriman</strong>.
+        Logic vendornya sama seperti Finishing: <strong>Tentukan vendor</strong> tiap kepingan (vendor
+        sesuai jenis proses, unggulan ★ paling atas, proses kepingan bisa dipilih untuk perencanaan
+        di muka), Diterima Vendor → Mulai Dikerjakan → Selesaikan Kepingan wajib qty riil + waste
+        tercatat ke bahan/Register. <strong>+ Tambah proses perakitan</strong> untuk perubahan di
+        tengah proses. Koreksi/kendala lewat <strong>Catatan</strong>, lembar kerja lewat{" "}
+        <strong>Cetak SPK</strong> bergambar kerja.
       </>
     ),
   },
@@ -158,6 +175,7 @@ function stagesLite(d: PoDetail): StageLite[] {
     id: s.id ?? 0,
     seq: s.seq ?? 0,
     process: s.process ?? "",
+    kelompok: s.kelompok ?? "",
     vendor: s.vendor ?? "",
     vendorId: s.vendorId ?? null,
     status: s.status ?? "dikirim",
@@ -235,9 +253,9 @@ export default async function AntreanTahapPage({
       }))
     : [];
 
-  const aktif = details.filter((d) => d.pipelineStage < 9);
+  const aktif = details.filter((d) => d.pipelineStage < 10);
   const isQcOfficer =
-    !!user && aktif.some((d) => d.pipelineStage === 7 && d.pipeline.qcOfficerUsername === user.username);
+    !!user && aktif.some((d) => d.pipelineStage === 8 && d.pipeline.qcOfficerUsername === user.username);
   const tabs = visibleAntreanTabs(user?.role ?? "", isQcOfficer);
   const bolehLihat = tabs.some((t) => t.key === tab.key);
   const koordinator =
@@ -286,17 +304,24 @@ export default async function AntreanTahapPage({
   // atas) untuk proses tahap baris ini + master finishing (tambah proses).
   const vendorOptionsByProcess: Record<string, VendorOption[]> = {};
   let finishingProcesses: { name: string; vendors: VendorOption[] }[] = [];
+  let perakitanProcesses: { name: string; vendors: VendorOption[] }[] = [];
   if (vendorTab) {
     const prosesPerlu = new Set<string>();
     for (const d of kartu) {
       for (const s of relevantStages(stagesLite(d), vendorTab)) prosesPerlu.add(s.process);
     }
-    if (vendorTab === "finishing") {
+    if (vendorTab === "finishing" || vendorTab === "perakitan") {
       const master = (await loadProcesses()).filter(
-        (p) => p.active && !isCetakProcess(p.name) && !isPondProcess(p.name),
+        (p) =>
+          p.active &&
+          (vendorTab === "perakitan"
+            ? isPerakitanProcess(p.name, p.kelompok)
+            : isFinishingProcess(p.name, p.kelompok)),
       );
       for (const p of master) prosesPerlu.add(p.name);
-      finishingProcesses = master.map((p) => ({ name: p.name, vendors: [] }));
+      const daftar = master.map((p) => ({ name: p.name, vendors: [] as VendorOption[] }));
+      if (vendorTab === "perakitan") perakitanProcesses = daftar;
+      else finishingProcesses = daftar;
     }
     await Promise.all(
       [...prosesPerlu].map(async (proses) => {
@@ -309,6 +334,10 @@ export default async function AntreanTahapPage({
       }),
     );
     finishingProcesses = finishingProcesses.map((p) => ({
+      name: p.name,
+      vendors: vendorOptionsByProcess[p.name] ?? [],
+    }));
+    perakitanProcesses = perakitanProcesses.map((p) => ({
       name: p.name,
       vendors: vendorOptionsByProcess[p.name] ?? [],
     }));
@@ -396,9 +425,11 @@ export default async function AntreanTahapPage({
             ? "Kepingan Proses Finishing"
             : tab.key === "pond"
               ? "Vendor Pond"
-              : tab.key === "qc-packing"
-                ? "Petugas QC"
-                : "Surat Jalan";
+              : tab.key === "perakitan"
+                ? "Kepingan Proses Perakitan"
+                : tab.key === "qc-packing"
+                  ? "Petugas QC"
+                  : "Surat Jalan";
 
   /** Sel tengah tabel persis pratinjau per sub-menu. */
   function selTengah(d: PoDetail): ReactNode {
@@ -474,10 +505,13 @@ export default async function AntreanTahapPage({
         </>
       );
     }
-    if (vendorTab === "finishing") {
-      const kepingan = relevantStages(stagesLite(d), "finishing");
-      const berjalan = runningStage(stagesLite(d), "finishing");
-      if (kepingan.length === 0) return "Kepingan finishing belum ditentukan sejak Input PO.";
+    if (vendorTab === "finishing" || vendorTab === "perakitan") {
+      const kepingan = relevantStages(stagesLite(d), vendorTab);
+      const berjalan = runningStage(stagesLite(d), vendorTab);
+      if (kepingan.length === 0)
+        return vendorTab === "perakitan"
+          ? "Kepingan perakitan belum ditentukan — tambah proses perakitan lewat tombol + Tambah proses perakitan."
+          : "Kepingan finishing belum ditentukan sejak Input PO.";
       return (
         <span className="flex flex-wrap items-center gap-1.5">
           {kepingan.map((s, i) => {
@@ -784,6 +818,7 @@ export default async function AntreanTahapPage({
                                 vendorOptionsByProcess={vendorOptionsByProcess}
                                 equipmentOptions={equipmentOptions}
                                 finishingProcesses={finishingProcesses}
+                                perakitanProcesses={perakitanProcesses}
                               />
                             )}
                           </td>

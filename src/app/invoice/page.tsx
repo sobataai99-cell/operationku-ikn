@@ -9,6 +9,7 @@ import { hasDb } from "@/db";
 import { can, moduleLevel } from "@/lib/rbac";
 import { loadLatestSync, formatSyncTimeWib } from "@/lib/sync-log";
 import { InvoiceInputButtons } from "./InvoicePopups";
+import { PROCESS_GROUPS, processGroupOf, processLabelWithGroup } from "@/lib/pipeline";
 
 /**
  * Invoice Vendor (Amir 2026-12-24): tombol Upload Data oranye +
@@ -53,7 +54,7 @@ export default async function InvoicePage({
       k === "invoice" ? i.invoiceNo.toLowerCase()
       : k === "vendor" ? i.vendor.toLowerCase()
       : k === "po" ? (i.kledoNo || i.poId).toLowerCase()
-      : k === "proses" ? i.process.toLowerCase()
+      : k === "proses" ? processLabelWithGroup(i.process, i.kelompok).toLowerCase()
       : k === "nilai" ? i.amount
       : k === "status" ? i.status
       : i.date,
@@ -61,7 +62,9 @@ export default async function InvoicePage({
   const head = (label: string, key: string, className = "") => (
     <SortHeader label={label} sortKey={key} sort={sort} dir={dir} basePath="/invoice" params={params} className={className} />
   );
-  const processes = [...new Set(vendors.flatMap((v) => v.processes.map((p) => p.name)))].sort();
+  const processes = [...new Map(vendors.flatMap((v) => v.processes.map((p) => [p.name, p.kelompok] as const))).entries()]
+    .map(([name, kelompok]) => ({ name, kelompok }))
+    .sort((a, b) => PROCESS_GROUPS.findIndex((g) => g.key === processGroupOf(a.name, a.kelompok)) - PROCESS_GROUPS.findIndex((g) => g.key === processGroupOf(b.name, b.kelompok)) || a.name.localeCompare(b.name, "id"));
 
   // Baris menunggu invoice (pratinjau): pekerjaan vendor selesai/berjalan
   // yang belum ada invoice tercatatnya untuk vendor + PO + proses itu.
@@ -79,6 +82,7 @@ export default async function InvoicePage({
         kledoNo: j.kledoNo,
         product: j.product,
         process: j.process,
+        kelompok: j.kelompok,
       })),
   );
   const waiting = [...new Map(waitingAll.map((w) => [`${w.vendorId}|${w.poId}|${w.process}`, w])).values()]
@@ -178,7 +182,7 @@ export default async function InvoicePage({
                   <td className="px-3 py-2">
                     Vendor{" "}
                     <Link href={`/vendor/${i.vendorId}`} className="font-bold text-slate-900 hover:underline">{i.vendor}</Link>
-                    {i.process ? ` — ${i.process}` : ""}
+                    {i.process ? ` — ${processLabelWithGroup(i.process, i.kelompok)}` : ""}
                   </td>
                   <td className="px-3 py-2 whitespace-nowrap">
                     <Link href={`/po/${encodeURIComponent(i.poId)}`} className="font-bold text-slate-900 hover:underline">
@@ -220,7 +224,7 @@ export default async function InvoicePage({
                   <td className="px-3 py-2">
                     Vendor{" "}
                     <Link href={`/vendor/${w.vendorId}`} className="font-bold text-slate-900 hover:underline">{w.vendor}</Link>
-                    {w.process ? ` — ${w.process}` : ""}
+                    {w.process ? ` — ${processLabelWithGroup(w.process, w.kelompok)}` : ""}
                   </td>
                   <td className="px-3 py-2 whitespace-nowrap">
                     <Link href={`/po/${encodeURIComponent(w.poId)}`} className="font-bold text-slate-900 hover:underline">

@@ -1,7 +1,7 @@
-import { isCetakProcess, isFinishingProcess, isPondProcess } from "@/lib/pipeline";
+import { isCetakProcess, isFinishingProcess, isPerakitanProcess, isPondProcess } from "@/lib/pipeline";
 
 /**
- * Tipe + turunan bersama Antrean Cetak/Finishing/Pond (distribusi vendor
+ * Tipe + turunan bersama Antrean Cetak/Finishing/Pond/Perakitan (distribusi vendor
  * oleh Koordinator Vendor, pratinjau papan pantau 2026-12-26). Bentuk
  * StageLite mengikuti kontrak backend StageView (status belum_vendor,
  * kendala, equipment per tahap); VendorOption dari
@@ -38,6 +38,7 @@ export type StageLite = {
   id: number;
   seq: number;
   process: string;
+  kelompok?: string;
   vendor: string;
   vendorId: number | null;
   status: "belum_vendor" | "dikirim" | "diterima" | "dikerjakan" | "selesai" | "lanjut";
@@ -61,21 +62,24 @@ export type BomOption = {
 
 export type GambarKerja = { version: number; filename: string; url: string };
 
-export type VendorTabKey = "cetak" | "finishing" | "pond";
+export type VendorTabKey = "cetak" | "finishing" | "pond" | "perakitan";
 
 export const isVendorTab = (key: string): key is VendorTabKey =>
-  key === "cetak" || key === "finishing" || key === "pond";
+  key === "cetak" || key === "finishing" || key === "pond" || key === "perakitan";
 
 /** Tahap vendor PO ini yang termasuk sub-menu antrean tersebut, urut seq. */
 export function relevantStages(stages: StageLite[], tab: VendorTabKey): StageLite[] {
   const cocok =
-    tab === "cetak" ? isCetakProcess : tab === "pond" ? isPondProcess : isFinishingProcess;
-  return [...stages].filter((s) => cocok(s.process)).sort((a, b) => a.seq - b.seq);
+    tab === "cetak" ? isCetakProcess
+    : tab === "pond" ? isPondProcess
+    : tab === "perakitan" ? isPerakitanProcess
+    : isFinishingProcess;
+  return [...stages].filter((s) => cocok(s.process, s.kelompok)).sort((a, b) => a.seq - b.seq);
 }
 
 /**
  * Tahap yang sedang berjalan di sub-menu ini: tahap terkait pertama
- * (urut seq) yang belum selesai — untuk Finishing kepingan berjalan
+ * (urut seq) yang belum selesai — untuk Finishing/Perakitan kepingan berjalan
  * pertama yang belum selesai, kepingan lain tetap tampil sebagai chip.
  */
 export function runningStage(stages: StageLite[], tab: VendorTabKey): StageLite | null {
@@ -88,7 +92,7 @@ export function runningStage(stages: StageLite[], tab: VendorTabKey): StageLite 
 /** Label Status persis pratinjau untuk tahap berjalan. */
 export function stageStatusText(tab: VendorTabKey, s: StageLite | null): string {
   if (!s) return "Menunggu vendor ditentukan Koordinator Vendor";
-  if (tab === "finishing") {
+  if (tab === "finishing" || tab === "perakitan") {
     switch (s.status) {
       case "belum_vendor":
         return `${s.process} menunggu penentuan vendor`;

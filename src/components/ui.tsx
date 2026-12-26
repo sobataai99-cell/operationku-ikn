@@ -83,7 +83,7 @@ export function CardBody({ children, className = "" }: { children: ReactNode; cl
   return <div className={`px-4 py-3 ${className}`}>{children}</div>;
 }
 
-export function PageTitle({ title, sub, action }: { title: string; sub?: string; action?: ReactNode }) {
+export function PageTitle({ title, sub, action }: { title: string; sub?: ReactNode; action?: ReactNode }) {
   return (
     <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
       <div>

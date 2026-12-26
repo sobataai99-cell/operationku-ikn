@@ -8,7 +8,7 @@ import { hasDb } from "@/db";
 import { can, moduleLevel } from "@/lib/rbac";
 import { PoInputButtons } from "./PoPopups";
 import { PipelineMarker } from "@/components/PipelineMarker";
-import { PIPELINE_STAGES } from "@/lib/pipeline";
+import { PIPELINE_STAGES, isFinishingProcess, isPerakitanProcess, phaseByKey } from "@/lib/pipeline";
 import { loadLatestSync, formatSyncTimeWib } from "@/lib/sync-log";
 
 /**
@@ -44,7 +44,7 @@ function sortValue(p: PoView, key: SortKey): string | number {
 function deadlineLabel(p: PoView, today: string): { text: string; badge: string; cls: string } {
   if (!p.dueDate) return { text: "Deadline —", badge: "Belum ada deadline", cls: "bg-slate-200 text-slate-700" };
   const base = `Deadline ${formatDate(p.dueDate)}`;
-  if (p.pipelineStage >= 9) return { text: base, badge: "Selesai", cls: "bg-slate-200 text-slate-700" };
+  if (p.pipelineStage >= 10) return { text: base, badge: "Selesai", cls: "bg-slate-200 text-slate-700" };
   const diff = daysBetween(today, p.dueDate);
   if (diff === null) return { text: base, badge: "—", cls: "bg-slate-200 text-slate-700" };
   if (diff < 0) return { text: base, badge: `H+${Math.abs(diff)} lewat deadline`, cls: "bg-[#dc2626] text-white" };
@@ -56,12 +56,15 @@ function deadlineLabel(p: PoView, today: string): { text: string; badge: string;
 export default async function PoListPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; sort?: string; dir?: string; perPage?: string; page?: string; tahapan?: string; status?: string }>;
+  searchParams: Promise<{ q?: string; sort?: string; dir?: string; perPage?: string; page?: string; tahapan?: string; status?: string; fase?: string }>;
 }) {
   const params = await searchParams;
   const [pos, sync, processes] = await Promise.all([loadPos(), loadLatestSync("po"), loadProcesses()]);
   const finishingProcesses = processes
-    .filter((x) => x.active && !["cetak", "pond"].includes(x.name.toLowerCase()))
+    .filter((x) => x.active && isFinishingProcess(x.name, x.kelompok))
+    .map((x) => x.name);
+  const perakitanProcesses = processes
+    .filter((x) => x.active && isPerakitanProcess(x.name, x.kelompok))
     .map((x) => x.name);
   const bolehKelola = can(await moduleLevel("Pesanan (PO)"), "kelola");
   const today = todayIso();
@@ -79,10 +82,12 @@ export default async function PoListPage({
     : "50";
   const pageNum = Math.max(1, Number(params.page) || 1);
 
+  const fase = params.fase ? phaseByKey(params.fase) : null;
   const filtered = pos.filter((p) => {
-    if (status === "aktif" && p.pipelineStage >= 9) return false;
-    if (status === "selesai" && p.pipelineStage < 9) return false;
+    if (status === "aktif" && p.pipelineStage >= 10) return false;
+    if (status === "selesai" && p.pipelineStage < 10) return false;
     if (tahapan && p.pipelineStage !== Number(tahapan)) return false;
+    if (fase && !(fase.stages as readonly number[]).includes(p.pipelineStage)) return false;
     if (q) return (p.id + " " + p.kledoNo + " " + p.customer + " " + p.product + " " + p.currentVendor).toLowerCase().includes(q);
     return true;
   });
@@ -101,7 +106,6 @@ export default async function PoListPage({
     for (const [k, v] of Object.entries(params)) if (v && k !== "page") qs.set(k, v);
     qs.delete("penanggung");
     qs.delete("pic");
-    qs.delete("fase");
     if (status !== "aktif") qs.set("status", status); else qs.delete("status");
     if (keepPage && params.page) qs.set("page", params.page);
     for (const [k, v] of Object.entries(changes)) {
@@ -113,7 +117,7 @@ export default async function PoListPage({
   }
 
   const head = (label: string, key: SortKey, className = "") => (
-    <SortHeader label={label} sortKey={key} sort={sort} dir={dir} basePath="/po" params={Object.fromEntries(Object.entries({ ...params, status: status === "aktif" ? undefined : status }).filter(([k]) => k !== "penanggung" && k !== "pic" && k !== "fase"))} className={className} />
+    <SortHeader label={label} sortKey={key} sort={sort} dir={dir} basePath="/po" params={Object.fromEntries(Object.entries({ ...params, status: status === "aktif" ? undefined : status }).filter(([k]) => k !== "penanggung" && k !== "pic"))} className={className} />
   );
 
   return (
@@ -125,13 +129,14 @@ export default async function PoListPage({
             <p className="mt-0.5 max-w-2xl text-xs leading-relaxed text-slate-600">
               Papan pantau semua PO: tahapan terakhir, PIC, deadline, dan log perubahan terakhir. Rangkaian tiap PO
               hanya menampilkan tahapan yang dilalui PO itu — tahapan yang tidak dicentang sejak Input PO tidak tampil
-              dan tidak masuk antrean tahapannya. Pengerjaan tahapan lewat menu Antrean Produksi. Klik kepala kolom
-              untuk menyortir.
+              dan tidak masuk antrean tahapannya. Urutan baku Cetak → Finishing → Pond → Perakitan → QC &amp; Packing →
+              Pengiriman — Perakitan (pengeleman/pemasangan box) sesudah Pond, bukan finishing cetak. Pengerjaan
+              tahapan lewat menu Antrean Produksi. Klik kepala kolom untuk menyortir.
             </p>
           </div>
           {bolehKelola && (
             <div className="ml-auto shrink-0">
-              <PoInputButtons hasDb={hasDb} finishingProcesses={finishingProcesses} />
+              <PoInputButtons hasDb={hasDb} finishingProcesses={finishingProcesses} perakitanProcesses={perakitanProcesses} />
             </div>
           )}
         </div>
@@ -267,6 +272,7 @@ export default async function PoListPage({
                         holder={p.pipelineHolder}
                         vendor={p.currentVendor}
                         finishingChips={p.finishingChips}
+                        perakitanChips={p.perakitanChips}
                         selectedStages={p.selectedStages}
                         sederhana
                         variant="pantau"
@@ -285,11 +291,14 @@ export default async function PoListPage({
                         {!p.selectedStages.includes(5) && p.pipelineStage <= 6 ? (
                           <span><strong>tanpa finishing</strong>{p.selectedStages.includes(6) ? " — selesai cetak langsung Pond" : ""} • </span>
                         ) : null}
-                        {!p.selectedStages.includes(6) && p.pipelineStage >= 5 && p.pipelineStage <= 8 ? (
+                        {!p.selectedStages.includes(6) && p.pipelineStage >= 5 && p.pipelineStage <= 9 ? (
                           <span><strong>tanpa Pond</strong> • </span>
                         ) : null}
+                        {!p.selectedStages.includes(7) && p.pipelineStage >= 6 && p.pipelineStage <= 9 ? (
+                          <span><strong>tanpa perakitan</strong> • </span>
+                        ) : null}
                         {p.spkNo ? `${p.spkNo} • ` : ""}
-                        {p.agingDays !== null && p.pipelineStage < 9
+                        {p.agingDays !== null && p.pipelineStage < 10
                           ? p.agingDays <= 0
                             ? "masuk tahapan ini hari ini"
                             : `sudah ${p.agingDays} hari di tahapan ini`

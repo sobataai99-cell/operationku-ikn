@@ -3,11 +3,16 @@ import { db } from "@/db";
 import * as schema from "@/db/schema";
 import {
   computePipelineStage,
+  defaultProcessGroup,
   isCetakProcess,
   isFinishingProcess,
+  isPerakitanProcess,
   isPondProcess,
   parseFinishingPlan,
+  parsePerakitanPlan,
   parseSelectedStages,
+  processStageKey,
+  processStageNumber,
 } from "./pipeline";
 
 /**
@@ -16,8 +21,9 @@ import {
  * mendistribusikan proses tercentang itu ke vendor mana.
  * ensurePlannedStages membuat baris po_stages vendor kosong
  * (status belum_vendor) untuk Cetak, tiap kepingan finishingPlan,
- * dan Pond yang dicentang — hanya yang belum ada baris prosesnya
- * (finishing dihitung per nama proses, kepingan dobel tetap dobel).
+ * Pond, dan tiap kepingan perakitanPlan yang dicentang — hanya yang
+ * belum ada baris prosesnya (kepingan dihitung per nama proses,
+ * kepingan dobel tetap dobel).
  * Idempoten: dipanggil berkali-kali tidak membuat baris dobel.
  * Dipanggil dari loadPoDetail (PO belum selesai), dari aksi
  * distribusi, dan boleh dipanggil halaman server sebelum load.
@@ -55,13 +61,15 @@ export async function ensurePlannedStages(
 
   const selected = new Set(parseSelectedStages(po.selectedStages));
   const plan = parseFinishingPlan(po.finishingPlan);
+  const planPerakitan = parsePerakitanPlan(po.perakitanPlan);
   const wanted: string[] = [];
   if (selected.has(4)) wanted.push("Cetak");
   if (selected.has(5)) wanted.push(...plan);
   if (selected.has(6)) wanted.push("Pond");
+  if (selected.has(7)) wanted.push(...planPerakitan);
   if (wanted.length === 0) return { created: 0, stageIds: stages.map((x) => x.id) };
 
-  // Hitung baris yang sudah ada per nama proses (finishing per nama,
+  // Hitung baris yang sudah ada per nama proses (kepingan per nama,
   // kepingan rencana yang sama dua kali butuh dua baris).
   const existingCount = new Map<string, number>();
   for (const row of stageRows) {
@@ -81,8 +89,8 @@ export async function ensurePlannedStages(
   const procs = await db.select().from(schema.processes);
   const procByName = new Map(procs.map((p) => [p.name.toLowerCase(), p]));
 
-  // Urutan seq baris baru: cetak < finishing (urutan rencana) < pond,
-  // sesudah seq terbesar yang sudah ada.
+  // Urutan seq baris baru: cetak < finishing < pond < perakitan
+  // (urutan rencana), sesudah seq terbesar yang sudah ada.
   let seq = stages.reduce((m, s) => Math.max(m, s.seq), 0);
   const seen = new Map<string, number>();
   let created = 0;
@@ -97,7 +105,7 @@ export async function ensurePlannedStages(
       // bila belum ada (mis. rencana dari impor lama).
       const inserted = await db
         .insert(schema.processes)
-        .values({ name })
+        .values({ name, kelompok: defaultProcessGroup(name) })
         .onConflictDoNothing()
         .returning();
       proc = inserted[0] ?? (await db.select().from(schema.processes)).find(
@@ -138,10 +146,10 @@ export async function refreshPipelineStageDb(poId: string): Promise<number> {
   ]);
   const stage = computePipelineStage(
     po,
-    stages.map((s) => ({
-      process: procs.find((p) => p.id === s.processId)?.name ?? "",
-      status: s.status,
-    })),
+    stages.map((s) => {
+      const proc = procs.find((p) => p.id === s.processId);
+      return { process: proc?.name ?? "", status: s.status, kelompok: proc?.kelompok ?? "" };
+    }),
   );
   if (stage !== po.pipelineStage) {
     await db.update(schema.pos).set({ pipelineStage: stage }).where(eq(schema.pos.id, poId));
@@ -153,6 +161,8 @@ export type VendorOption = {
   id: number;
   name: string;
   process: string;
+  /** Kelompok proses master (cetak/finishing/pond/perakitan/lainnya). */
+  kelompok: string;
   /** Bintang 5 untuk proses ini — selalu di urutan atas. */
   starred: boolean;
 };
@@ -177,7 +187,7 @@ export async function loadVendorOptions(processName?: string): Promise<VendorOpt
       const proc = procs.find((p) => p.id === link.processId);
       if (!vendor?.active || !proc?.active) continue;
       if (wanted && proc.name.toLowerCase() !== wanted) continue;
-      out.push({ id: vendor.id, name: vendor.name, process: proc.name, starred: link.starred });
+      out.push({ id: vendor.id, name: vendor.name, process: proc.name, kelompok: proc.kelompok, starred: link.starred });
     }
     return out.sort(
       (a, b) =>
@@ -200,14 +210,8 @@ export async function loadVendorOptionsByProcess(): Promise<Record<string, Vendo
   return out;
 }
 
-/** Nomor tahapan pipeline satu proses vendor: Cetak 4, Finishing 5, Pond 6. */
-export function vendorStageNumber(processName: string): 4 | 5 | 6 {
-  if (isCetakProcess(processName)) return 4;
-  if (isPondProcess(processName)) return 6;
-  return 5;
-}
+/** Nomor tahapan pipeline satu proses vendor (kelompok master). */
+export const vendorStageNumber = processStageNumber;
+export const vendorStageKey = processStageKey;
 
-export const vendorStageKey = (processName: string): string =>
-  isCetakProcess(processName) ? "cetak" : isPondProcess(processName) ? "pond" : "finishing";
-
-export { isCetakProcess, isFinishingProcess, isPondProcess };
+export { isCetakProcess, isFinishingProcess, isPerakitanProcess, isPondProcess };

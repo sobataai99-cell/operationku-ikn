@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { loadVendorById, loadVendors, recommendVendors, STAGE_LABEL } from "@/lib/data";
 import { Card, CardBody, CardHeader, PageTitle } from "@/components/ui";
 import { formatDateTimeWib, rupiah } from "@/lib/format";
+import { groupedProcessNames, processLabelWithGroup } from "@/lib/pipeline";
 
 export default async function VendorDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -22,7 +23,7 @@ export default async function VendorDetailPage({ params }: { params: Promise<{ i
       <Link href="/vendor/history" className="text-sm font-semibold text-slate-600 hover:underline">
         ← Kembali ke History
       </Link>
-      <PageTitle title={vendor.name} sub={vendor.processes.map((p) => p.name + (p.starred ? " ★" : "")).join(" • ") || "Belum ada proses"} />
+      <PageTitle title={vendor.name} sub={groupedProcessNames(vendor.processes) || "Belum ada proses"} />
       <p className="-mt-1 mb-4 text-sm text-slate-600">
         Alamat: {vendor.address || "—"} • Nama PIC: {vendor.picName || "—"} • No PIC: {vendor.picPhone || "—"}
       </p>
@@ -40,7 +41,7 @@ export default async function VendorDetailPage({ params }: { params: Promise<{ i
                   <Link href={`/po/${q.poId}`} className="font-semibold text-blue-800 hover:underline">
                     {q.poId}
                   </Link>{" "}
-                  — {q.product} ({q.process}) • {STAGE_LABEL[q.status]}
+                  — {q.product} ({processLabelWithGroup(q.process, q.kelompok)}) • {STAGE_LABEL[q.status]}
                   <br />
                   <span className="text-slate-500">Masuk {formatDateTimeWib(q.dateIn)}</span>
                 </span>
@@ -58,7 +59,7 @@ export default async function VendorDetailPage({ params }: { params: Promise<{ i
           <ul className="space-y-2 text-sm">
             {ranks.map((r) => (
               <li key={r.process} className="flex justify-between gap-2 border-b border-slate-100 pb-2 last:border-0">
-                <span className="font-semibold">{r.process}</span>
+                <span className="font-semibold">{processLabelWithGroup(r.process)}</span>
                 <span>
                   rata-rata <strong>{r.avgDays} hari</strong> ({r.count}x) • peringkat #{r.rank} dari {r.of}
                 </span>
@@ -101,7 +102,7 @@ export default async function VendorDetailPage({ params }: { params: Promise<{ i
                     </Link>
                   </td>
                   <td className="py-2 pr-2">{h.product}</td>
-                  <td className="py-2 pr-2">{h.process}</td>
+                  <td className="py-2 pr-2">{processLabelWithGroup(h.process, h.kelompok)}</td>
                   <td className="py-2 pr-2">{formatDateTimeWib(h.dateIn)}</td>
                   <td className="py-2 pr-2">{formatDateTimeWib(h.dateOut)}</td>
                   <td className="py-2 pr-2">{h.days !== null ? `${h.days} hari` : "—"}</td>

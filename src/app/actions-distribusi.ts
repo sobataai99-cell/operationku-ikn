@@ -10,6 +10,7 @@ import {
   statusStageVendorCore,
   sudahSampaiPerlengkapanCore,
   tambahFinishingCore,
+  tambahPerakitanCore,
   tentukanVendorCore,
   uploadGambarKerjaCore,
   type DistribusiResult,
@@ -17,7 +18,7 @@ import {
 
 /**
  * Aksi distribusi vendor (Amir 2026-12-26) untuk pop-up Tentukan
- * Vendor / Tambah Finishing / Catatan / Selesai tahap / Sudah sampai
+ * Vendor / Tambah Finishing/Perakitan / Catatan / Selesai tahap / Sudah sampai
  * perlengkapan / Unggah Gambar Kerja. Guard: Koordinator Vendor atau
  * Admin/Konsultan Sistem (full access). Unggah gambar kerja juga
  * boleh peran Input PO/Desain (Purchasing, Desain, Admin SPK) karena
@@ -92,7 +93,7 @@ function revalidateDistribusi(poId?: string) {
   for (const p of [
     "/", "/po", "/bahan", "/bahan/daftar", "/bahan/pisau-pond", "/master/pisau-pond",
     "/vendor/aktif", "/vendor/history", "/invoice", "/hpp", "/laporan",
-    "/antrean/desain", "/antrean/cetak", "/antrean/finishing", "/antrean/pond",
+    "/antrean/desain", "/antrean/cetak", "/antrean/finishing", "/antrean/pond", "/antrean/perakitan",
     "/antrean/qc-packing", "/antrean/pengiriman",
   ]) {
     revalidatePath(p);
@@ -198,6 +199,36 @@ export async function tambahFinishing(
   }
   return finish(
     await tambahFinishingCore(g.user, { poId: a, processName: processName ?? "", vendorId, alasan }),
+  );
+}
+
+export async function tambahPerakitan(formData: FormData): Promise<DistribusiResult>;
+export async function tambahPerakitan(
+  poId: string,
+  processName: string,
+  vendorId?: number | null,
+  alasan?: string,
+): Promise<DistribusiResult>;
+export async function tambahPerakitan(
+  a: FormData | string,
+  processName?: string,
+  vendorId?: number | null,
+  alasan?: string,
+): Promise<DistribusiResult> {
+  const g = await guardKoordinator();
+  if ("error" in g) return g.error;
+  if (a instanceof FormData) {
+    return finish(
+      await tambahPerakitanCore(g.user, {
+        poId: firstStr(a, "poId"),
+        processName: firstStr(a, "processName", "proses", "perakitanProcess"),
+        vendorId: firstNum(a, "vendorId") || null,
+        alasan: firstStr(a, "alasan"),
+      }),
+    );
+  }
+  return finish(
+    await tambahPerakitanCore(g.user, { poId: a, processName: processName ?? "", vendorId, alasan }),
   );
 }
 

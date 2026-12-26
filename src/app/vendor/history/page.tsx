@@ -3,6 +3,7 @@ import { loadVendors } from "@/lib/data";
 import { Card, CardBody, CardHeader, Field, inputCls, stickyTopCls } from "@/components/ui";
 import { AutoSearchInput, AutoSelect } from "@/components/AutoFilter";
 import { formatDate, rupiah } from "@/lib/format";
+import { PROCESS_GROUPS, processGroupLabel, processGroupOf, processLabelWithGroup } from "@/lib/pipeline";
 
 /**
  * Vendor History (Amir 2026-12-24, disamakan pratinjau 2026-12-25):
@@ -20,6 +21,7 @@ type Row = {
   kledoNo: string;
   product: string;
   process: string;
+  kelompok: string;
   dateIn: string;
   dateOut: string;
   days: number | null;
@@ -57,6 +59,7 @@ export default async function VendorHistoryPage({
       kledoNo: h.kledoNo,
       product: h.product,
       process: h.process,
+      kelompok: h.kelompok,
       dateIn: h.dateIn,
       dateOut: h.dateOut,
       days: h.days,
@@ -171,6 +174,12 @@ export default async function VendorHistoryPage({
                         >
                           {name}
                         </Link>
+                        <span className="block text-xs font-normal text-slate-500">
+                          {PROCESS_GROUPS.map((g) => {
+                            const n = v.rows.filter((r) => processGroupOf(r.process, r.kelompok) === g.key).length;
+                            return n ? `${g.label} ${n}` : "";
+                          }).filter(Boolean).join(" • ")}
+                        </span>
                       </td>
                       <td className={`${td} whitespace-nowrap`}><strong>{v.rows.length} pekerjaan</strong></td>
                       <td className={`${td} whitespace-nowrap`}><strong>{poCount} PO</strong></td>
@@ -231,7 +240,7 @@ export default async function VendorHistoryPage({
                           {r.kledoNo && r.kledoNo !== r.poId ? r.kledoNo : r.poId}
                         </Link>
                       </td>
-                      <td className={td}>{r.process}</td>
+                      <td className={td}>{processLabelWithGroup(r.process, r.kelompok)}<span className="block text-xs text-slate-500">{processGroupLabel(r.process, r.kelompok)}</span></td>
                       <td className={`${td} whitespace-nowrap`}>{r.dateIn ? formatDate(r.dateIn) : "—"}</td>
                       <td className={`${td} whitespace-nowrap`}>{r.dateOut ? formatDate(r.dateOut) : "—"}</td>
                       <td className={`${td} whitespace-nowrap tabular-nums`}>
