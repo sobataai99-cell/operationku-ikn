@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { sudahSampaiPerlengkapan } from "@/app/actions-distribusi";
 import { inputCls } from "@/components/ui";
+import { formatUkuranFile } from "@/lib/format";
 
 /**
  * Aksi kecil detail PO ramping yang butuh klien: tombol "Sudah sampai"
@@ -84,6 +85,8 @@ export function GambarKerjaField({
 }) {
   const [previewUrl, setPreviewUrl] = useState("");
   const [fileName, setFileName] = useState("");
+  const [fileSize, setFileSize] = useState(0);
+  const [fileIsPdf, setFileIsPdf] = useState(false);
   const [error, setError] = useState("");
   const urlRef = useRef("");
   function onPick(file: File | undefined) {
@@ -93,9 +96,13 @@ export function GambarKerjaField({
     setError("");
     if (!file) {
       setFileName("");
+      setFileSize(0);
+      setFileIsPdf(false);
       return;
     }
     setFileName(file.name);
+    setFileSize(file.size);
+    setFileIsPdf(file.type === "application/pdf" || /\.pdf$/i.test(file.name));
     const err = validasiGambarKerja(file);
     if (err) {
       setError(err);
@@ -119,7 +126,10 @@ export function GambarKerjaField({
       />
       {fileName && !error && (
         <p className="mt-1 text-xs text-slate-600">
-          File terpilih: <strong>{fileName}</strong>
+          File terpilih: <strong>{fileName}</strong> ({formatUkuranFile(fileSize)}).{" "}
+          {fileIsPdf
+            ? "PDF disimpan apa adanya."
+            : "JPG/PNG dikompresi otomatis di server (lebar maks 2000px) — ukuran tersimpan tampil sesudah unggah."}
         </p>
       )}
       {error && <p className="mt-1 text-xs font-semibold text-rose-700">{error}</p>}

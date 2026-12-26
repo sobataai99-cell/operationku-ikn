@@ -319,6 +319,21 @@ export const gambarKerja = pgTable(
     size: integer("size").notNull().default(0),
     dataBase64: text("data_base64").notNull().default(""),
     uploadedBy: text("uploaded_by").notNull().default(""),
+    /* Kompresi + arsip gambar (migrasi 0011): JPG/PNG dikompresi
+     * server saat unggah (maks lebar 2000px, JPEG q80); ukuran_asli =
+     * byte file yang diunggah, ukuran_tersimpan = byte sesudah
+     * kompresi (0 = baris lama sebelum kompresi, pakai size).
+     * Gambar PO selesai yang lebih tua dari masa simpan diarsipkan ke
+     * Google Drive: arsip_url terisi + data_base64 dikosongkan.
+     * Hapus permanen (Admin, wajib alasan): arsip_url + data
+     * dikosongkan, hapus_* mencatat siapa/kapan/alasannya. */
+    ukuranAsli: integer("ukuran_asli").notNull().default(0),
+    ukuranTersimpan: integer("ukuran_tersimpan").notNull().default(0),
+    arsipUrl: text("arsip_url").notNull().default(""),
+    arsipPada: timestamp("arsip_pada", { withTimezone: true }),
+    hapusPada: timestamp("hapus_pada", { withTimezone: true }),
+    hapusOleh: text("hapus_oleh").notNull().default(""),
+    hapusAlasan: text("hapus_alasan").notNull().default(""),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => [unique("gambar_kerja_po_version_unique").on(t.poId, t.version)],
@@ -489,6 +504,48 @@ export const users = pgTable("users", {
   role: text("role").notNull(),
   active: boolean("active").notNull().default(true),
   createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+/**
+ * Riwayat backup (migrasi 0011): satu baris = satu percobaan backup
+ * PC / Google Drive / otomatis terjadwal, berhasil maupun gagal.
+ * jalur: pc | drive | otomatis. hasil: berhasil | gagal.
+ * TIDAK ikut file backup (riwayat + sambungan Drive tetap tinggal
+ * sesudah pulihkan).
+ */
+export const backupHistory = pgTable("backup_history", {
+  id: serial("id").primaryKey(),
+  dibuatPada: timestamp("dibuat_pada", { withTimezone: true }).defaultNow().notNull(),
+  /** Nama + role pelaku, atau "Otomatis (jadwal)". */
+  oleh: text("oleh").notNull().default(""),
+  jalur: text("jalur").notNull(),
+  hasil: text("hasil").notNull(),
+  namaFile: text("nama_file").notNull().default(""),
+  jumlahBaris: integer("jumlah_baris").notNull().default(0),
+  /** Tujuan terbaca manusia, mis. "PC (unduhan)" / "Google Drive a@b / OperationKu/Backup". */
+  tujuan: text("tujuan").notNull().default(""),
+  pesan: text("pesan").notNull().default(""),
+});
+
+/**
+ * Sambungan Google Drive perusahaan (migrasi 0011): satu baris id = 1.
+ * refresh_token_encrypted = token Google terenkripsi AES-256-GCM
+ * (kunci env BACKUP_ENCRYPTION_KEY), tidak pernah mentah, tidak ikut
+ * file backup, tidak pernah dikirim ke client.
+ * jadwal_mode: mati | harian | mingguan. jadwal_hari 0=Minggu..6=Sabtu
+ * (mingguan saja). jadwal_jam = jam WIB 0-23.
+ */
+export const driveConnection = pgTable("drive_connection", {
+  id: integer("id").primaryKey(),
+  email: text("email").notNull().default(""),
+  folder: text("folder").notNull().default(""),
+  folderId: text("folder_id").notNull().default(""),
+  refreshTokenEncrypted: text("refresh_token_encrypted").notNull().default(""),
+  jadwalMode: text("jadwal_mode").notNull().default("mati"),
+  jadwalHari: integer("jadwal_hari").notNull().default(1),
+  jadwalJam: integer("jadwal_jam").notNull().default(2),
+  terhubungPada: timestamp("terhubung_pada", { withTimezone: true }),
+  oleh: text("oleh").notNull().default(""),
 });
 
 export const sessions = pgTable("sessions", {

@@ -423,10 +423,28 @@ export default async function PoDetailPage({
               <p className="text-sm text-slate-700">
                 Versi aktif: <strong>v{gambar.version} — {gambar.filename}</strong>
                 {gambar.uploadedBy ? ` • diunggah ${gambar.uploadedBy}` : ""} • {formatDateTimeWib(gambar.createdAt)}.
-                Gambar ini otomatis tampil di lembar Cetak SPK semua tahap vendor PO ini.
+                {gambar.statusArsip === "di-database"
+                  ? " Gambar ini otomatis tampil di lembar Cetak SPK semua tahap vendor PO ini."
+                  : ""}
               </p>
               <div className="mt-3 rounded-xl border border-slate-200 bg-white p-3">
-                {gambarIsImage ? (
+                {gambar.statusArsip === "terarsip" ? (
+                  <p className="text-center text-sm text-slate-600">
+                    Gambar ini sudah diarsipkan ke Google Drive
+                    {gambar.arsipPada ? ` pada ${formatDateTimeWib(gambar.arsipPada)}` : ""} supaya database
+                    ringan.{" "}
+                    <a href={gambar.arsipUrl} target="_blank" rel="noreferrer" className="font-bold text-blue-800 hover:underline">
+                      Buka arsip {gambar.filename} →
+                    </a>
+                  </p>
+                ) : gambar.statusArsip === "terhapus" ? (
+                  <p className="text-center text-sm text-slate-600">
+                    Gambar ini sudah dihapus permanen
+                    {gambar.hapusOleh ? ` oleh ${gambar.hapusOleh}` : ""}
+                    {gambar.hapusPada ? ` pada ${formatDateTimeWib(gambar.hapusPada)}` : ""}
+                    {gambar.hapusAlasan ? ` — alasan: ${gambar.hapusAlasan}` : ""}.
+                  </p>
+                ) : gambarIsImage ? (
                   /* Gambar kerja tersimpan server (URL dari data PO). */
                   /* eslint-disable-next-line @next/next/no-img-element */
                   <img src={gambar.url} alt={`Gambar kerja ${detail.product} v${gambar.version}`} className="mx-auto max-h-80 max-w-full rounded-lg" />
@@ -454,9 +472,21 @@ export default async function PoDetailPage({
                   .sort((a, b) => b.version - a.version)
                   .map((v) => (
                     <li key={v.version}>
-                      <a href={v.url} target="_blank" rel="noreferrer" className="font-semibold text-blue-800 hover:underline">
-                        v{v.version} — {v.filename}
-                      </a>
+                      {v.statusArsip === "terarsip" ? (
+                        <a href={v.arsipUrl} target="_blank" rel="noreferrer" className="font-semibold text-blue-800 hover:underline">
+                          v{v.version} — {v.filename} (arsip Drive)
+                        </a>
+                      ) : v.statusArsip === "terhapus" ? (
+                        <span className="font-semibold text-slate-500">
+                          v{v.version} — {v.filename} (dihapus permanen
+                          {v.hapusOleh ? ` oleh ${v.hapusOleh}` : ""}
+                          {v.hapusAlasan ? `: ${v.hapusAlasan}` : ""})
+                        </span>
+                      ) : (
+                        <a href={v.url} target="_blank" rel="noreferrer" className="font-semibold text-blue-800 hover:underline">
+                          v{v.version} — {v.filename}
+                        </a>
+                      )}
                       {v.uploadedBy ? ` • ${v.uploadedBy}` : ""} • {formatDateTimeWib(v.createdAt)}
                       {gambar && v.version === gambar.version ? " • versi aktif" : ""}
                     </li>

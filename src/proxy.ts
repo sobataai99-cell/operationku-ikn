@@ -58,6 +58,8 @@ export async function proxy(req: NextRequest) {
 
 export const config = {
   // Lindungi semua route kecuali: /login, aset _next, favicon,
-  // dan file statis di public (path yang mengandung titik, mis. /logo-operationku.png).
-  matcher: ["/((?!login|_next|favicon.ico|.*\\..*).*)"],
+  // file statis di public (path yang mengandung titik, mis. /logo-operationku.png),
+  // dan /api/cron/* (Vercel Cron tidak punya sesi login; route cron
+  // wajib memeriksa CRON_SECRET sendiri — lihat api/cron/backup-drive).
+  matcher: ["/((?!login|api/cron|_next|favicon.ico|.*\\..*).*)"],
 };

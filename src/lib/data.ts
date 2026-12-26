@@ -58,6 +58,16 @@ export type GambarKerjaView = {
   createdAt: string;
   /** /po/<id>/gambar?v=<version> */
   url: string;
+  /** Ukuran sebelum/sesudah kompresi server (0 = baris lama). */
+  ukuranAsli: number;
+  ukuranTersimpan: number;
+  /** di-database | terarsip (ke Drive) | terhapus (permanen). */
+  statusArsip: "di-database" | "terarsip" | "terhapus";
+  arsipUrl: string;
+  arsipPada: string;
+  hapusPada: string;
+  hapusOleh: string;
+  hapusAlasan: string;
 };
 
 export type StageView = {
@@ -656,6 +666,13 @@ async function loadGambarByPo(poId?: string): Promise<Map<string, GambarKerjaVie
       size: schema.gambarKerja.size,
       uploadedBy: schema.gambarKerja.uploadedBy,
       createdAt: schema.gambarKerja.createdAt,
+      ukuranAsli: schema.gambarKerja.ukuranAsli,
+      ukuranTersimpan: schema.gambarKerja.ukuranTersimpan,
+      arsipUrl: schema.gambarKerja.arsipUrl,
+      arsipPada: schema.gambarKerja.arsipPada,
+      hapusPada: schema.gambarKerja.hapusPada,
+      hapusOleh: schema.gambarKerja.hapusOleh,
+      hapusAlasan: schema.gambarKerja.hapusAlasan,
     };
     const rows = poId
       ? await db.select(cols).from(schema.gambarKerja).where(eq(schema.gambarKerja.poId, poId))
@@ -669,6 +686,14 @@ async function loadGambarByPo(poId?: string): Promise<Map<string, GambarKerjaVie
         uploadedBy: r.uploadedBy,
         createdAt: r.createdAt.toISOString(),
         url: `/po/${encodeURIComponent(r.poId)}/gambar?v=${r.version}`,
+        ukuranAsli: r.ukuranAsli,
+        ukuranTersimpan: r.ukuranTersimpan,
+        statusArsip: r.hapusPada ? "terhapus" : r.arsipUrl ? "terarsip" : "di-database",
+        arsipUrl: r.arsipUrl,
+        arsipPada: r.arsipPada ? r.arsipPada.toISOString() : "",
+        hapusPada: r.hapusPada ? r.hapusPada.toISOString() : "",
+        hapusOleh: r.hapusOleh,
+        hapusAlasan: r.hapusAlasan,
       };
       const arr = out.get(r.poId) ?? [];
       arr.push(view);

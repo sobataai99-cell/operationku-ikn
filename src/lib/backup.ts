@@ -289,6 +289,10 @@ export async function loadBackupCounts(
   return BACKUP_SECTIONS.map((section) => ({ section, jumlah: byTable.get(section.table) ?? 0 }));
 }
 
+/** Jalur backup: unduh ke PC, manual ke Google Drive, otomatis terjadwal. */
+export type BackupJalur = "pc" | "drive" | "otomatis";
+export type BackupHasil = "berhasil" | "gagal";
+
 export type BackupMarker = {
   dibuatPadaWib?: string;
   dipulihkanPadaWib?: string;
@@ -296,6 +300,10 @@ export type BackupMarker = {
   namaFile?: string;
   jumlahBaris?: number;
   oleh?: string;
+  /** Penanda backup_terakhir diperluas (2026-12-27): jalur + hasil + tujuan. */
+  jalur?: BackupJalur;
+  hasil?: BackupHasil;
+  tujuan?: string;
 };
 
 export async function loadBackupMarkers(
@@ -318,14 +326,145 @@ export async function loadBackupMarkers(
   return { backupTerakhir: parse("backup_terakhir"), restoreTerakhir: parse("restore_terakhir") };
 }
 
+/** Backup terakhir yang berhasil (penanda settings backup_terakhir). */
+export async function loadBackupTerakhir(
+  user: SessionUser | null | undefined,
+): Promise<BackupMarker | null> {
+  const markers = await loadBackupMarkers(user);
+  return markers.backupTerakhir;
+}
+
+/**
+ * Tulis/hapus penanda backup_terakhir. Dipakai backup Drive untuk
+ * mengembalikan penanda lama bila unggahan gagal (penanda hanya
+ * menunjuk backup yang benar-benar berhasil sampai tujuan).
+ */
+export async function tulisMarkerBackupTerakhir(marker: BackupMarker | null): Promise<void> {
+  const sql = sqlClient();
+  if (marker === null) {
+    await sql.query(`DELETE FROM settings WHERE key = 'backup_terakhir'`);
+    return;
+  }
+  await upsertSetting("backup_terakhir", JSON.stringify(marker));
+}
+
+export type BackupHistoryEntry = {
+  oleh: string;
+  jalur: BackupJalur;
+  hasil: BackupHasil;
+  namaFile?: string;
+  jumlahBaris?: number;
+  tujuan?: string;
+  pesan?: string;
+};
+
+export type BackupHistoryRow = {
+  id: number;
+  /** ISO 8601 (UTC) + versi terbaca WIB untuk tampilan. */
+  dibuatPada: string;
+  dibuatPadaWib: string;
+  oleh: string;
+  jalur: BackupJalur;
+  hasil: BackupHasil;
+  namaFile: string;
+  jumlahBaris: number;
+  tujuan: string;
+  pesan: string;
+};
+
+/**
+ * Catat satu percobaan backup ke backup_history (berhasil/gagal).
+ * Best-effort: kegagalan mencatat tidak boleh menggagalkan backup
+ * yang sudah berhasil (unduhan/unggahan tetap jalan), tapi dicatat
+ * ke log server. Mengembalikan true bila tercatat.
+ */
+export async function catatBackupHistory(entry: BackupHistoryEntry): Promise<boolean> {
+  try {
+    const sql = sqlClient();
+    await sql.query(
+      `INSERT INTO backup_history (oleh, jalur, hasil, nama_file, jumlah_baris, tujuan, pesan)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [
+        entry.oleh,
+        entry.jalur,
+        entry.hasil,
+        entry.namaFile ?? "",
+        entry.jumlahBaris ?? 0,
+        entry.tujuan ?? "",
+        entry.pesan ?? "",
+      ],
+    );
+    return true;
+  } catch (err) {
+    console.error("Gagal mencatat riwayat backup:", err);
+    return false;
+  }
+}
+
+/** Riwayat backup terbaru dulu (bawaan 20 baris) untuk halaman Backup. */
+export async function loadBackupHistory(
+  user: SessionUser | null | undefined,
+  limit = 20,
+): Promise<BackupHistoryRow[]> {
+  assertBackupAdmin(user);
+  const sql = sqlClient();
+  const batas = Math.min(Math.max(Math.trunc(limit) || 20, 1), 100);
+  const rows = (await sql.query(
+    `SELECT id, dibuat_pada, oleh, jalur, hasil, nama_file, jumlah_baris, tujuan, pesan
+     FROM backup_history ORDER BY dibuat_pada DESC, id DESC LIMIT $1`,
+    [batas],
+  )) as {
+    id: number;
+    dibuat_pada: string;
+    oleh: string;
+    jalur: BackupJalur;
+    hasil: BackupHasil;
+    nama_file: string;
+    jumlah_baris: number;
+    tujuan: string;
+    pesan: string;
+  }[];
+  return rows.map((r) => {
+    const d = new Date(r.dibuat_pada);
+    return {
+      id: r.id,
+      dibuatPada: d.toISOString(),
+      dibuatPadaWib: formatWib(d),
+      oleh: r.oleh,
+      jalur: r.jalur,
+      hasil: r.hasil,
+      namaFile: r.nama_file,
+      jumlahBaris: r.jumlah_baris,
+      tujuan: r.tujuan,
+      pesan: r.pesan,
+    };
+  });
+}
+
+export type CreateBackupOpts = {
+  /** Jalur backup untuk penanda backup_terakhir (bawaan "pc"). */
+  jalur?: BackupJalur;
+  /** Tujuan terbaca manusia, mis. "Google Drive a@b / OperationKu/Backup". */
+  tujuan?: string;
+  /** Label pelaku penanda (bawaan "Nama (Role)"); mis. "Otomatis (jadwal)". */
+  olehLabel?: string;
+  /**
+   * Hanya untuk backup otomatis terjadwal dari cron server yang sudah
+   * memeriksa CRON_SECRET: lewati cek sesi Admin. JANGAN dipakai route
+   * yang bisa dipanggil pengguna.
+   */
+  lewatSistem?: boolean;
+};
+
 /**
  * Buat file backup dari DB riil + catat backup terakhir di settings.
  * Isi file persis keadaan DB sesudah pencatatan itu.
  */
 export async function createBackup(
   user: SessionUser | null | undefined,
+  opts: CreateBackupOpts = {},
 ): Promise<{ fileName: string; text: string; jumlahBaris: number; dibuatPadaWib: string }> {
-  assertBackupAdmin(user);
+  const actor = opts.lewatSistem ? null : assertBackupAdmin(user);
   const company = await currentCompany();
   const now = new Date();
   const dibuatPadaWib = formatWib(now);
@@ -350,7 +489,15 @@ export async function createBackup(
   // Catat backup terakhir dulu, lalu samakan baris settings di dalam
   // file dengan keadaan DB sesudah pencatatan (file = keadaan riil).
   const markerValue = (jumlahBaris: number) =>
-    JSON.stringify({ dibuatPadaWib, namaFile: fileName, jumlahBaris });
+    JSON.stringify({
+      dibuatPadaWib,
+      namaFile: fileName,
+      jumlahBaris,
+      oleh: opts.olehLabel ?? (actor ? `${actor.name} (${actor.role})` : "Sistem"),
+      jalur: opts.jalur ?? "pc",
+      hasil: "berhasil" as BackupHasil,
+      tujuan: opts.tujuan ?? "PC (unduhan)",
+    } satisfies BackupMarker);
   const hadMarker = data.dataMaster.settings.some((r) => r.key === "backup_terakhir");
   const jumlahBaris = totalOf(counts()) + (hadMarker ? 0 : 1);
   await upsertSetting("backup_terakhir", markerValue(jumlahBaris));

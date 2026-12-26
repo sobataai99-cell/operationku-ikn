@@ -16,6 +16,17 @@ export function rupiah(n: number): string {
   return "Rp " + Math.round(n).toLocaleString("id-ID");
 }
 
+/** Ukuran file bahasa awam: "850 KB", "2,4 MB" (koma desimal Indonesia). */
+export function formatUkuranFile(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return "0 KB";
+  if (bytes < 1024) return `${Math.round(bytes)} B`;
+  const kb = bytes / 1024;
+  if (kb < 1024) return `${Math.round(kb).toLocaleString("id-ID")} KB`;
+  const mb = kb / 1024;
+  if (mb < 1024) return `${mb.toFixed(mb >= 100 ? 0 : 1).replace(".", ",")} MB`;
+  return `${(mb / 1024).toFixed(2).replace(".", ",")} GB`;
+}
+
 /** Tanggal saja dd/mm/yyyy. Nilai berjam dikonversi ke tanggal WIB-nya. */
 export function formatDate(iso: string): string {
   if (!iso) return "—";

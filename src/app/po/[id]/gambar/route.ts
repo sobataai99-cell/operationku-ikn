@@ -37,6 +37,16 @@ export async function GET(
         .limit(1);
   const gambar = rows[0];
   if (!gambar) return new Response("Gambar kerja tidak ditemukan.", { status: 404 });
+  if (gambar.hapusPada) {
+    return new Response(
+      `Gambar kerja ini sudah dihapus permanen${gambar.hapusOleh ? ` oleh ${gambar.hapusOleh}` : ""}${gambar.hapusAlasan ? ` — alasan: ${gambar.hapusAlasan}` : ""}.`,
+      { status: 410 },
+    );
+  }
+  if (!gambar.dataBase64 && gambar.arsipUrl) {
+    // Sudah diarsipkan ke Drive: arahkan ke tautan arsipnya.
+    return Response.redirect(gambar.arsipUrl, 302);
+  }
   const body = Buffer.from(gambar.dataBase64, "base64");
   const filename = (gambar.filename || `gambar-kerja-v${gambar.version}`).replace(/["\r\n]/g, "");
   return new Response(body, {

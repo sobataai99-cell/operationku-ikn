@@ -20,6 +20,7 @@ import {
   vendorStageKey,
   vendorStageNumber,
 } from "./planned-stages";
+import { kompresGambarKerja, sesuaikanNamaGambar } from "./kompresi-gambar";
 
 /**
  * Inti distribusi vendor (Amir 2026-12-26): Koordinator Vendor
@@ -41,6 +42,11 @@ export type DistribusiResult = {
   poId?: string;
   stageId?: number;
   version?: number;
+  /** Unggah gambar kerja: ukuran file sebelum/sesudah kompresi server. */
+  ukuranAsli?: number;
+  ukuranTersimpan?: number;
+  dikompresi?: boolean;
+  keteranganUkuran?: string;
 };
 
 const fail = (error: string): DistribusiResult => ({ ok: false, error });
@@ -1053,7 +1059,11 @@ export async function uploadGambarKerjaCore(
   if (buffer.length !== file.size || !type.magic(buffer)) {
     return fail(`Isi file tidak cocok dengan ekstensinya (${filename}) — pakai JPG/PNG/PDF asli.`);
   }
-  const dataBase64 = buffer.toString("base64");
+  // Kompresi server JPG/PNG (maks lebar 2000px, JPEG q80; PNG
+  // bertransparansi tetap PNG; PDF apa adanya) supaya Neon hemat.
+  const kompresi = await kompresGambarKerja(buffer, type.mime);
+  const namaTersimpan = sesuaikanNamaGambar(filename, kompresi.ext);
+  const dataBase64 = kompresi.buffer.toString("base64");
   let version = 0;
   for (let attempt = 0; attempt < 3; attempt++) {
     const existing = await db
@@ -1065,11 +1075,13 @@ export async function uploadGambarKerjaCore(
       await db.insert(schema.gambarKerja).values({
         poId: po.id,
         version,
-        filename,
-        mime: type.mime,
-        size: file.size,
+        filename: namaTersimpan,
+        mime: kompresi.mime,
+        size: kompresi.ukuranTersimpan,
         dataBase64,
         uploadedBy: user.name,
+        ukuranAsli: kompresi.ukuranAsli,
+        ukuranTersimpan: kompresi.ukuranTersimpan,
       });
       break;
     } catch (e) {
@@ -1078,15 +1090,20 @@ export async function uploadGambarKerjaCore(
     }
   }
   const selected = parseSelectedStages(po.selectedStages);
-  await recordEvent(po.id, "Desain", `Gambar kerja v${version} diunggah: ${filename}`, user, {
+  await recordEvent(po.id, "Desain", `Gambar kerja v${version} diunggah: ${namaTersimpan}`, user, {
     stage: selected.includes(3) ? 3 : 1,
     stageKey: selected.includes(3) ? "desain" : "po",
     toValue: `v${version}`,
+    note: kompresi.keterangan,
   });
   return {
     ok: true,
     poId: po.id,
     version,
-    message: `Gambar kerja ${poLabelOf(po)} tersimpan sebagai v${version} (${filename}) — nempel ke PO dan tampil di Cetak SPK semua tahap vendor.`,
+    ukuranAsli: kompresi.ukuranAsli,
+    ukuranTersimpan: kompresi.ukuranTersimpan,
+    dikompresi: kompresi.dikompresi,
+    keteranganUkuran: kompresi.keterangan,
+    message: `Gambar kerja ${poLabelOf(po)} tersimpan sebagai v${version} (${namaTersimpan}) — nempel ke PO dan tampil di Cetak SPK semua tahap vendor. ${kompresi.keterangan}`,
   };
 }
