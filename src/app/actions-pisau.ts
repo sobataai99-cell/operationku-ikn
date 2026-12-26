@@ -10,6 +10,7 @@ import { isPondProcess, stageSelected } from "@/lib/pipeline";
 import { nowStampIso } from "@/lib/format";
 import { refreshPipelineStage } from "@/app/actions-pipeline";
 import { PISAU_CONDITIONS } from "@/lib/pisau-pond";
+import { resolveSku, skuPrefixPerlengkapan } from "@/lib/sku";
 
 /**
  * Aksi Pisau Pond (Amir 2026-12-25): satu data pisau yang sama untuk
@@ -103,7 +104,7 @@ export async function savePisau(formData: FormData): Promise<PisauResult> {
   const g = await guardPisau();
   if ("error" in g) return g.error;
   const id = Number(formData.get("id")) || 0;
-  const sku = str(formData.get("sku")).toUpperCase();
+  const requestedSku = str(formData.get("sku")).toUpperCase();
   const jenisInput = str(formData.get("jenis"));
   const name = str(formData.get("name"));
   const customer = str(formData.get("customer"));
@@ -112,7 +113,6 @@ export async function savePisau(formData: FormData): Promise<PisauResult> {
   const note = str(formData.get("note"));
   const hasPosition = formData.has("vendorId");
   const vendorId = hasPosition ? Number(formData.get("vendorId")) || null : null;
-  if (!sku) return { ok: false, error: "SKU perlengkapan wajib diisi (mis. PP-001 / PL-004)." };
   if (!name) return { ok: false, error: "Nama perlengkapan + spek wajib diisi." };
   if (!PISAU_CONDITIONS.some((c) => c.id === condition)) {
     return { ok: false, error: "Kondisi pisau tidak dikenal." };
@@ -124,8 +124,17 @@ export async function savePisau(formData: FormData): Promise<PisauResult> {
     const vendorError = await checkPondVendor(vendorId, jenis);
     if (vendorError) return { ok: false, error: vendorError };
   }
+  // SKU otomatis meneruskan nomor jenisnya (PP/KL/FL/PL/PLG) untuk
+  // input baru — kosong pun server mengisinya. Ubah: kosong = SKU lama.
+  const existingRowForSku = id ? all.find((p) => p.id === id) : undefined;
+  const sku = id
+    ? requestedSku || existingRowForSku?.sku || ""
+    : resolveSku(skuPrefixPerlengkapan(jenis), requestedSku, all.map((p) => p.sku));
+  if (!sku) {
+    return { ok: false, error: `SKU ${requestedSku} sudah dipakai perlengkapan lain — kosongkan untuk SKU otomatis berikutnya.` };
+  }
   if (all.some((p) => p.id !== id && p.sku.toLowerCase() === sku.toLowerCase())) {
-    return { ok: false, error: `SKU ${sku} sudah dipakai pisau lain — SKU pisau harus unik.` };
+    return { ok: false, error: `SKU ${sku} sudah dipakai perlengkapan lain — SKU harus unik.` };
   }
 
   if (!id) {
@@ -149,7 +158,7 @@ export async function savePisau(formData: FormData): Promise<PisauResult> {
       note: `Pisau terdaftar — posisi awal ${await vendorName(hasPosition ? vendorId : null)}`,
     });
     revalidatePisau();
-    return { ok: true, message: `Pisau ${sku} terdaftar.` };
+    return { ok: true, message: `Perlengkapan ${sku} terdaftar.` };
   }
 
   const existing = all.find((p) => p.id === id);
@@ -174,7 +183,7 @@ export async function savePisau(formData: FormData): Promise<PisauResult> {
     await recordMove(id, existing.vendorId, vendorId, g.user, { note: "Posisi diubah lewat Ubah Pisau" });
   }
   revalidatePisau();
-  return { ok: true, message: `Pisau ${sku} tersimpan.` };
+  return { ok: true, message: `Perlengkapan ${sku} tersimpan.` };
 }
 
 /** Pindah posisi pisau (Gudang ↔ Di Vendor pond), riwayat tercatat. */

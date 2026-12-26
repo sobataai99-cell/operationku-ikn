@@ -10,6 +10,7 @@ import { can, isFullAccessRole, moduleLevel } from "@/lib/rbac";
 import { getSessionUser } from "@/lib/auth";
 import { refreshPipelineStage } from "@/app/actions-pipeline";
 import { ensurePlannedStages } from "@/lib/planned-stages";
+import { SKU_PREFIX_BAHAN, resolveSku } from "@/lib/sku";
 import {
   ALL_SELECTABLE_KEYS,
   computePipelineStage,
@@ -897,19 +898,30 @@ export async function addProcess(formData: FormData): Promise<ActionResult> {
 
 export async function addMaterial(formData: FormData): Promise<ActionResult> {
   if (!db) return noDb();
-  const sku = str(formData.get("sku")).toUpperCase();
+  const requestedSku = str(formData.get("sku")).toUpperCase();
   const name = str(formData.get("name"));
   const unit = str(formData.get("unit")) || "lembar";
-  if (!sku || !name) return { ok: false, error: "SKU dan nama bahan wajib diisi." };
-  try {
-    await db.insert(schema.materials).values({ sku, name, unit, qtyOnHand: 0, avgCost: 0, totalValue: 0 });
-    revalidatePath("/bahan");
-  revalidatePath("/bahan/daftar");
-    revalidatePath("/master");
-    return { ok: true };
-  } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : "Gagal menambah bahan (mungkin SKU sudah ada)" };
+  if (!name) return { ok: false, error: "Nama bahan wajib diisi." };
+  // SKU otomatis BHN meneruskan nomor; kosong pun server mengisinya,
+  // saran otomatis yang keburu dipakai lanjut nomor berikutnya.
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const existing = await db.select({ sku: schema.materials.sku }).from(schema.materials);
+    const sku = resolveSku(SKU_PREFIX_BAHAN, attempt === 0 ? requestedSku : "", existing.map((x) => x.sku));
+    if (!sku) return { ok: false, error: `SKU ${requestedSku} sudah dipakai bahan lain — kosongkan untuk SKU otomatis BHN berikutnya.` };
+    try {
+      await db.insert(schema.materials).values({ sku, name, unit, qtyOnHand: 0, avgCost: 0, totalValue: 0 });
+      revalidatePath("/bahan");
+      revalidatePath("/bahan/daftar");
+      revalidatePath("/master");
+      revalidatePath("/master/bahan");
+      return { ok: true, message: `Bahan ${name} terdaftar dengan SKU ${sku}.` };
+    } catch (e) {
+      if (attempt === 4) {
+        return { ok: false, error: e instanceof Error ? e.message : "Gagal menambah bahan (mungkin SKU sudah ada)" };
+      }
+    }
   }
+  return { ok: false, error: "Gagal menambah bahan." };
 }
 
 /* ------------------------- Pengaturan Kledo ------------------------- */

@@ -9,6 +9,8 @@ import { formatDateTimeWib } from "@/lib/format";
 import { getSessionUser } from "@/lib/auth";
 import { isFullAccessRole } from "@/lib/rbac";
 import { movePisau, savePisau } from "@/app/actions-pisau";
+import { PerlengkapanFields, PERLENGKAPAN_JENIS, jenisLabel } from "./PerlengkapanFields";
+import { nextSkusPerlengkapan } from "@/lib/sku";
 
 /**
  * Perlengkapan Cetak (pratinjau 2026-12-26, menggantikan Pisau Pond):
@@ -21,14 +23,6 @@ import { movePisau, savePisau } from "@/app/actions-pisau";
  * Terakhir/Aksi, filter Cari/Jenis/Kondisi/Posisi.
  */
 
-export const PERLENGKAPAN_JENIS = ["Pisau Pond", "Klise", "Film", "Plat", "Lainnya"] as const;
-
-/** Jenis tersimpan boleh label ("Pisau Pond") atau slug ("pisau_pond"). */
-export function jenisLabel(jenis: string): string {
-  const norm = (jenis ?? "").trim().toLowerCase().replace(/[_-]+/g, " ");
-  return PERLENGKAPAN_JENIS.find((j) => j.toLowerCase() === norm) ?? (jenis?.trim() || "Lainnya");
-}
-
 const th = "px-3 py-2 text-[15px] font-bold text-black";
 const td = "px-3 py-2";
 const conditionBadge: Record<string, string> = {
@@ -38,72 +32,6 @@ const conditionBadge: Record<string, string> = {
 };
 
 type VendorOption = { id: number; name: string };
-
-/** Isian Input/Ubah perlengkapan yang sama untuk dua halaman. */
-export function PerlengkapanFields({
-  item,
-  vendors,
-}: {
-  item?: PisauView;
-  vendors: VendorOption[];
-}) {
-  return (
-    <>
-      {item && <input type="hidden" name="id" value={item.id} />}
-      {/* customer/size isian lama: kosong — pelanggan & ukuran ditulis
-          langsung di nama perlengkapan (pratinjau). */}
-      <input type="hidden" name="customer" value="" />
-      <input type="hidden" name="size" value="" />
-      {item?.note && <input type="hidden" name="note" value={item.note} />}
-      <Field label="SKU *">
-        <input name="sku" required defaultValue={item?.sku ?? ""} className={inputCls} placeholder="mis. PP-001 / KL-003 / FL-004 / PL-004" />
-      </Field>
-      <Field label="Jenis *">
-        <select name="jenis" required defaultValue={item ? jenisLabel(item.jenis) : "Pisau Pond"} className={inputCls}>
-          {PERLENGKAPAN_JENIS.map((j) => (
-            <option key={j} value={j}>
-              {j}
-            </option>
-          ))}
-        </select>
-      </Field>
-      <div className="sm:col-span-2">
-        <Field label="Nama perlengkapan + ukuran/spek *">
-          <input
-            name="name"
-            required
-            defaultValue={item?.name ?? ""}
-            className={inputCls}
-            placeholder="mis. Pisau Pond Box Kopi 250gr 30x40cm — Contoh pelanggan"
-          />
-          <span className="mt-0.5 block text-xs text-slate-400">
-            Ukuran/spek langsung di nama. Kalau khusus pelanggan tertentu, nama pelanggan ditulis di dalam nama
-            perlengkapan — tidak ada isian pelanggan/ukuran terpisah.
-          </span>
-        </Field>
-      </div>
-      <Field label="Kondisi *">
-        <select name="condition" defaultValue={item?.condition ?? "baik"} className={inputCls}>
-          {PISAU_CONDITIONS.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.label}
-            </option>
-          ))}
-        </select>
-      </Field>
-      <Field label="Posisi terakhir *">
-        <select name="vendorId" defaultValue={item?.vendorId ?? ""} className={inputCls}>
-          <option value="">Gudang</option>
-          {vendors.map((v) => (
-            <option key={v.id} value={v.id}>
-              Di Vendor {v.name}
-            </option>
-          ))}
-        </select>
-      </Field>
-    </>
-  );
-}
 
 export type PerlengkapanSearch = {
   q?: string;
@@ -191,11 +119,11 @@ export async function PerlengkapanCetakPage({
             <InputPopup
               buttonLabel="+ Input Perlengkapan"
               title="Input Perlengkapan Cetak"
-              sub="SKU unik per perlengkapan. Posisi awal Gudang atau langsung Di Vendor."
+              sub="SKU otomatis meneruskan nomor jenisnya. Posisi awal Gudang atau langsung Di Vendor."
               submitLabel="Simpan perlengkapan"
               action={savePisau}
             >
-              <PerlengkapanFields vendors={vendors} />
+              <PerlengkapanFields vendors={vendors} nextSkus={nextSkusPerlengkapan(items.map((x) => x.sku))} />
             </InputPopup>
           )}
         </div>

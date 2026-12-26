@@ -9,6 +9,7 @@ import { getSessionUser } from "@/lib/auth";
 import { isFullAccessRole } from "@/lib/rbac";
 import { addMaterial } from "@/app/actions";
 import { updateMaterial } from "@/app/actions-pisau";
+import { SKU_PREFIX_BAHAN, nextSku } from "@/lib/sku";
 
 /**
  * Data Master › Bahan (Amir 2026-12-25): master bahan kertas terdaftar
@@ -70,7 +71,7 @@ export default async function MasterBahanPage({
                 action={addMaterial}
               >
                 <Field label="Nama bahan *"><input name="name" required className={inputCls} placeholder="mis. Duplek 350gr" /></Field>
-                <Field label="SKU *"><input name="sku" required className={inputCls} placeholder="mis. DUP-350" /></Field>
+                <Field label="SKU (otomatis)"><input name="sku" defaultValue={nextSku(SKU_PREFIX_BAHAN, materials.map((m) => m.sku))} className={inputCls} placeholder="otomatis BHN berikutnya" /><span className="mt-0.5 block text-xs text-slate-400">Terisi otomatis meneruskan nomor BHN terakhir — boleh diubah manual bila perlu.</span></Field>
                 <Field label="Satuan"><input name="unit" className={inputCls} placeholder="lembar" /></Field>
               </InputPopup>
             )}

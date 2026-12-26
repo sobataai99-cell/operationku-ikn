@@ -11,6 +11,7 @@ import { formatDate, rupiah } from "@/lib/format";
 import { menungguBahanChecks, positionColor, vendorInitials } from "@/lib/bom-stock";
 import { loadLatestSync, formatSyncTimeWib } from "@/lib/sync-log";
 import { BahanUploadButton } from "./BahanUploadPopup";
+import { SKU_PREFIX_BAHAN, nextSku } from "@/lib/sku";
 
 /**
  * BOM dan Stock › Daftar Bahan (Amir 2026-12-25): daftar stok bahan dan
@@ -154,7 +155,7 @@ export default async function DaftarBahanPage({
                 variant="blue"
               >
                 <Field label="Nama bahan *"><input name="name" required className={inputCls} placeholder="mis. Duplek 350gr" /></Field>
-                <Field label="SKU *"><input name="sku" required className={inputCls} placeholder="mis. DUP-350" /></Field>
+                <Field label="SKU (otomatis)"><input name="sku" defaultValue={nextSku(SKU_PREFIX_BAHAN, materials.map((m) => m.sku))} className={inputCls} placeholder="otomatis BHN berikutnya" /><span className="mt-0.5 block text-xs text-slate-400">Terisi otomatis meneruskan nomor BHN terakhir — boleh diubah manual bila perlu.</span></Field>
                 <Field label="Satuan"><input name="unit" className={inputCls} placeholder="lembar" /></Field>
               </InputPopup>
 
