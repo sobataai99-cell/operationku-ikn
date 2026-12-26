@@ -9,6 +9,7 @@ import { nowStampIso, todayIso } from "@/lib/format";
 import { can, isFullAccessRole, moduleLevel } from "@/lib/rbac";
 import { getSessionUser } from "@/lib/auth";
 import { refreshPipelineStage } from "@/app/actions-pipeline";
+import { ensurePlannedStages } from "@/lib/planned-stages";
 import {
   ALL_SELECTABLE_KEYS,
   computePipelineStage,
@@ -21,7 +22,7 @@ import {
   serializeSelectedStages,
 } from "@/lib/pipeline";
 
-export type ActionResult = { ok: boolean; error?: string; message?: string };
+export type ActionResult = { ok: boolean; error?: string; message?: string; poId?: string };
 
 function noDb(): ActionResult {
   return { ok: false, error: "Database belum terhubung — isi DATABASE_URL di .env.local dulu, lalu migrasi + seed." };
@@ -160,8 +161,10 @@ export async function addPo(formData: FormData): Promise<ActionResult> {
       event: `PO tercatat — tahapan dilalui: ${parseSelectedStages(selectedStages).length === 7 ? "lengkap" : parseSelectedStages(selectedStages).length + " tahapan terpilih"}${finishingPlan.length ? ` • finishing ${finishingPlan.join(" → ")}` : selectedStages && !parseSelectedStages(selectedStages).includes(5) ? " • tanpa finishing" : ""}`,
       actorName: actor?.name ?? "", actorRole: actor?.role ?? "",
     });
+    // Baris tahap vendor rencana (belum_vendor) sejak PO.
+    await ensurePlannedStages(id).catch(() => undefined);
     revalidateAll(id);
-    return { ok: true };
+    return { ok: true, poId: id, message: `PO ${kledoNo || id} tercatat.` };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "Gagal menyimpan PO" };
   }

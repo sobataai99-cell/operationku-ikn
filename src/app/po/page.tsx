@@ -36,17 +36,21 @@ function sortValue(p: PoView, key: SortKey): string | number {
   }
 }
 
-/** Deadline satu baris tebal berwarna persis pratinjau: "Deadline <tgl> • lewat N hari/H-N". */
-function deadlineLabel(p: PoView, today: string): { text: string; cls: string } {
-  if (!p.dueDate) return { text: "Deadline —", cls: "text-slate-500" };
+/**
+ * Deadline papan pantau (pratinjau): tanggal di atas, badge urgensi
+ * bold ber-background di bawahnya — merah lewat deadline, oranye
+ * H- dekat (≤4 hari), hijau aman.
+ */
+function deadlineLabel(p: PoView, today: string): { text: string; badge: string; cls: string } {
+  if (!p.dueDate) return { text: "Deadline —", badge: "Belum ada deadline", cls: "bg-slate-200 text-slate-700" };
   const base = `Deadline ${formatDate(p.dueDate)}`;
-  if (p.pipelineStage >= 9) return { text: base, cls: "text-slate-600" };
+  if (p.pipelineStage >= 9) return { text: base, badge: "Selesai", cls: "bg-slate-200 text-slate-700" };
   const diff = daysBetween(today, p.dueDate);
-  if (diff === null) return { text: base, cls: "text-slate-600" };
-  if (diff < 0) return { text: `${base} • lewat ${Math.abs(diff)} hari`, cls: "text-[#dc2626]" };
-  if (diff === 0) return { text: `${base} • H-0`, cls: "text-[#dc2626]" };
-  if (diff <= 4) return { text: `${base} • H-${diff}`, cls: "text-[#ea580c]" };
-  return { text: `${base} • H-${diff}`, cls: "text-[#15803d]" };
+  if (diff === null) return { text: base, badge: "—", cls: "bg-slate-200 text-slate-700" };
+  if (diff < 0) return { text: base, badge: `H+${Math.abs(diff)} lewat deadline`, cls: "bg-[#dc2626] text-white" };
+  if (diff === 0) return { text: base, badge: "H-0 deadline hari ini", cls: "bg-[#dc2626] text-white" };
+  if (diff <= 4) return { text: base, badge: `H-${diff}`, cls: "bg-[#ea580c] text-white" };
+  return { text: base, badge: `H-${diff}`, cls: "bg-[#16a34a] text-white" };
 }
 
 export default async function PoListPage({
@@ -252,7 +256,10 @@ export default async function PoListPage({
                     </td>
                     <td className="px-3 py-2 whitespace-nowrap text-slate-700">{formatDate(p.poDate)}</td>
                     <td className="px-3 py-2 text-slate-700">
-                      <span className={`po-deadline block text-[12.5px] leading-snug font-bold ${dl.cls}`}>{dl.text}</span>
+                      <span className="po-deadline block text-[12.5px] leading-snug font-bold text-slate-900">{dl.text}</span>
+                      <span className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[11px] leading-tight font-extrabold whitespace-nowrap ${dl.cls}`}>
+                        {dl.badge}
+                      </span>
                     </td>
                     <td className="px-3 py-2 text-slate-600">
                       <PipelineMarker

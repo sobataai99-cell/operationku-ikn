@@ -7,9 +7,10 @@ import { integer, pgTable, serial, text, timestamp, boolean, unique } from "driz
  * YYYY-MM-DD supaya gampang diisi dari formulir dan dihitung selisih harinya.
  *
  * Status PO: berjalan | selesai | terkirim
- * Status tahap: dikirim | diterima | dikerjakan | selesai | lanjut
- *   (Dikirim / Diterima vendor / Sedang dikerjakan / Selesai /
- *    Dikirim ke tahap berikutnya)
+ * Status tahap: belum_vendor | dikirim | diterima | dikerjakan |
+ *   selesai | lanjut (Belum ditentukan vendor sejak PO / Dikirim /
+ *   Diterima vendor / Sedang dikerjakan / Selesai / Dikirim ke tahap
+ *   berikutnya)
  * Status invoice: belum | lunas
  */
 
@@ -199,10 +200,9 @@ export const poStages = pgTable("po_stages", {
   processId: integer("process_id")
     .notNull()
     .references(() => processes.id),
-  vendorId: integer("vendor_id")
-    .notNull()
-    .references(() => vendors.id),
-  status: text("status").notNull().default("dikirim"), // dikirim | diterima | dikerjakan | selesai | lanjut
+  /** Kosong = vendor belum ditentukan (status belum_vendor, sejak PO). */
+  vendorId: integer("vendor_id").references(() => vendors.id),
+  status: text("status").notNull().default("dikirim"), // belum_vendor | dikirim | diterima | dikerjakan | selesai | lanjut
   dateIn: text("date_in").notNull().default(""), // tanggal masuk ke vendor
   dateOut: text("date_out").notNull().default(""), // tanggal selesai
   qtyIn: integer("qty_in").notNull().default(0),
@@ -210,22 +210,28 @@ export const poStages = pgTable("po_stages", {
   qtyReject: integer("qty_reject").notNull().default(0),
   note: text("note").notNull().default(""),
   vendorNote: text("vendor_note").notNull().default(""),
+  /** Kendala di vendor + perkiraan kendala selesai (2026-12-26). */
+  kendala: text("kendala").notNull().default(""),
+  kendalaEta: text("kendala_eta").notNull().default(""),
   /** Pisau pond yang dipakai tahap Pond ini (opsional, 2026-12-25). */
   pisauPondId: integer("pisau_pond_id").references(() => pisauPond.id),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
 
 /**
- * Pisau pond milik IKN sendiri (Amir 2026-12-25): peralatan dalam daftar
- * "Stok Bahan dan Peralatan", sub-menu Pisau Pond di menu BOM dan Stock.
- * SKU unik per pisau; posisi terakhir Gudang (vendor_id kosong) atau
- * Di Vendor pond; tidak berkurang seperti bahan.
+ * Perlengkapan Cetak milik IKN sendiri (Amir 2026-12-25, diperluas
+ * 2026-12-26): Pisau Pond, Plat, Film, Klise, dst dalam daftar
+ * "Stok Bahan dan Peralatan". SKU unik per perlengkapan; posisi
+ * terakhir Gudang (vendor_id kosong) atau Di Vendor; tidak berkurang
+ * seperti bahan. Nama = nama perlengkapan + spek (ukuran/pelanggan).
  * condition: baik | perlu_servis | rusak.
  */
 export const pisauPond = pgTable("pisau_pond", {
   id: serial("id").primaryKey(),
-  sku: text("sku").notNull().unique(), // mis. "PP-001"
-  name: text("name").notNull().default(""), // nama pisau / produk
+  sku: text("sku").notNull().unique(), // mis. "PP-001", "PL-004"
+  /** Jenis perlengkapan: Pisau Pond | Plat | Film | Klise | ... */
+  jenis: text("jenis").notNull().default("Pisau Pond"),
+  name: text("name").notNull().default(""), // nama perlengkapan + spek
   customer: text("customer").notNull().default(""),
   size: text("size").notNull().default(""), // ukuran, mis. "30 x 40 cm"
   condition: text("condition").notNull().default("baik"),
@@ -256,6 +262,61 @@ export const pisauPondMoves = pgTable("pisau_pond_moves", {
   actorRole: text("actor_role").notNull().default(""),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 });
+
+/**
+ * Perlengkapan yang dipakai satu tahap vendor PO (2026-12-26).
+ * Posisi fisik perlengkapan langsung pindah ke vendor tujuan saat
+ * ditentukan Koordinator Vendor; status menunggu = badge Menunggu
+ * perlengkapan sampai ditandai Sudah sampai.
+ */
+export const stageEquipment = pgTable(
+  "stage_equipment",
+  {
+    id: serial("id").primaryKey(),
+    stageId: integer("stage_id")
+      .notNull()
+      .references(() => poStages.id),
+    equipmentId: integer("equipment_id")
+      .notNull()
+      .references(() => pisauPond.id),
+    poId: text("po_id")
+      .notNull()
+      .references(() => pos.id),
+    status: text("status").notNull().default("menunggu"), // menunggu | sudah
+    /** Kosong = Gudang. */
+    fromVendorId: integer("from_vendor_id").references(() => vendors.id),
+    toVendorId: integer("to_vendor_id").references(() => vendors.id),
+    arrivedAt: timestamp("arrived_at", { withTimezone: true }),
+    arrivedBy: text("arrived_by").notNull().default(""),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [unique("stage_equipment_stage_equipment_unique").on(t.stageId, t.equipmentId)],
+);
+
+/**
+ * Gambar kerja nempel ke PO, berversi (2026-12-26): unggah ulang =
+ * versi baru, versi lama tetap tersimpan. File base64 di Neon
+ * (JPG/PNG/PDF maks 10 MB, validasi server) tanpa biaya baru.
+ * data_base64 TIDAK pernah dikirim ke client — client menerima
+ * metadata + url /po/<id>/gambar?v=<version>.
+ */
+export const gambarKerja = pgTable(
+  "gambar_kerja",
+  {
+    id: serial("id").primaryKey(),
+    poId: text("po_id")
+      .notNull()
+      .references(() => pos.id),
+    version: integer("version").notNull(),
+    filename: text("filename").notNull().default(""),
+    mime: text("mime").notNull().default(""),
+    size: integer("size").notNull().default(0),
+    dataBase64: text("data_base64").notNull().default(""),
+    uploadedBy: text("uploaded_by").notNull().default(""),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [unique("gambar_kerja_po_version_unique").on(t.poId, t.version)],
+);
 
 /** Pemakaian bahan untuk satu PO (biaya = qty x avg_cost saat dipakai). */
 export const materialUsages = pgTable("material_usages", {

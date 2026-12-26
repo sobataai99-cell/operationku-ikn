@@ -135,7 +135,12 @@ export default async function DaftarBahanPage({
             <div className="min-w-0">
               <h1 className="text-xl font-bold tracking-tight text-slate-900">Daftar Bahan</h1>
               <p className="mt-0.5 max-w-3xl text-xs leading-relaxed text-slate-600">
-                Stok bahan &amp; peralatan di Gudang dan di vendor — pisau pond di sub-menu <strong>Pisau Pond</strong>.
+                Stok bahan &amp; peralatan di Gudang dan di vendor — perlengkapan cetak (pisau pond, klise, film,
+                plat, dll) di sub-menu{" "}
+                <Link href="/bahan/perlengkapan-cetak" className="font-bold text-blue-800 hover:underline">
+                  Perlengkapan Cetak
+                </Link>
+                .
               </p>
             </div>
             <div className="ml-auto flex shrink-0 flex-wrap gap-2">
@@ -422,7 +427,7 @@ export default async function DaftarBahanPage({
 
       <div className="mt-4 grid gap-4 xl:grid-cols-2">
         <Card>
-          <CardHeader color="blue" title="Riwayat Titipan ke Vendor" sub="Catatan perpindahan ke posisi Di Vendor; saldo resmi ada di daftar stok di atas." />
+          <CardHeader color="blue" title="Riwayat Titipan ke Vendor" sub="10 titipan terakhir. Catatan perpindahan ke posisi Di Vendor; saldo resmi ada di daftar stok di atas." />
           <div className="overflow-x-auto">
             <table className="w-full min-w-[520px] text-left text-sm">
               <thead>
@@ -432,7 +437,7 @@ export default async function DaftarBahanPage({
                 </tr>
               </thead>
               <tbody>
-                {consignments.map((c, i) => (
+                {[...consignments].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 10).map((c, i) => (
                   <tr key={i} className="border-b border-slate-100">
                     <td className={`${td} whitespace-nowrap`}>{formatDate(c.date)}</td>
                     <td className={td}>{c.material}</td>
@@ -448,20 +453,26 @@ export default async function DaftarBahanPage({
               </tbody>
             </table>
           </div>
+          <p className="border-t border-slate-100 px-3 py-2.5">
+            <Link href="/bahan/daftar/riwayat-titipan" className="text-sm font-bold text-blue-800 hover:underline">
+              Lihat semua riwayat titipan →
+            </Link>
+          </p>
         </Card>
         <Card>
-          <CardHeader color="blue" title="Pergerakan Bahan Terakhir" sub="Masuk memperbarui rata-rata; ACC BOM dan pemakaian mengurangi stok." />
+          <CardHeader color="blue" title="Pergerakan Bahan Terakhir" sub="10 pergerakan terakhir. Masuk memperbarui rata-rata; ACC BOM dan pemakaian mengurangi stok." />
           <div className="overflow-x-auto">
             <table className="w-full min-w-[520px] text-left text-sm">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50 text-[15px] font-bold tracking-wide text-black uppercase">
-                  <th className={th}>Bahan</th><th className={th}>Jenis</th><th className={`${th} text-right`}>Jumlah</th>
+                  <th className={th}>Tanggal</th><th className={th}>Bahan</th><th className={th}>Jenis</th><th className={`${th} text-right`}>Jumlah</th>
                   <th className={`${th} text-right`}>Rata-rata sesudah</th><th className={th}>PO / Catatan</th>
                 </tr>
               </thead>
               <tbody>
-                {movements.slice(0, 30).map((mv, i) => (
+                {[...movements].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 10).map((mv, i) => (
                   <tr key={i} className="border-b border-slate-100">
+                    <td className={`${td} whitespace-nowrap`}>{formatDate(mv.date)}</td>
                     <td className={td}>{mv.material}</td>
                     <td className={td}>{mv.type === "masuk" ? "Masuk" : mv.type === "pindah" ? "Pindah lokasi" : "Terpakai"}</td>
                     <td className={`${td} text-right tabular-nums`}>{mv.qty.toLocaleString("id-ID")}</td>
@@ -470,11 +481,16 @@ export default async function DaftarBahanPage({
                   </tr>
                 ))}
                 {movements.length === 0 && (
-                  <tr><td colSpan={5} className="px-3 py-6 text-center text-sm text-slate-500">Belum ada pergerakan tercatat.</td></tr>
+                  <tr><td colSpan={6} className="px-3 py-6 text-center text-sm text-slate-500">Belum ada pergerakan tercatat.</td></tr>
                 )}
               </tbody>
             </table>
           </div>
+          <p className="border-t border-slate-100 px-3 py-2.5">
+            <Link href="/bahan/daftar/pergerakan" className="text-sm font-bold text-blue-800 hover:underline">
+              Lihat semua pergerakan bahan →
+            </Link>
+          </p>
         </Card>
       </div>
     </div>

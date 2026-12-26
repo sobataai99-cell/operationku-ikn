@@ -1,20 +1,43 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { loadPoDetail, loadProcesses, loadVendors, loadMaterials, STAGE_LABEL } from "@/lib/data";
-import { addInvoice, addStage, saveHpp, updateStage, useMaterial } from "@/app/actions";
-import { Card, CardBody, CardHeader, Money, PageTitle, PoStatusBadge, StageBadge, btnGhost, inputCls, labelCls } from "@/components/ui";
-import { MasterSearch } from "@/components/MasterSearch";
-import { AddStageFields } from "@/components/StageForms";
+import { loadPoDetail, loadProcesses, loadVendors } from "@/lib/data";
+import { saveHpp } from "@/app/actions";
+import { invoiceAction } from "@/app/actions-pipeline";
+import { catatanStage, tentukanVendor, uploadGambarKerja } from "@/app/actions-distribusi";
+import { Card, CardBody, CardHeader, Field, Money, PageTitle, PoStatusBadge, StageBadge, btnGhost, btnPrimary, inputCls } from "@/components/ui";
 import { InputPopup } from "@/components/InputPopup";
-import { formatDate, formatDateTimeWib, formatStamp } from "@/lib/format";
-import { db } from "@/db";
-import * as schema from "@/db/schema";
+import { PipelineMarker } from "@/components/PipelineMarker";
+import { formatDate, formatDateTimeWib, formatStamp, daysBetween, todayIso } from "@/lib/format";
 import { getSessionUser } from "@/lib/auth";
 import { isFullAccessRole } from "@/lib/rbac";
-import { PipelinePanel } from "./PipelinePanel";
-import { isCetakProcess, isPondProcess, stageLabel } from "@/lib/pipeline";
+import { MATERIAL_STATUS_LABEL, QC_STATUS_LABEL, isCetakProcess, isPondProcess, stageLabel } from "@/lib/pipeline";
+import { GambarKerjaField, SudahSampaiButton } from "./DetailActions";
 
-const STAGE_OPTIONS = ["dikirim", "diterima", "dikerjakan", "selesai", "lanjut"] as const;
+/**
+ * Detail PO ramping (pratinjau kontrak 2026-12-26): ringkasan satu PO,
+ * bukan tempat kerja kedua. Kepala identitas, tahapan terpilih sejak
+ * input + progres, gambar kerja, ringkasan kunci berlink ke menu asli,
+ * garis riwayat vendor, log perpindahan tahap, keluhan + ongkir.
+ * Kerja harian tetap di Antrean Produksi dan menu masing-masing —
+ * banner, 9 kotak tombol, form pemakaian bahan, form invoice, dan
+ * tabel Register penuh tidak ada lagi di sini.
+ * Penentuan vendor perencanaan di muka boleh dari sini (kepingan/proses
+ * yang belum ada vendornya) lewat pop-up sederhana.
+ */
+
+const ANTREAN_HREF: Record<number, string> = {
+  1: "/antrean/menunggu-bahan",
+  2: "/antrean/menunggu-bahan",
+  3: "/antrean/desain",
+  4: "/antrean/cetak",
+  5: "/antrean/finishing",
+  6: "/antrean/pond",
+  7: "/antrean/qc-packing",
+  8: "/antrean/pengiriman",
+};
+
+const th = "px-3 py-2 text-[15px] font-bold text-black";
+const td = "px-3 py-2";
 
 export default async function PoDetailPage({
   params,
@@ -25,80 +48,577 @@ export default async function PoDetailPage({
 }) {
   const { id } = await params;
   const { pesan, galat } = await searchParams;
-  const [detail, processes, vendors, bahan, user] = await Promise.all([
+  const [detail, processes, vendors, user] = await Promise.all([
     loadPoDetail(id),
     loadProcesses(),
     loadVendors(),
-    loadMaterials(),
     getSessionUser(),
   ]);
   if (!detail) notFound();
   const role = user?.role ?? "";
   const canRole = (...roles: string[]) => isFullAccessRole(role) || roles.includes(role);
-  const canVendorStage = canRole("Koordinator Vendor", "Admin Produksi");
-  const canAddStage = canRole("Koordinator Vendor");
-  const canMaterial = canRole("Purchasing", "Koordinator Vendor");
-  const canInvoice = canRole("Finance", "Koordinator Vendor");
-  const canHpp = canRole("Finance");
-  let users: { name: string; username: string; role: string }[] = [
-    { name: "Humam", username: "humam", role: "Koordinator Vendor" },
-  ];
-  if (db) {
-    try {
-      const rows = await db.select().from(schema.users);
-      users = rows.filter((u) => u.active).map((u) => ({ name: u.name, username: u.username, role: u.role }));
-    } catch { /* pakai bawaan */ }
+  const canKoordinator = canRole("Koordinator Vendor");
+  const canGambar = canRole("Desain", "Admin SPK & Tagih", "Purchasing", "Koordinator Vendor");
+  const canKeluhan = canRole("Admin SPK & Tagih", "Finance", "Admin Produksi", "Koordinator Vendor");
+  const canOngkir = canRole("Finance");
+
+  const today = todayIso();
+  const stage = detail.pipelineStage;
+  const antreanHref = ANTREAN_HREF[stage];
+  const soUtama = detail.kledoNo && detail.kledoNo !== detail.id ? detail.kledoNo : detail.id;
+
+  // Badge urgensi: sudah berapa hari di tahapan ini + H-/H+ deadline.
+  const diffDeadline = detail.dueDate ? daysBetween(today, detail.dueDate) : null;
+  const badgeDeadline =
+    stage >= 9
+      ? { text: "Selesai", cls: "bg-slate-200 text-slate-700" }
+      : diffDeadline === null
+        ? { text: "Belum ada deadline", cls: "bg-slate-200 text-slate-700" }
+        : diffDeadline < 0
+          ? { text: `H+${Math.abs(diffDeadline)} lewat deadline`, cls: "bg-[#dc2626] text-white" }
+          : diffDeadline === 0
+            ? { text: "H-0 deadline hari ini", cls: "bg-[#dc2626] text-white" }
+            : diffDeadline <= 4
+              ? { text: `H-${diffDeadline}`, cls: "bg-[#ea580c] text-white" }
+              : { text: `H-${diffDeadline}`, cls: "bg-[#16a34a] text-white" };
+  const badgeAging =
+    stage < 9 && detail.agingDays !== null
+      ? detail.agingDays <= 0
+        ? "Masuk tahapan ini hari ini"
+        : `Sudah ${detail.agingDays} hari di tahapan ini`
+      : "";
+
+  const openStage = detail.stages.find((s) => ["dikirim", "diterima", "dikerjakan"].includes(s.status));
+  // Perlengkapan dipakai: dari tahap vendor yang belum selesai.
+  const equipmentDipakai = detail.stages
+    .filter((s) => s.status !== "selesai" && s.status !== "lanjut")
+    .flatMap((s) => (s.equipment ?? []).map((e) => ({ stage: s, equipment: e })));
+  const equipmentSampai = (status: string) =>
+    /sampai|terpasang|sudah/i.test(status) && !/menunggu|belum/i.test(status);
+
+  // Proses/kepingan yang belum ada vendornya — boleh ditentukan di muka
+  // dari detail (perencanaan), vendor droplist hanya yang bisa proses itu.
+  type BelumVendor = { process: string; stageId: number | null };
+  const belumVendor: BelumVendor[] = detail.stages
+    .filter((s) => (s.status as string) === "belum_vendor" || !s.vendor)
+    .map((s) => ({ process: s.process, stageId: s.id }));
+  const stageOfProcess = (name: string) =>
+    detail.stages.find((s) => s.process.toLowerCase() === name.toLowerCase());
+  const sudahAdaBelum = (process: string) =>
+    belumVendor.some((b) => b.process.toLowerCase() === process.toLowerCase());
+  if (detail.selectedStages.includes(4) && !detail.stages.some((x) => isCetakProcess(x.process)) && !sudahAdaBelum("Cetak")) {
+    belumVendor.push({ process: "Cetak", stageId: null });
   }
-  // Pilihan tahap vendor hanya tahapan yang dicentang sejak PO;
-  // finishing hanya kepingan rencana (vendor ditentukan belakangan).
-  const processesDilalui = processes.filter((x) => {
-    const n = isCetakProcess(x.name) ? 4 : isPondProcess(x.name) ? 6 : 5;
-    if (!detail.selectedStages.includes(n)) return false;
-    if (n === 5 && detail.finishingPlan.length > 0) {
-      return detail.finishingPlan.some((f) => f.toLowerCase() === x.name.toLowerCase());
+  for (const chip of detail.finishingChips) {
+    if (!chip.vendor && !sudahAdaBelum(chip.process)) {
+      belumVendor.push({ process: chip.process, stageId: chip.stageId ?? stageOfProcess(chip.process)?.id ?? null });
     }
-    return true;
-  });
-  const links = vendors.flatMap((v) =>
-    v.processes.map((p) => ({
-      processId: processes.find((x) => x.name === p.name)?.id ?? 0,
-      vendorId: v.id,
-      vendorName: v.name,
-      starred: p.starred,
-    })),
+  }
+  if (detail.selectedStages.includes(6) && !detail.stages.some((x) => isPondProcess(x.process)) && !sudahAdaBelum("Pond")) {
+    belumVendor.push({ process: "Pond", stageId: null });
+  }
+  const vendorOptionsOf = (process: string) =>
+    vendors
+      .filter((v) => v.active && v.processes.some((p) => p.name.toLowerCase() === process.toLowerCase()))
+      .map((v) => ({
+        id: v.id,
+        name: v.name,
+        starred: v.processes.some((p) => p.name.toLowerCase() === process.toLowerCase() && p.starred),
+      }))
+      .sort((a, b) => Number(b.starred) - Number(a.starred) || a.name.localeCompare(b.name, "id"));
+  const processIdOf = (process: string) =>
+    processes.find((p) => p.name.toLowerCase() === process.toLowerCase())?.id ?? "";
+
+  // Ringkasan kunci.
+  const bomText =
+    detail.bomItems.length === 0
+      ? "BOM belum diisi — menunggu Purchasing input BOM di menu BOM dan Stock"
+      : `${detail.bomItems.map((b) => `${b.material} ${b.qty.toLocaleString("id-ID")} ${b.unit}`).join(" • ")} • ${MATERIAL_STATUS_LABEL[detail.materialStatus] ?? detail.materialStatus}${
+          detail.bomShortages.length
+            ? ` • bahan menyusul kurang ${detail.bomShortages.map((x) => `${x.material} ${x.qty.toLocaleString("id-ID")} ${x.unit}`).join(", ")}`
+            : ""
+        }`;
+  const qcText = `${QC_STATUS_LABEL[detail.qcStatus] ?? detail.qcStatus} • petugas QC ${detail.qcOfficerName || "ditunjuk per PO (bawaan Koordinator Vendor)"}${
+    detail.pipeline.qcPassQty || detail.pipeline.qcRejectQty
+      ? ` • lolos ${detail.pipeline.qcPassQty.toLocaleString("id-ID")} • reject ${detail.pipeline.qcRejectQty.toLocaleString("id-ID")}`
+      : ""
+  }`;
+  const suratJalanText = detail.deliveryNoteNo
+    ? `Surat jalan ${detail.deliveryNoteNo} sudah terbit`
+    : "Belum dibuat • dibuat dari OperationKu saat siap kirim";
+  const riwayatStages = detail.stages.filter((s) => (s.status as string) !== "belum_vendor" && s.vendor);
+  const prosesTanpaInvoice = riwayatStages.filter(
+    (s) => !detail.invoices.some((i) => i.process.toLowerCase() === s.process.toLowerCase() && i.vendor === s.vendor),
   );
+  const invoiceText = `${detail.invoices.length} dari ${riwayatStages.length} proses tercatat sama dengan Kledo${
+    prosesTanpaInvoice.length ? ` • menunggu invoice ${prosesTanpaInvoice.map((s) => s.process).join(", ")}` : ""
+  }`;
+  const registerText = `Total sementara ${detail.hpp.total.toLocaleString("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 })} • ${detail.hpp.perBox.toLocaleString("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 })} / ${detail.unit} • ${
+    detail.hppValidatedAt
+      ? `tervalidasi Finance${detail.hppValidatedBy ? ` oleh ${detail.hppValidatedBy}` : ""} ${formatDateTimeWib(detail.hppValidatedAt)}`
+      : "belum divalidasi Finance"
+  }`;
+  const ringkasan: { bagian: string; ringkas: string; href: string; tombol: string }[] = [
+    { bagian: "BOM / status bahan", ringkas: bomText, href: "/bahan", tombol: "Bill Of Material →" },
+    { bagian: "QC", ringkas: qcText, href: "/antrean/qc-packing", tombol: "Antrean QC & Packing →" },
+    {
+      bagian: "Surat jalan",
+      ringkas: suratJalanText,
+      href: detail.deliveryNoteNo ? `/po/${encodeURIComponent(detail.id)}/surat-jalan` : "/antrean/pengiriman",
+      tombol: detail.deliveryNoteNo ? "Surat Jalan →" : "Antrean Pengiriman →",
+    },
+    { bagian: "Invoice vendor tercatat", ringkas: invoiceText, href: "/invoice", tombol: "Invoice Vendor →" },
+    { bagian: "Register HPP", ringkas: registerText, href: "/hpp", tombol: "Register HPP →" },
+  ];
+
+  const totalWaktuVendor = riwayatStages.reduce((sum, s) => sum + (s.days ?? s.daysRunning ?? 0), 0);
+  const gambar = detail.gambar ?? null;
+  const gambarVersions = detail.gambarVersions ?? [];
+  const gambarIsImage = gambar ? gambar.mime.startsWith("image/") || /\.(jpe?g|png)$/i.test(gambar.filename) : false;
 
   return (
     <div>
       <Link href="/po" className="text-sm font-semibold text-slate-600 hover:underline">
-        ← Kembali ke Pesanan
+        ← Pesanan (PO)
       </Link>
       <div className="mt-2 flex flex-wrap items-start justify-between gap-3">
         <PageTitle
-          title={`${detail.kledoNo && detail.kledoNo !== detail.id ? detail.kledoNo : detail.id} — ${detail.product}`}
-          sub={`${detail.customer} • PO: ${detail.id}${detail.kledoNo ? "" : " • SO Kledo belum ada"} • ${detail.qty.toLocaleString("id-ID")} ${detail.unit} • PO ${formatDate(detail.poDate)}${detail.dueDate ? ` • harus selesai ${formatDate(detail.dueDate)}` : ""}`}
+          title={`Detail PO — ${soUtama}`}
+          sub={`PO: ${detail.id} • ${detail.product} • ringkasan satu PO, bukan tempat kerja kedua. Tahapan sudah diketahui sejak input PO; distribusi proses ke vendor dikerjakan Koordinator Vendor di Antrean Produksi.`}
         />
-        <PoStatusBadge status={detail.status} />
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <PoStatusBadge status={detail.status} />
+          {antreanHref && (
+            <Link href={antreanHref} className={btnPrimary}>
+              Kerjakan di Antrean {stageLabel(stage)} →
+            </Link>
+          )}
+          <Link href={`/po/${encodeURIComponent(detail.id)}/spk`} className={btnGhost}>
+            Cetak SPK
+          </Link>
+        </div>
       </div>
-      {detail.notes && <p className="mb-4 text-sm text-slate-600">{detail.notes}</p>}
       {pesan && <p className="mb-4 rounded-xl bg-emerald-100 px-4 py-2.5 text-sm font-semibold text-emerald-900">{pesan}</p>}
       {galat && <p className="mb-4 rounded-xl bg-rose-100 px-4 py-2.5 text-sm font-semibold text-rose-900">{galat}</p>}
 
-      <p className="mb-4 rounded-xl bg-blue-50 px-4 py-2.5 text-sm text-slate-700">
-        Pengerjaan tahapan sehari-hari lewat menu{" "}
-        <Link href="/antrean" className="font-bold text-blue-800 hover:underline">
-          Antrean Produksi
-        </Link>
-        . Panel tahapan di bawah ini untuk Admin/Konsultan Sistem dan pemegang tahapan bila perlu mengubah langsung dari detail PO;
-        halaman PO sendiri adalah papan pantau — tahapan terakhir, PIC, dan log perpindahannya.
-      </p>
-
-      <PipelinePanel detail={detail} user={user} users={users} />
-
-      {/* Log perpindahan tahap bentuk live (Amir 2026-12-25: halaman
-          Pesanan (PO) jangan diotak-atik, sudah oke). */}
+      {/* Kepala identitas */}
       <Card className="mb-4">
-        <CardHeader title="Log Perpindahan Tahap" />
+        <CardHeader color="blue" title="Kepala PO" />
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[860px] text-left text-sm">
+            <thead>
+              <tr className="border-b border-slate-200 bg-slate-50 uppercase">
+                <th className={th}>No. SO (Kledo)</th>
+                <th className={th}>PO pelanggan</th>
+                <th className={th}>Pelanggan</th>
+                <th className={th}>Produk</th>
+                <th className={th}>Jumlah</th>
+                <th className={th}>Tanggal PO</th>
+                <th className={th}>Deadline</th>
+                <th className={th}>Catatan</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr className="align-top">
+                <td className={`${td} font-bold text-blue-800`}>{soUtama}</td>
+                <td className={td}>{detail.id}</td>
+                <td className={td}>{detail.customer}</td>
+                <td className={`${td} font-semibold text-slate-900`}>{detail.product}</td>
+                <td className={`${td} whitespace-nowrap tabular-nums`}>
+                  {detail.qty.toLocaleString("id-ID")} {detail.unit}
+                </td>
+                <td className={`${td} whitespace-nowrap`}>{formatDate(detail.poDate)}</td>
+                <td className={`${td} whitespace-nowrap`}>
+                  {detail.dueDate ? formatDate(detail.dueDate) : "—"}
+                  {diffDeadline !== null && stage < 9 && (
+                    <span className={`ml-1.5 rounded-full px-2 py-0.5 text-[11px] font-extrabold ${badgeDeadline.cls}`}>
+                      {diffDeadline < 0 ? `lewat ${Math.abs(diffDeadline)} hari` : `H-${diffDeadline}`}
+                    </span>
+                  )}
+                </td>
+                <td className={td}>{detail.notes || "—"}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </Card>
+
+      {/* Tahapan terpilih sejak input + progres */}
+      <Card className="mb-4">
+        <CardHeader color="orange" title="Tahapan terpilih sejak input + progres" />
+        <CardBody>
+          {(badgeAging || badgeDeadline) && (
+            <p className="mb-2">
+              <span className={`inline-block rounded-full px-3 py-1 text-[12.5px] font-extrabold ${badgeDeadline.cls}`}>
+                {[badgeAging, badgeDeadline.text].filter(Boolean).join(" • ")}
+              </span>
+            </p>
+          )}
+          <PipelineMarker
+            stage={stage}
+            holder={detail.pipelineHolder}
+            vendor={detail.currentVendor}
+            finishingChips={detail.finishingChips}
+            selectedStages={detail.selectedStages}
+          />
+          <div className="mt-3 space-y-1.5 text-sm text-slate-700">
+            <p>
+              <strong>Vendor sekarang:</strong>{" "}
+              {openStage ? (
+                <>
+                  {openStage.vendor || "belum ditentukan"} • {openStage.process}
+                  {detail.spkNo ? ` • ${detail.spkNo}` : ""}
+                  {openStage.qtyReject > 0 ? ` • reject ${openStage.qtyReject.toLocaleString("id-ID")}` : ""}
+                </>
+              ) : detail.currentVendorStage ? (
+                <>
+                  {detail.currentVendorStage.vendor} • {detail.currentVendorStage.process}
+                  {detail.spkNo ? ` • ${detail.spkNo}` : ""}
+                </>
+              ) : (
+                <>belum ada vendor berjalan{detail.spkNo ? ` • ${detail.spkNo}` : " • SPK belum terbit"}</>
+              )}
+            </p>
+            {equipmentDipakai.length > 0 && (
+              <div>
+                <p>
+                  <strong>Perlengkapan dipakai:</strong>{" "}
+                  {equipmentDipakai
+                    .map(({ equipment: e }) => `${e.jenis} ${e.sku}${e.name ? ` (${e.name})` : ""}`)
+                    .join(" • ")}
+                </p>
+                <ul className="mt-1.5 space-y-1.5">
+                  {equipmentDipakai.map(({ stage: s, equipment: e }) =>
+                    equipmentSampai(e.status) ? (
+                      <li key={`${s.id}-${e.id}`}>
+                        <span className="inline-block rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-bold text-emerald-900">
+                          {e.jenis} {e.sku} — Sudah di {e.toLabel}
+                        </span>
+                      </li>
+                    ) : (
+                      <li key={`${s.id}-${e.id}`} className="flex flex-wrap items-center gap-2">
+                        <span className="inline-block rounded-full bg-orange-100 px-2.5 py-1 text-xs font-bold text-orange-900">
+                          Menunggu perlengkapan {e.jenis} {e.sku} dari {e.fromLabel} → {e.toLabel}
+                        </span>
+                        {canKoordinator && (
+                          <SudahSampaiButton poId={detail.id} stageId={s.id} equipmentId={e.id} sku={e.sku} />
+                        )}
+                      </li>
+                    ),
+                  )}
+                </ul>
+              </div>
+            )}
+            {openStage?.kendala && (
+              <p className="font-semibold text-rose-700">
+                Kendala: {openStage.kendala}
+                {openStage.kendalaEta ? ` • perkiraan selesai ${formatDate(openStage.kendalaEta)}` : ""}
+              </p>
+            )}
+          </div>
+
+          {belumVendor.length > 0 && (
+            <div className="mt-3 rounded-xl border border-blue-200 bg-blue-50/60 p-3">
+              <p className="text-sm font-bold text-slate-900">Tentukan vendor perencanaan di muka</p>
+              <p className="mt-0.5 text-xs leading-relaxed text-slate-600">
+                Prosesnya sudah diketahui sejak input PO — Koordinator Vendor mendistribusikannya ke vendor mana.
+                Kepingan berikutnya boleh ditentukan vendornya dari sini sebelum tahapannya berjalan.
+              </p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {belumVendor.map((b) => {
+                  const options = vendorOptionsOf(b.process);
+                  return canKoordinator ? (
+                    <InputPopup
+                      key={b.process}
+                      buttonLabel={`Tentukan vendor ${b.process}`}
+                      title={`Tentukan vendor — ${b.process}`}
+                      sub={`PO ${soUtama} • ${detail.product}. Daftar vendor hanya yang bisa proses ${b.process}, unggulan ★ tampil paling atas.`}
+                      submitLabel="Simpan vendor"
+                      action={tentukanVendor}
+                      variant="small"
+                      gridClassName="sm:grid-cols-1"
+                    >
+                      <input type="hidden" name="poId" value={detail.id} />
+                      <input type="hidden" name="process" value={b.process} />
+                      <input type="hidden" name="processName" value={b.process} />
+                      <input type="hidden" name="processId" value={processIdOf(b.process)} />
+                      {b.stageId !== null && <input type="hidden" name="stageId" value={b.stageId} />}
+                      <input type="hidden" name="equipmentIds" value="[]" />
+                      <input type="hidden" name="alasan" value="" />
+                      <input type="hidden" name="catatanVendor" value="" />
+                      <Field label="Vendor *">
+                        <select name="vendorId" required className={inputCls} defaultValue="">
+                          <option value="" disabled>
+                            Pilih vendor {b.process}…
+                          </option>
+                          {options.map((v) => (
+                            <option key={v.id} value={v.id}>
+                              {v.name}
+                              {v.starred ? " ★" : ""}
+                            </option>
+                          ))}
+                        </select>
+                      </Field>
+                      {options.length === 0 && (
+                        <p className="text-xs font-semibold text-rose-700">
+                          Belum ada vendor aktif yang bisa proses {b.process} — daftarkan dulu di Data Master › Vendor.
+                        </p>
+                      )}
+                    </InputPopup>
+                  ) : (
+                    <span key={b.process} className="rounded-lg bg-white px-2.5 py-1 text-xs font-semibold text-slate-600 ring-1 ring-slate-300">
+                      {b.process}: vendor belum ditentukan (Koordinator Vendor)
+                    </span>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {antreanHref && (
+            <p className="mt-3 flex flex-wrap items-center gap-2 text-sm text-slate-600">
+              <Link href={antreanHref} className={btnPrimary}>
+                Kerjakan di Antrean {stageLabel(stage)} →
+              </Link>
+              <span>Distribusi vendor, tambah proses finishing, dan penyelesaian kepingan dikerjakan di antrean tahap yang sedang berjalan.</span>
+            </p>
+          )}
+        </CardBody>
+      </Card>
+
+      {/* Gambar kerja */}
+      <Card className="mb-4">
+        <CardHeader
+          color="cyan"
+          title="Gambar kerja"
+          action={
+            canGambar ? (
+              <InputPopup
+                buttonLabel={gambar ? "Ganti gambar" : "Unggah gambar kerja"}
+                title={gambar ? "Ganti gambar kerja" : "Unggah gambar kerja"}
+                sub={`PO ${soUtama} • JPG/PNG/PDF, maks 10 MB. Versi baru jadi versi aktif dan otomatis tampil di lembar Cetak SPK semua tahap vendor PO ini.`}
+                submitLabel="Unggah gambar"
+                action={uploadGambarKerja}
+                variant="small"
+                gridClassName="sm:grid-cols-1"
+              >
+                <input type="hidden" name="poId" value={detail.id} />
+                <Field label="File gambar kerja *">
+                  <GambarKerjaField name="gambar" required />
+                </Field>
+              </InputPopup>
+            ) : undefined
+          }
+        />
+        <CardBody>
+          {gambar ? (
+            <>
+              <p className="text-sm text-slate-700">
+                Versi aktif: <strong>v{gambar.version} — {gambar.filename}</strong>
+                {gambar.uploadedBy ? ` • diunggah ${gambar.uploadedBy}` : ""} • {formatDateTimeWib(gambar.createdAt)}.
+                Gambar ini otomatis tampil di lembar Cetak SPK semua tahap vendor PO ini.
+              </p>
+              <div className="mt-3 rounded-xl border border-slate-200 bg-white p-3">
+                {gambarIsImage ? (
+                  /* Gambar kerja tersimpan server (URL dari data PO). */
+                  /* eslint-disable-next-line @next/next/no-img-element */
+                  <img src={gambar.url} alt={`Gambar kerja ${detail.product} v${gambar.version}`} className="mx-auto max-h-80 max-w-full rounded-lg" />
+                ) : (
+                  <p className="text-center text-sm text-slate-600">
+                    File PDF:{" "}
+                    <a href={gambar.url} target="_blank" rel="noreferrer" className="font-bold text-blue-800 hover:underline">
+                      Buka {gambar.filename} →
+                    </a>
+                  </p>
+                )}
+              </div>
+            </>
+          ) : (
+            <p className="text-sm text-slate-600">
+              Belum ada gambar kerja untuk PO ini. Diunggah sekali di awal (di Input PO atau di sini sebelum SPK
+              terbit), nempel ke PO ini, dan otomatis tampil di lembar Cetak SPK semua tahap vendor.
+            </p>
+          )}
+          {gambarVersions.length > 0 && (
+            <>
+              <p className="mt-3 text-sm font-bold text-slate-900">Riwayat versi</p>
+              <ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-slate-600">
+                {[...gambarVersions]
+                  .sort((a, b) => b.version - a.version)
+                  .map((v) => (
+                    <li key={v.version}>
+                      <a href={v.url} target="_blank" rel="noreferrer" className="font-semibold text-blue-800 hover:underline">
+                        v{v.version} — {v.filename}
+                      </a>
+                      {v.uploadedBy ? ` • ${v.uploadedBy}` : ""} • {formatDateTimeWib(v.createdAt)}
+                      {gambar && v.version === gambar.version ? " • versi aktif" : ""}
+                    </li>
+                  ))}
+              </ul>
+            </>
+          )}
+        </CardBody>
+      </Card>
+
+      {/* Ringkasan kunci */}
+      <Card className="mb-4">
+        <CardHeader color="purple" title="Ringkasan kunci" />
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[720px] text-left text-sm">
+            <thead>
+              <tr className="border-b border-slate-200 bg-slate-50 uppercase">
+                <th className={th}>Bagian</th>
+                <th className={th}>Ringkasan</th>
+                <th className={th}>Tombol tautan</th>
+              </tr>
+            </thead>
+            <tbody>
+              {ringkasan.map((r) => (
+                <tr key={r.bagian} className="border-b border-slate-100 align-top last:border-b-0">
+                  <td className={`${td} font-bold whitespace-nowrap text-slate-900`}>{r.bagian}</td>
+                  <td className={`${td} text-slate-700`}>{r.ringkas}</td>
+                  <td className={`${td} whitespace-nowrap`}>
+                    <Link href={r.href} className="font-bold text-blue-800 hover:underline">
+                      {r.tombol}
+                    </Link>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+
+      {/* Garis riwayat vendor */}
+      <Card className="mb-4">
+        <CardHeader color="green" title="Garis riwayat vendor" />
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[900px] text-left text-sm">
+            <thead>
+              <tr className="border-b border-slate-200 bg-slate-50 uppercase">
+                <th className={th}>Proses</th>
+                <th className={th}>Vendor</th>
+                <th className={th}>Mulai</th>
+                <th className={th}>Selesai</th>
+                <th className={th}>Lama</th>
+                <th className={`${th} text-right`}>Qty masuk</th>
+                <th className={`${th} text-right`}>Qty jadi</th>
+                <th className={`${th} text-right`}>Reject</th>
+                <th className={th}>Aksi</th>
+              </tr>
+            </thead>
+            <tbody>
+              {riwayatStages.map((s) => (
+                <tr key={s.id} className="border-b border-slate-100 align-top last:border-b-0">
+                  <td className={`${td} font-bold text-slate-900`}>
+                    {s.process}
+                    <span className="mt-0.5 block">
+                      <StageBadge status={s.status} />
+                    </span>
+                    {s.kendala && (
+                      <span className="mt-0.5 block text-xs font-semibold text-rose-700">
+                        Kendala: {s.kendala}
+                        {s.kendalaEta ? ` • perkiraan selesai ${formatDate(s.kendalaEta)}` : ""}
+                      </span>
+                    )}
+                    {(s.note || s.vendorNote) && (
+                      <span className="mt-0.5 block text-xs font-normal text-slate-500">
+                        {[s.note, s.vendorNote ? `vendor: ${s.vendorNote}` : ""].filter(Boolean).join(" • ")}
+                      </span>
+                    )}
+                  </td>
+                  <td className={td}>
+                    {s.vendorId ? (
+                      <Link href={`/vendor/${s.vendorId}`} className="font-semibold text-slate-800 hover:underline">
+                        {s.vendor}
+                      </Link>
+                    ) : (
+                      s.vendor || <span className="text-slate-500">belum ditentukan</span>
+                    )}
+                  </td>
+                  <td className={`${td} whitespace-nowrap`}>{s.dateIn ? formatStamp(s.dateIn) : "—"}</td>
+                  <td className={`${td} whitespace-nowrap`}>
+                    {s.dateOut ? formatStamp(s.dateOut) : s.status === "selesai" || s.status === "lanjut" ? "—" : "berjalan"}
+                  </td>
+                  <td className={`${td} whitespace-nowrap tabular-nums`}>
+                    {s.days !== null ? `${s.days} hari` : s.daysRunning !== null ? `${s.daysRunning} hari` : "—"}
+                  </td>
+                  <td className={`${td} text-right tabular-nums`}>{s.qtyIn.toLocaleString("id-ID")}</td>
+                  <td className={`${td} text-right tabular-nums`}>
+                    {s.qtyDone ? s.qtyDone.toLocaleString("id-ID") : "—"}
+                  </td>
+                  <td className={`${td} text-right tabular-nums`}>
+                    {s.qtyReject.toLocaleString("id-ID")}
+                    {!s.dateOut && s.qtyReject > 0 ? <span className="block text-xs text-slate-500">sementara</span> : null}
+                  </td>
+                  <td className={`${td} whitespace-nowrap`}>
+                    <span className="flex flex-wrap items-center gap-1.5">
+                      {canKoordinator && (
+                        <InputPopup
+                          buttonLabel="Catatan"
+                          title={`Catatan tahap — ${s.process}`}
+                          sub="Jumlah tercetak riil, waste/reject, tanggal selesai, catatan, dan kendala tahap vendor ini."
+                          submitLabel="Simpan catatan"
+                          action={catatanStage}
+                          variant="small"
+                        >
+                          <input type="hidden" name="poId" value={detail.id} />
+                          <input type="hidden" name="stageId" value={s.id} />
+                          <Field label="Jumlah tercetak riil / qty jadi">
+                            <input name="qtyDone" type="number" min="0" defaultValue={s.qtyDone || ""} className={inputCls} />
+                          </Field>
+                          <Field label="Waste / qty reject">
+                            <input name="qtyReject" type="number" min="0" defaultValue={s.qtyReject || ""} className={inputCls} />
+                          </Field>
+                          <Field label="Tanggal selesai">
+                            <input name="dateOut" type="date" defaultValue={s.dateOut.slice(0, 10)} className={inputCls} />
+                          </Field>
+                          <Field label="Catatan internal">
+                            <input name="note" defaultValue={s.note} className={inputCls} />
+                          </Field>
+                          <Field label="Catatan vendor">
+                            <input name="vendorNote" defaultValue={s.vendorNote} className={inputCls} />
+                          </Field>
+                          <Field label="Kendala (bila ada)">
+                            <input name="kendala" defaultValue={s.kendala ?? ""} className={inputCls} />
+                          </Field>
+                          <Field label="Perkiraan selesai">
+                            <input name="kendalaEta" type="date" defaultValue={(s.kendalaEta ?? "").slice(0, 10)} className={inputCls} />
+                          </Field>
+                        </InputPopup>
+                      )}
+                      <Link
+                        href={`/po/${encodeURIComponent(detail.id)}/spk?stage=${s.id}`}
+                        className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold whitespace-nowrap text-slate-700 hover:bg-slate-50"
+                      >
+                        Cetak SPK
+                      </Link>
+                    </span>
+                  </td>
+                </tr>
+              ))}
+              {riwayatStages.length === 0 && (
+                <tr>
+                  <td colSpan={9} className="px-3 py-6 text-center text-sm text-slate-500">
+                    Belum ada tahap vendor tercatat — vendor ditentukan Koordinator Vendor di Antrean Produksi.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+        <CardBody className="border-t border-slate-100">
+          <p className="text-sm text-slate-600">
+            Total waktu vendor sejauh ini <strong>{totalWaktuVendor} hari</strong> • total reject{" "}
+            <strong>{detail.totalReject.toLocaleString("id-ID")}</strong>. Penentuan vendor proses berikutnya dan
+            penambahan finishing di tengah proses dikerjakan di Antrean Produksi, bukan di detail ini.
+          </p>
+        </CardBody>
+      </Card>
+
+      {/* Log perpindahan tahap */}
+      <Card className="mb-4">
+        <CardHeader color="indigo" title="Log Perpindahan Tahap" />
         <CardBody className="px-0 py-0">
           {detail.events.length === 0 && (
             <p className="px-4 py-3 text-sm text-slate-500">Belum ada perpindahan tahapan tercatat.</p>
@@ -137,361 +657,82 @@ export default async function PoDetailPage({
         </CardBody>
       </Card>
 
-      {/* Garis riwayat tahap */}
-      <Card className="mb-4">
-        <CardHeader
-          title="Garis riwayat — vendor yang dilalui"
-          action={
-            canAddStage ? (
-              <InputPopup
-                buttonLabel="+ Tambah tahap vendor"
-                title="Tambah / sisipkan tahap vendor"
-                sub="Tahapan mengikuti centangan sejak PO; kepingan finishing sesuai pilihan sejak PO, vendornya ditentukan Koordinator Vendor di sini. Pilihan vendor hanya menampilkan vendor yang bisa mengerjakan proses itu."
-                submitLabel="Tambah tahap"
-                action={addStage}
-              >
-                <AddStageFields poId={detail.id} processes={processesDilalui} links={links} />
-              </InputPopup>
-            ) : undefined
-          }
-        />
-        <CardBody>
-        <ol className="space-y-4">
-          {detail.stages.map((s) => (
-            <li key={s.id} className="flex gap-3">
-              <div className="flex flex-col items-center">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-800 text-sm font-bold text-white">{s.seq}</span>
-                <span className="w-px flex-1 bg-slate-200" />
-              </div>
-              <div className="min-w-0 flex-1 pb-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-bold">{s.process}</span>
-                  <Link href={`/vendor/${vendors.find((v) => v.name === s.vendor)?.id ?? ""}`} className="text-sm font-semibold text-slate-700 hover:underline">
-                    {s.vendor}
-                  </Link>
-                  <StageBadge status={s.status} />
-                  {canVendorStage && (
-                    <InputPopup
-                      buttonLabel="Ubah"
-                      variant="small"
-                      title={`Update tahap ${s.seq} — ${s.process}`}
-                      sub={s.vendor}
-                      submitLabel="Simpan update"
-                      action={updateStage}
-                    >
-                      <input type="hidden" name="stageId" value={s.id} />
-                      <input type="hidden" name="poId" value={detail.id} />
-                      <div>
-                        <label className={labelCls}>Status</label>
-                        <select name="status" defaultValue={s.status} className={inputCls}>
-                          {STAGE_OPTIONS.map((o) => (
-                            <option key={o} value={o}>
-                              {STAGE_LABEL[o]}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                      <div>
-                        <label className={labelCls}>Tanggal selesai</label>
-                        <input name="dateOut" type="date" defaultValue={s.dateOut.slice(0, 10)} className={inputCls} />
-                      </div>
-                      <div>
-                        <label className={labelCls}>Jumlah jadi</label>
-                        <input name="qtyDone" type="number" min="0" defaultValue={s.qtyDone} className={inputCls} />
-                      </div>
-                      <div>
-                        <label className={labelCls}>Jumlah reject / sampah</label>
-                        <input name="qtyReject" type="number" min="0" defaultValue={s.qtyReject} className={inputCls} />
-                      </div>
-                      <div>
-                        <label className={labelCls}>Catatan internal</label>
-                        <input name="note" defaultValue={s.note} className={inputCls} />
-                      </div>
-                      <div>
-                        <label className={labelCls}>Catatan vendor</label>
-                        <input name="vendorNote" defaultValue={s.vendorNote} className={inputCls} />
-                      </div>
-                    </InputPopup>
-                  )}
-                </div>
-                <p className="mt-0.5 text-sm text-slate-600">
-                  Masuk:{" "}
-                  {formatStamp(
-                    s.dateIn,
-                    [...detail.events].reverse().find((e) => e.event === `Tahap ${s.process} ditambahkan — vendor ${s.vendor} (SPK didistribusikan)`)?.createdAt,
-                  )}
-                  {s.dateOut
-                    ? ` • Selesai: ${formatStamp(
-                        s.dateOut,
-                        [...detail.events]
-                          .reverse()
-                          .find((e) => e.event === `Tahap ${s.process} → selesai` || e.event === `Tahap ${s.process} → lanjut`)?.createdAt,
-                      )}`
-                    : ""}
-                  {s.days !== null ? ` • Lama: ${s.days} hari` : s.daysRunning !== null ? ` • Sudah ${s.daysRunning} hari` : ""}
-                </p>
-                <p className="text-sm text-slate-600">
-                  Masuk {s.qtyIn.toLocaleString("id-ID")} • Jadi {s.qtyDone.toLocaleString("id-ID")} • Reject {s.qtyReject.toLocaleString("id-ID")}
-                </p>
-                {s.note && <p className="text-sm text-slate-600">Catatan: {s.note}</p>}
-                {s.vendorNote && <p className="text-sm text-slate-600">Catatan vendor: {s.vendorNote}</p>}
-
-              </div>
-            </li>
-          ))}
-        </ol>
-        <p className="mt-2 text-sm text-slate-500">
-          Total waktu: {detail.totalDays !== null ? `${detail.totalDays} hari` : "belum selesai"} • Total reject: {detail.totalReject}
-        </p>
-
-
-        </CardBody>
-      </Card>
-
+      {/* Keluhan + ongkir */}
       <div className="grid gap-4 lg:grid-cols-2">
-        {/* Bahan yang dipakai */}
         <Card>
           <CardHeader
-            title="Bahan yang dipakai (sistem average)"
+            color="rose"
+            title="Keluhan pelanggan"
             action={
-              canMaterial ? (
+              canKeluhan ? (
                 <InputPopup
-                  buttonLabel="+ Catat pemakaian bahan"
-                  title="Catat pemakaian bahan"
-                  submitLabel="Simpan pemakaian"
-                  action={useMaterial}
+                  buttonLabel="Catat keluhan"
+                  title="Catat keluhan pelanggan"
+                  sub={`PO ${soUtama} • keluhan tercatat menempel di PO ini.`}
+                  submitLabel="Simpan keluhan"
+                  action={invoiceAction}
+                  variant="small"
+                  gridClassName="sm:grid-cols-1"
                 >
                   <input type="hidden" name="poId" value={detail.id} />
-                  <div className="sm:col-span-2">
-                    <label className={labelCls}>Bahan</label>
-                    <select name="sku" className={inputCls}>
-                      {bahan.materials.map((m) => (
-                        <option key={m.sku} value={m.sku}>
-                          {m.name} — stok {m.qtyOnHand.toLocaleString("id-ID")} {m.unit}, rata-rata {m.avgCost.toLocaleString("id-ID")}/satuan
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="sm:col-span-2">
-                    <label className={labelCls}>Vendor tempat bahan dititipkan</label>
-                    <MasterSearch
-                      name="vendorId"
-                      options={vendors.map((v) => ({ id: String(v.id), label: v.name }))}
-                      placeholder="Ketik nama vendor… (kosongkan bila tidak dari titipan)"
-                    />
-                  </div>
-                  <div>
-                    <label className={labelCls}>Jumlah dipakai</label>
-                    <input name="qty" type="number" min="1" required className={inputCls} />
-                  </div>
-                  <div>
-                    <label className={labelCls}>Catatan</label>
-                    <input name="note" className={inputCls} />
-                  </div>
+                  <input type="hidden" name="invoiceAction" value="keluhan" />
+                  <Field label="Isi keluhan *">
+                    <textarea name="complaint" required rows={3} className={inputCls} placeholder="Keluhan pelanggan untuk PO ini…" />
+                  </Field>
                 </InputPopup>
               ) : undefined
             }
           />
           <CardBody>
-          {detail.usages.length === 0 && <p className="text-sm text-slate-500">Belum ada bahan yang dicatat untuk PO ini.</p>}
-          <ul className="space-y-2 text-sm">
-            {detail.usages.map((u, i) => (
-              <li key={i} className="flex justify-between gap-2 border-b border-slate-100 pb-2 last:border-0">
-                <span>
-                  <strong>{u.material}</strong> — {u.qty.toLocaleString("id-ID")} {u.unit} x <Money value={u.unitCost} /> (rata-rata saat dipakai)
-                  <br />
-                  <span className="text-slate-500">di {u.vendor || "—"}</span>
-                </span>
-                <Money value={u.amount} className="font-bold" />
-              </li>
-            ))}
-          </ul>
+            {detail.pipeline.complaint ? (
+              <p className="text-sm whitespace-pre-line text-slate-700">{detail.pipeline.complaint}</p>
+            ) : (
+              <p className="text-sm text-slate-500">Belum ada keluhan tercatat untuk PO ini.</p>
+            )}
           </CardBody>
         </Card>
-
-        {/* Invoice tahap ini */}
         <Card>
           <CardHeader
-            title="Invoice vendor PO ini"
+            color="amber"
+            title="Ongkir & biaya lain"
             action={
-              canInvoice ? (
+              canOngkir ? (
                 <InputPopup
-                  buttonLabel="+ Catat invoice vendor"
-                  title="Catat invoice vendor"
-                  submitLabel="Simpan invoice"
-                  action={addInvoice}
+                  buttonLabel="Ubah ongkir / biaya lain"
+                  title="Ongkir & biaya lain"
+                  sub="Masuk Register HPP; rinciannya divalidasi Finance di menu Register HPP. Isian terisi nilai sekarang."
+                  submitLabel="Simpan ongkir & biaya lain"
+                  action={saveHpp}
+                  variant="small"
                 >
                   <input type="hidden" name="poId" value={detail.id} />
-                  <div>
-                    <label className={labelCls}>Nomor invoice *</label>
-                    <input name="invoiceNo" required className={inputCls} placeholder="INV-..." />
-                  </div>
-                  <div>
-                    <label className={labelCls}>Vendor *</label>
-                    <MasterSearch
-                      name="vendorId"
-                      options={vendors.map((v) => ({ id: String(v.id), label: v.name }))}
-                      placeholder="Ketik nama vendor…"
-                      required
-                    />
-                  </div>
-                  <div>
-                    <label className={labelCls}>Tahap terkait</label>
-                    <select name="stageId" className={inputCls}>
-                      <option value="">— tanpa tahap —</option>
-                      {detail.stages.map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {s.seq}. {s.process} — {s.vendor}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className={labelCls}>Tanggal</label>
-                    <input name="date" type="date" className={inputCls} />
-                  </div>
-                  <div>
-                    <label className={labelCls}>Jumlah (Rp) *</label>
-                    <input name="amount" type="number" min="1" required className={inputCls} />
-                  </div>
-                  <div>
-                    <label className={labelCls}>Catatan</label>
-                    <input name="note" className={inputCls} />
+                  <Field label="Ongkir (Rp)">
+                    <input name="shippingCost" type="number" min="0" defaultValue={detail.shippingCost} className={inputCls} />
+                  </Field>
+                  <Field label="Biaya lain (Rp)">
+                    <input name="otherCost" type="number" min="0" defaultValue={detail.otherCost} className={inputCls} />
+                  </Field>
+                  <div className="sm:col-span-2">
+                    <Field label="Catatan">
+                      <input name="note" defaultValue={detail.hppNote} className={inputCls} />
+                    </Field>
                   </div>
                 </InputPopup>
               ) : undefined
             }
           />
           <CardBody>
-          {detail.invoices.length === 0 && <p className="text-sm text-slate-500">Belum ada invoice untuk PO ini.</p>}
-          <ul className="space-y-2 text-sm">
-            {detail.invoices.map((i) => (
-              <li key={i.invoiceNo} className="flex justify-between gap-2 border-b border-slate-100 pb-2 last:border-0">
-                <span>
-                  <strong>{i.invoiceNo}</strong> — {i.vendor} ({i.process || "tanpa tahap"})
-                  <br />
-                  <span className="text-slate-500">
-                    {formatDate(i.date)} • {i.status === "lunas" ? "Lunas" : "Belum lunas"}
-                  </span>
-                </span>
-                <Money value={i.amount} className="font-bold" />
-              </li>
-            ))}
-          </ul>
+            <p className="text-sm text-slate-700">
+              Ongkir <Money value={detail.shippingCost} className="font-bold" /> • Biaya lain{" "}
+              <Money value={detail.otherCost} className="font-bold" />
+              {detail.hppNote ? ` • ${detail.hppNote}` : ""}
+            </p>
+            <p className="mt-1 text-xs text-slate-500">
+              Masuk Register HPP; rinciannya divalidasi Finance di menu Register HPP.
+            </p>
           </CardBody>
         </Card>
       </div>
-
-      {/* Register HPP */}
-      <Card className="mt-4">
-        <CardHeader
-          title={`Register HPP — ${detail.id}`}
-          action={
-            canHpp ? (
-              <InputPopup
-                buttonLabel="Input ongkir & biaya lain"
-                title="Ongkir & biaya lain"
-                sub="Dipisah dari bahan dan proses, opsional. Isian terisi nilai sekarang."
-                submitLabel="Simpan ongkir & biaya lain"
-                action={saveHpp}
-              >
-                <input type="hidden" name="poId" value={detail.id} />
-                <div>
-                  <label className={labelCls}>Ongkir (Rp)</label>
-                  <input name="shippingCost" type="number" min="0" defaultValue={detail.shippingCost} className={inputCls} />
-                </div>
-                <div>
-                  <label className={labelCls}>Biaya lain (Rp)</label>
-                  <input name="otherCost" type="number" min="0" defaultValue={detail.otherCost} className={inputCls} />
-                </div>
-                <div className="sm:col-span-2">
-                  <label className={labelCls}>Catatan</label>
-                  <input name="note" defaultValue={detail.hppNote} className={inputCls} />
-                </div>
-              </InputPopup>
-            ) : undefined
-          }
-        />
-        <CardBody>
-        <p className="mb-3 text-sm text-slate-500">
-          Bahan dihitung dari qty terpakai x rata-rata saat dipakai. Proses dari invoice vendor tahap itu. Ongkir dan biaya lain dipisah dan
-          opsional.
-        </p>
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-slate-200 text-left text-[15px] font-bold text-black uppercase">
-                <th className="py-2 pr-2">Baris</th>
-                <th className="py-2 pr-2">Perhitungan</th>
-                <th className="py-2 text-right">Jumlah</th>
-              </tr>
-            </thead>
-            <tbody>
-              {detail.hpp.materialRows.map((r, i) => (
-                <tr key={i} className="border-b border-slate-100">
-                  <td className="py-2 pr-2 font-semibold">Bahan — {r.label}</td>
-                  <td className="py-2 pr-2">
-                    {r.qty.toLocaleString("id-ID")} {r.unit} x {r.unitCost.toLocaleString("id-ID")}
-                  </td>
-                  <td className="py-2 text-right">
-                    <Money value={r.amount} />
-                  </td>
-                </tr>
-              ))}
-              {detail.hpp.materialRows.length === 0 && (
-                <tr className="border-b border-slate-100">
-                  <td className="py-2 pr-2 font-semibold">Bahan</td>
-                  <td className="py-2 pr-2 text-slate-500">Belum ada pemakaian bahan</td>
-                  <td className="py-2 text-right">Rp 0</td>
-                </tr>
-              )}
-              {detail.hpp.processRows.map((r, i) => (
-                <tr key={i} className="border-b border-slate-100">
-                  <td className="py-2 pr-2 font-semibold">Proses — {r.label}</td>
-                  <td className="py-2 pr-2 text-slate-500">
-                    Invoice {r.invoiceNo} ({r.status === "lunas" ? "lunas" : "belum lunas"})
-                  </td>
-                  <td className="py-2 text-right">
-                    <Money value={r.amount} />
-                  </td>
-                </tr>
-              ))}
-              <tr className="border-b border-slate-100">
-                <td className="py-2 pr-2 font-semibold">Ongkir</td>
-                <td className="py-2 pr-2 text-slate-500">Kolom sendiri, opsional</td>
-                <td className="py-2 text-right">
-                  <Money value={detail.shippingCost} />
-                </td>
-              </tr>
-              <tr className="border-b border-slate-100">
-                <td className="py-2 pr-2 font-semibold">Biaya lain</td>
-                <td className="py-2 pr-2 text-slate-500">Kolom sendiri, opsional</td>
-                <td className="py-2 text-right">
-                  <Money value={detail.otherCost} />
-                </td>
-              </tr>
-              <tr className="border-t-2 border-slate-900 font-bold">
-                <td className="py-2 pr-2">Total HPP</td>
-                <td className="py-2 pr-2">{detail.qty.toLocaleString("id-ID")} box</td>
-                <td className="py-2 text-right">
-                  <Money value={detail.hpp.total} />
-                </td>
-              </tr>
-              <tr className="font-bold">
-                <td className="py-2 pr-2">HPP per box</td>
-                <td className="py-2 pr-2">Total / jumlah box</td>
-                <td className="py-2 text-right">
-                  <Money value={detail.hpp.perBox} />
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-        <Link href="/hpp" className={btnGhost + " mt-4 inline-block"}>
-          Lihat semua Register HPP →
-        </Link>
-        </CardBody>
-      </Card>
     </div>
   );
 }

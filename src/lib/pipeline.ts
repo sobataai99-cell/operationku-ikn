@@ -160,14 +160,19 @@ export function computePipelineStage(p: PipelineFields, vendorStages: VendorStag
 
   const doneOf = (pred: (x: VendorStageLike) => boolean) =>
     vendorStages.some((x) => pred(x) && VENDOR_DONE.has(x.status));
-  const anyOf = (pred: (x: VendorStageLike) => boolean) => vendorStages.some(pred);
+  // Baris rencana sejak PO (belum_vendor) bukan bukti tahap sebelumnya
+  // sudah jalan/selesai — hanya tahap yang vendornya sudah ditentukan
+  // (dikirim/diterima/dikerjakan/selesai/lanjut) yang boleh jadi bukti.
+  const assignedOf = (pred: (x: VendorStageLike) => boolean) =>
+    vendorStages.some((x) => pred(x) && x.status !== "belum_vendor");
   const packingDone = ["terjadwal", "surat_jalan", "terkirim", "diterima"].includes(p.packingStatus);
   const qcDone = p.qcStatus === "lolos" || packingDone;
   const pondDone = doneOf((x) => isPondProcess(x.process)) || qcDone;
   const finishingDone = (() => {
-    if (qcDone || anyOf((x) => isPondProcess(x.process))) return true;
+    if (qcDone) return true;
     if (plan.length > 0) {
-      // Tiap kepingan rencana harus punya tahap vendor selesai.
+      // Tiap kepingan rencana harus punya tahap vendor selesai;
+      // baris Pond rencana/berjalan tidak melompati kepingan ini.
       const pool = vendorStages.filter((x) => isFinishingProcess(x.process) && VENDOR_DONE.has(x.status));
       return plan.every((proc) => {
         const i = pool.findIndex((x) => x.process.toLowerCase() === proc.toLowerCase());
@@ -177,12 +182,20 @@ export function computePipelineStage(p: PipelineFields, vendorStages: VendorStag
       });
     }
     const fin = vendorStages.filter((x) => isFinishingProcess(x.process));
-    return fin.length > 0 && fin.every((x) => VENDOR_DONE.has(x.status));
+    if (fin.length > 0) return fin.every((x) => VENDOR_DONE.has(x.status));
+    // PO lama tanpa catatan finishing: Pond yang sudah ditentukan
+    // vendornya berarti finishing memang tidak ada/sudah lewat.
+    return assignedOf((x) => isPondProcess(x.process));
   })();
-  const cetakDone =
-    doneOf((x) => isCetakProcess(x.process)) ||
-    anyOf((x) => isFinishingProcess(x.process) || isPondProcess(x.process)) ||
-    qcDone;
+  const cetakDone = (() => {
+    if (doneOf((x) => isCetakProcess(x.process)) || qcDone) return true;
+    // Ada baris Cetak (rencana/berjalan) = cetak belum selesai,
+    // walau kepingan finishing/Pond rencana sudah dibuat sejak PO.
+    if (vendorStages.some((x) => isCetakProcess(x.process))) return false;
+    // PO lama tanpa baris Cetak: finishing/Pond yang vendornya sudah
+    // ditentukan berarti cetak sudah lewat.
+    return assignedOf((x) => isFinishingProcess(x.process) || isPondProcess(x.process));
+  })();
   const desainDone = !!p.spkNo || cetakDone;
   const bahanDone = materialReady(p.materialStatus) || desainDone;
 

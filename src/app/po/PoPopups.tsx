@@ -5,6 +5,8 @@ import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { Field, inputCls, labelCls } from "@/components/ui";
 import { addPo } from "@/app/actions";
+import { uploadGambarKerja } from "@/app/actions-distribusi";
+import { GambarKerjaField, validasiGambarKerja } from "./[id]/DetailActions";
 import {
   previewPoImport,
   importPos,
@@ -139,6 +141,9 @@ export function PoInputButtons({
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const submitting = useRef(false);
+  // PO sudah tersimpan tapi gambar kerja belum terunggah: simpan lagi
+  // hanya mengulang unggah gambarnya, PO tidak dibuat dobel.
+  const [poTersimpan, setPoTersimpan] = useState<{ poId: string; poNo: string; kledoNo: string } | null>(null);
 
   // Upload: file terpilih → pratinjau → impor → laporan, semua di pop-up.
   const fileRef = useRef<HTMLInputElement>(null);
@@ -150,6 +155,7 @@ export function PoInputButtons({
   function closeAll() {
     setOpen("");
     setErrorMsg("");
+    setPoTersimpan(null);
     setFileName("");
     setPreview(null);
     setResult(null);
@@ -158,17 +164,53 @@ export function PoInputButtons({
   async function onSubmitInput(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (submitting.current) return;
+    const fd = new FormData(e.currentTarget);
+    const gambar = fd.get("gambarKerja");
+    const fileGambar = gambar instanceof File && gambar.size > 0 ? gambar : null;
+    if (fileGambar) {
+      const errGambar = validasiGambarKerja(fileGambar);
+      if (errGambar) {
+        setErrorMsg(errGambar);
+        return;
+      }
+    }
     submitting.current = true;
     setSaving(true);
     setErrorMsg("");
     try {
-      const res = await addPo(new FormData(e.currentTarget));
-      if (res.ok) {
-        closeAll();
-        router.refresh();
-      } else {
-        setErrorMsg(res.error ?? "Belum tersimpan — periksa isian wajib bertanda * lalu simpan lagi.");
+      let poId = poTersimpan?.poId ?? "";
+      const poNo = poTersimpan?.poNo ?? String(fd.get("poNo") ?? "").trim();
+      const kledoNo = poTersimpan?.kledoNo ?? String(fd.get("kledoNo") ?? "").trim();
+      if (!poTersimpan) {
+        fd.delete("gambarKerja");
+        const res = await addPo(fd);
+        if (!res.ok) {
+          setErrorMsg(res.error ?? "Belum tersimpan — periksa isian wajib bertanda * lalu simpan lagi.");
+          return;
+        }
+        // Nomor PO hasil simpan (bila backend mengembalikannya); selain
+        // itu nomor PO/SO yang diisi dipakai mengenali PO barunya.
+        poId = (res as { poId?: string }).poId ?? poNo;
       }
+      if (fileGambar) {
+        const up = new FormData();
+        up.set("poId", poId);
+        up.set("poNo", poNo);
+        up.set("kledoNo", kledoNo);
+        up.set("file", fileGambar);
+        up.set("gambar", fileGambar);
+        const resUp = await uploadGambarKerja(up);
+        if (resUp && resUp.ok === false) {
+          setPoTersimpan({ poId, poNo, kledoNo });
+          setErrorMsg(
+            `PO sudah tersimpan, tapi gambar kerja belum terunggah: ${resUp.error ?? "coba lagi"}. Tekan "Unggah gambar lagi", atau lengkapi nanti di detail PO / antrean Desain & SPK.`,
+          );
+          router.refresh();
+          return;
+        }
+      }
+      closeAll();
+      router.refresh();
     } finally {
       submitting.current = false;
       setSaving(false);
@@ -256,6 +298,17 @@ export function PoInputButtons({
               <Field label="Tanggal harus selesai">
                 <input name="dueDate" type="date" className={inputCls} />
               </Field>
+              <div className="rounded-xl border border-dashed border-blue-300 bg-blue-50/60 p-3 sm:col-span-2">
+                <h4 className="text-sm font-bold text-slate-900">Gambar Kerja</h4>
+                <p className="mt-0.5 text-xs leading-relaxed text-slate-600">
+                  JPG/PNG/PDF, maks 10 MB. Diunggah sekali di awal, nempel ke PO ini, otomatis tampil di lembar
+                  Cetak SPK semua tahap vendor. Boleh dikosongkan dulu dan dilengkapi di antrean Desain &amp; SPK
+                  sebelum SPK terbit.
+                </p>
+                <div className="mt-2">
+                  <GambarKerjaField name="gambarKerja" />
+                </div>
+              </div>
               <Field label="Catatan">
                 <input name="notes" className={inputCls} />
               </Field>
@@ -309,7 +362,7 @@ export function PoInputButtons({
               </p>
               {errorMsg && <p className="text-xs font-semibold text-rose-700 sm:col-span-2">{errorMsg}</p>}
             </div>
-            <PopupFooter onCancel={closeAll} submitLabel="Simpan PO" busy={saving} submitDisabled={!hasDb} />
+            <PopupFooter onCancel={closeAll} submitLabel={poTersimpan ? "Unggah gambar lagi" : "Simpan PO"} busy={saving} submitDisabled={!hasDb} />
           </form>
         </Popup>
       )}

@@ -1,60 +1,142 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
+import type { ReactNode } from "react";
 import { asc } from "drizzle-orm";
 import { db } from "@/db";
 import * as schema from "@/db/schema";
-import { loadMaterials, loadPoDetail, loadPos, type PoDetail } from "@/lib/data";
+import { loadMaterials, loadPoDetail, loadPos, loadProcesses, type PoDetail } from "@/lib/data";
 import { getSessionUser } from "@/lib/auth";
 import { antreanTabByKey, visibleAntreanTabs } from "@/lib/antrean";
-import { pipelinePoint, stageLabel } from "@/lib/pipeline";
+import { isCetakProcess, isPondProcess, stageLabel } from "@/lib/pipeline";
 import { checkBomQueue, confirmationQueue, isMenungguBahan, type BomCheck } from "@/lib/bom-stock";
 import { formatDate, todayIso } from "@/lib/format";
 import { Card, CardBody, CardHeader, Empty, Field, filterBarCls, inputCls, resetBtnCls, stickyTopCls } from "@/components/ui";
 import { AutoSearchInput, AutoSelect } from "@/components/AutoFilter";
-import { PipelineMarker } from "@/components/PipelineMarker";
 import { AntreanActions } from "../AntreanActions";
-import { loadPisauPond, loadPondVendors } from "@/lib/pisau-pond";
+import { SudahSampaiButton } from "../DistribusiPopups";
+import {
+  isVendorTab,
+  relevantStages,
+  runningStage,
+  stageStatusCls,
+  stageStatusText,
+  type EquipmentOption,
+  type GambarKerja,
+  type StageLite,
+  type VendorOption,
+} from "../distribusi";
+import { loadPisauPond } from "@/lib/pisau-pond";
+import { ensurePlannedStages, loadVendorOptions } from "@/lib/planned-stages";
+import { isFullAccessRole } from "@/lib/rbac";
 
 /**
- * Antrean Produksi per sub-menu sidebar (Amir 2026-12-24): Menunggu
- * Bahan, Desain & SPK, Cetak, Finishing, Pond, QC & Packing,
- * Pengiriman. Satu data PO yang sama dengan papan pantau — aksi di
- * sini memindahkan PO ke sub-menu berikutnya. Menunggu Bahan tanpa
- * tombol ACC; status purchasing sama persis dengan BOM dan Stock.
- * Kepala kartu oranye seragam + penjelasan spesifik tiap tahap +
- * pill Status spesifik per PO persis pratinjau (Amir 2026-12-25),
- * keterangan memakai jabatan, bukan nama orang.
+ * Antrean Produksi per sub-menu sidebar persis pratinjau papan pantau
+ * (Amir 2026-12-26): tabel PO / Produk / Vendor <tahap> (Finishing:
+ * Kepingan Proses Finishing) / Status / Aksi, kepala kartu oranye +
+ * penjelasan pratinjau, filter compact Cari/Status/Vendor. Baris dari
+ * PO yang pipelineStage-nya tahap itu; tahap berjalan = tahap proses
+ * terkait pertama belum selesai urut seq. Tahap terencana
+ * (belum_vendor) dipastikan ada lewat ensurePlannedStages sebelum
+ * dibaca, satu data yang sama dengan papan pantau/detail PO.
  */
 
-/** Kepala kartu + penjelasan spesifik tiap tahap (jabatan, bukan nama). */
-const TAHAP_INFO: Record<string, { head: string; desc: string }> = {
+const TAHAP_INFO: Record<string, { head: string; pageDesc: string; cardDesc: ReactNode }> = {
   "menunggu-bahan": {
     head: "Menunggu Bahan • Dikawal tim Purchasing",
-    desc: "Hanya PO yang bahannya belum ada: BOM belum diisi, stok kurang, sudah ACC bahan menyusul, atau dipesan menunggu datang. PO stok cukup yang belum ACC tetap di Bill Of Material menunggu ACC Purchasing — tidak tampil di sini. Di sini tidak ada tombol ACC.",
+    pageDesc:
+      "Hanya PO yang bahannya belum ada: BOM belum diisi, stok kurang, sudah ACC bahan menyusul, atau dipesan menunggu datang. PO stok cukup yang belum ACC tetap di Bill Of Material menunggu ACC Purchasing — tidak tampil di sini. Di sini tidak ada tombol ACC.",
+    cardDesc: (
+      <>
+        Sub-menu ini hanya untuk <strong>PO yang bahannya belum ada</strong>: BOM belum diisi, stok
+        kurang, sudah ACC bahan menyusul, atau dipesan menunggu datang. PO yang stoknya sudah cukup
+        tetapi belum ACC tetap di <strong>Bill Of Material</strong> menunggu ACC Purchasing — tidak
+        tampil di sini. Konfirmasi bahan dan <strong>ACC naik ke Desain</strong> dilakukan di menu{" "}
+        <strong>BOM dan Stock</strong> — di sini <strong>tidak ada tombol ACC</strong>. Sesudah bahan
+        datang sampai cukup, PO hilang dari sub-menu ini.
+      </>
+    ),
   },
   desain: {
-    head: "Desain & SPK • Desain (ACC) / Admin SPK (SPK)",
-    desc: "PO yang bahannya sudah ACC di menu BOM dan Stock naik ke sini. Desain mengurus ACC desain ke pelanggan dan percetakan, sesudah itu Admin SPK menerbitkan SPK — PO lanjut ke sub-menu Cetak.",
+    head: "Desain & SPK • Desain / Admin SPK",
+    pageDesc: "Tim Desain mengurus ACC desain, Admin SPK menerbitkan SPK. PO yang bahannya sudah ACC di BOM dan Stock naik ke sini.",
+    cardDesc: (
+      <>
+        PO yang bahannya sudah ACC di menu <strong>BOM dan Stock</strong> naik ke sini. Tim Desain
+        mengurus ACC desain ke pelanggan dan percetakan, sesudah itu Admin SPK menerbitkan SPK — PO
+        lanjut ke sub-menu Cetak. <strong>Gambar kerja diunggah sekali di awal</strong> (di Input PO
+        atau di sini sebelum SPK terbit), nempel ke PO, dan otomatis tampil di lembar Cetak SPK
+        semua tahap vendor.
+      </>
+    ),
   },
   cetak: {
     head: "Cetak • PIC Koordinator Vendor, vendor terpantau",
-    desc: "Mulai Cetak PIC-nya Koordinator Vendor, vendor yang mengerjakan tetap terpantau siapa. Alur per PO: diterima vendor → dikerjakan → selesai, lalu lanjut ke tahapan berikutnya yang dicentang sejak PO — PO tanpa finishing langsung ke Pond.",
+    pageDesc:
+      "Tahapan sudah diketahui sejak input PO — Koordinator Vendor tinggal mendistribusikan proses Cetak ini ke vendor mana. Vendor cetak tetap terpantau siapa yang mengerjakan.",
+    cardDesc: (
+      <>
+        Mulai Cetak PIC-nya <strong>Koordinator Vendor</strong>, vendor yang mengerjakan tetap
+        terpantau siapa. Alur per PO: <strong>Tentukan vendor</strong> cetak sekaligus perlengkapan
+        cetaknya — klise/film/plat produk itu (vendor sesuai jenis proses, unggulan ★ tampil paling
+        atas; posisi perlengkapan ikut pindah ke vendor cetak, keterangan perlu dikirim bila belum
+        di sana) → diterima vendor → dikerjakan → selesai, lalu lanjut ke tahapan berikutnya yang
+        dicentang sejak PO — PO tanpa finishing langsung ke Pond. Koreksi qty
+        jadi/reject/tanggal/catatan lewat tombol <strong>Catatan</strong>.
+      </>
+    ),
   },
   finishing: {
     head: "Finishing • PIC Koordinator Vendor, vendor terpantau",
-    desc: "Finishing bisa 1–5 proses atau tidak ada, dipilih sejak Input PO dan tampil sebagai kepingan berurutan; vendor tiap kepingan ditentukan Koordinator Vendor. PO tanpa finishing tidak masuk sub-menu ini. Selesaikan kepingan yang berjalan, sesudah semua tuntas PO lanjut ke tahapan berikutnya yang dicentang.",
+    pageDesc:
+      "Proses finishing sudah dipilih sejak input PO — Koordinator Vendor mendistribusikan tiap kepingan ke vendor mana. Bila di tengah proses ada perubahan, proses finishing bisa ditambah. PO tanpa finishing tidak masuk sini.",
+    cardDesc: (
+      <>
+        Finishing bisa 1–5 proses atau tidak ada, dipilih sejak Input PO dan tampil sebagai
+        kepingan berurutan; <strong>Tentukan vendor</strong> tiap kepingan di sini (vendor sesuai
+        jenis proses, unggulan ★ paling atas). <strong>Tambah proses finishing</strong> untuk
+        perubahan di tengah proses: pilih dari master Jenis Proses, kepingan baru masuk antrean,
+        penanda tahapan PO ikut bertambah, tercatat di log. Koreksi qty jadi/reject/tanggal/catatan
+        lewat tombol <strong>Catatan</strong>. Selesaikan kepingan yang berjalan, sesudah semua
+        tuntas PO lanjut ke tahapan berikutnya yang dicentang.
+      </>
+    ),
   },
   pond: {
     head: "Pond • PIC Koordinator Vendor, vendor terpantau",
-    desc: "Pond hanya dilalui PO yang mencentangnya sejak Input PO. PIC Koordinator Vendor menentukan vendor pond sekaligus pisau pond yang dipakai dalam satu pop-up — posisi pisau berubah otomatis ke vendor itu dan riwayatnya tercatat (pisau boleh kosong, alur tetap jalan). Selesai pond PO lanjut ke tahapan berikutnya yang dicentang, pisau tetap di vendor terakhir.",
+    pageDesc: "PIC Koordinator Vendor, vendor pond tetap terpantau siapa yang mengerjakan.",
+    cardDesc: (
+      <>
+        Pond hanya dilalui PO yang mencentangnya sejak Input PO. PIC Koordinator Vendor menentukan
+        vendor pond sekaligus perlengkapan pond (jenis Pisau Pond) yang dipakai dalam satu pop-up —
+        posisi perlengkapan berubah otomatis ke vendor itu dan riwayatnya tercatat (boleh kosong,
+        alur tetap jalan). Selesai pond PO lanjut ke tahapan berikutnya yang dicentang, perlengkapan
+        tetap di vendor terakhir.
+      </>
+    ),
   },
   "qc-packing": {
     head: "QC & Packing • Petugas QC ditunjuk per PO",
-    desc: "QC oleh petugas yang ditunjuk per PO. Lolos QC lanjut packing; reject diputuskan Koordinator Vendor per kejadian. Selesai packing PO lanjut ke sub-menu Pengiriman.",
+    pageDesc: "Petugas QC ditunjuk per PO (bawaan Koordinator Vendor); reject diputuskan Koordinator Vendor per kejadian.",
+    cardDesc: (
+      <>
+        QC oleh petugas yang ditunjuk per PO (bawaan <strong>Koordinator Vendor</strong>). Lolos QC
+        lanjut packing; reject diputuskan <strong>Koordinator Vendor</strong> per kejadian. Tombol
+        QC membuka pop-up: hasil lolos/reject, jumlah, catatan, dan petugas QC (jabatan). Selesai
+        packing PO lanjut ke sub-menu Pengiriman.
+      </>
+    ),
   },
   pengiriman: {
     head: "Pengiriman • PIC Pengiriman",
-    desc: "Surat jalan dibuat dari OperationKu, PIC-nya Pengiriman. Tandai terkirim, sesudah bukti terima tercatat PO Selesai — produksi + pengiriman tuntas.",
+    pageDesc: "PIC Pengiriman; surat jalan dibuat dari OperationKu, bukti terima menutup PO jadi Selesai.",
+    cardDesc: (
+      <>
+        Surat jalan bertahap dari OperationKu: <strong>Buat Surat Jalan</strong> →{" "}
+        <strong>Terkirim</strong> → <strong>Bukti Terima Diterima</strong>. PIC pengiriman{" "}
+        <strong>PIC Pengiriman</strong>. Sesudah bukti terima tercatat PO <strong>Selesai</strong> —
+        produksi + pengiriman tuntas.
+      </>
+    ),
   },
 };
 
@@ -66,7 +148,35 @@ const PILL = {
   bad: "bg-[#fee2e2] text-[#b91c1c]",
 } as const;
 
-/** Pill Status spesifik per PO sesuai keadaan riilnya di tahap ini. */
+const thCls =
+  "border border-slate-200 bg-slate-50 px-2.5 py-[7px] text-left text-[15px] font-bold text-black";
+const tdCls = "border border-slate-200 px-2.5 py-[7px] align-top";
+
+/** Tahap vendor bentuk kontrak distribusi; field baru diberi bawaan aman. */
+function stagesLite(d: PoDetail): StageLite[] {
+  return (d.stages as unknown as Partial<StageLite>[]).map((s) => ({
+    id: s.id ?? 0,
+    seq: s.seq ?? 0,
+    process: s.process ?? "",
+    vendor: s.vendor ?? "",
+    vendorId: s.vendorId ?? null,
+    status: s.status ?? "dikirim",
+    qtyDone: s.qtyDone ?? 0,
+    qtyReject: s.qtyReject ?? 0,
+    dateOut: s.dateOut ?? "",
+    note: s.note ?? "",
+    vendorNote: s.vendorNote ?? "",
+    kendala: s.kendala ?? "",
+    kendalaEta: s.kendalaEta ?? "",
+    equipment: s.equipment ?? [],
+  }));
+}
+
+function gambarOf(d: PoDetail): GambarKerja | null {
+  return (d as PoDetail & { gambar?: GambarKerja | null }).gambar ?? null;
+}
+
+/** Pill Status sub-menu selain vendor (menunggu/desain/qc/pengiriman). */
 function statusPill(d: PoDetail, tabKey: string, bom?: BomCheck): Pill {
   const pl = d.pipeline;
   if (tabKey === "menunggu-bahan") {
@@ -76,22 +186,11 @@ function statusPill(d: PoDetail, tabKey: string, bom?: BomCheck): Pill {
     return { text: "Belum dipesan", cls: PILL.bad };
   }
   if (tabKey === "desain") {
-    if (!pl.designAccCustomerAt || !pl.designAccPrintAt) return { text: "Menunggu ACC desain", cls: PILL.tunggu };
-    if (!pl.spkNo) return { text: "Menunggu SPK Admin SPK", cls: PILL.kerja };
+    if (!pl.designAccCustomerAt && !pl.designAccPrintAt) return { text: "Menunggu ACC desain", cls: PILL.tunggu };
+    if (!pl.designAccPrintAt) return { text: "Menunggu ACC percetakan", cls: PILL.kerja };
+    if (!pl.designAccCustomerAt) return { text: "Menunggu ACC pelanggan", cls: PILL.kerja };
+    if (!pl.spkNo) return { text: "Menunggu SPK", cls: PILL.kerja };
     return { text: "SPK terbit", cls: PILL.ok };
-  }
-  if (tabKey === "cetak" || tabKey === "finishing" || tabKey === "pond") {
-    const open = d.currentVendorStage;
-    if (pl.qcStatus === "perbaikan") return { text: "Perbaikan sesudah reject QC", cls: PILL.bad };
-    if (!open) {
-      return tabKey === "finishing"
-        ? { text: "Menunggu vendor ditentukan Koordinator Vendor", cls: PILL.tunggu }
-        : { text: "Belum ada tahap vendor berjalan", cls: PILL.tunggu };
-    }
-    if (open.status === "dikirim") return { text: "Menunggu diterima vendor", cls: PILL.tunggu };
-    if (open.status === "diterima") return { text: "Sudah diterima vendor", cls: PILL.kerja };
-    if (tabKey === "finishing") return { text: `${open.process} berjalan — Vendor ${open.vendor}`, cls: PILL.kerja };
-    return { text: "Sedang dikerjakan vendor", cls: PILL.kerja };
   }
   if (tabKey === "qc-packing") {
     if (pl.qcStatus === "reject") return { text: "Reject — menunggu keputusan Koordinator Vendor", cls: PILL.bad };
@@ -114,32 +213,20 @@ export default async function AntreanTahapPage({
   searchParams,
 }: {
   params: Promise<{ tahap: string }>;
-  searchParams: Promise<{ q?: string; vendor?: string; pesan?: string; galat?: string }>;
+  searchParams: Promise<{ q?: string; status?: string; vendor?: string; pesan?: string; galat?: string }>;
 }) {
   const { tahap } = await routeParams;
   const params = await searchParams;
   const tab = antreanTabByKey(tahap);
   if (!tab) notFound();
   if (tab.key !== tahap) redirect(tab.href);
+  const tabKey = tab.key;
+  const vendorTab = isVendorTab(tabKey) ? tabKey : null;
 
   const [user, pos] = await Promise.all([getSessionUser(), loadPos()]);
-  const details = (await Promise.all(pos.map((p) => loadPoDetail(p.id)))).filter(
+  let details = (await Promise.all(pos.map((p) => loadPoDetail(p.id)))).filter(
     (d): d is PoDetail => d !== null,
   );
-  const pisauOptions =
-    tab.key === "pond"
-      ? (await loadPisauPond()).map((x) => ({
-          id: x.id,
-          sku: x.sku,
-          name: x.name,
-          customer: x.customer,
-          vendorId: x.vendorId,
-          positionLabel: x.positionLabel,
-          condition: x.condition,
-          currentPoLabel: x.currentPo?.label ?? "",
-        }))
-      : [];
-  const pondVendors = tab.key === "pond" ? await loadPondVendors() : [];
   const users = db
     ? (await db.select().from(schema.users).orderBy(asc(schema.users.name))).map((u) => ({
         name: u.name,
@@ -153,9 +240,12 @@ export default async function AntreanTahapPage({
     !!user && aktif.some((d) => d.pipelineStage === 7 && d.pipeline.qcOfficerUsername === user.username);
   const tabs = visibleAntreanTabs(user?.role ?? "", isQcOfficer);
   const bolehLihat = tabs.some((t) => t.key === tab.key);
+  const koordinator =
+    !!user && (isFullAccessRole(user.role) || user.role === "Koordinator Vendor");
 
   const q = (params.q ?? "").trim().toLowerCase();
-  const vendor = (params.vendor ?? "").trim();
+  const statusFilter = (params.status ?? "").trim();
+  const vendorFilter = (params.vendor ?? "").trim();
   const today = todayIso();
 
   // Menunggu Bahan hanya PO bahannya belum ada (BOM kosong / stok
@@ -176,11 +266,108 @@ export default async function AntreanTahapPage({
           return !!c && isMenungguBahan(c);
         })
       : aktif.filter((d) => tab.stages.includes(d.pipelineStage));
-  const vendorOptions = [...new Set(kartu.map((d) => d.currentVendor).filter(Boolean))].sort();
-  if (vendor) kartu = kartu.filter((d) => d.currentVendor === vendor);
+
+  // Tahap terencana (belum_vendor) dipastikan ada untuk baris sub-menu
+  // vendor, lalu detail baris itu dibaca ulang supaya tahap berjalan,
+  // chip kepingan, dan perlengkapannya tampil apa adanya.
+  if (vendorTab && kartu.length > 0) {
+    try {
+      await Promise.all(kartu.map((d) => ensurePlannedStages(d.id)));
+      const segar = await Promise.all(kartu.map((d) => loadPoDetail(d.id)));
+      const perId = new Map(segar.filter((d): d is PoDetail => d !== null).map((d) => [d.id, d]));
+      details = details.map((d) => perId.get(d.id) ?? d);
+      kartu = kartu.map((d) => perId.get(d.id) ?? d);
+    } catch (err) {
+      console.error("ensurePlannedStages antrean gagal", err);
+    }
+  }
+
+  // Pilihan vendor per proses (hanya yang bisa proses itu, ★ paling
+  // atas) untuk proses tahap baris ini + master finishing (tambah proses).
+  const vendorOptionsByProcess: Record<string, VendorOption[]> = {};
+  let finishingProcesses: { name: string; vendors: VendorOption[] }[] = [];
+  if (vendorTab) {
+    const prosesPerlu = new Set<string>();
+    for (const d of kartu) {
+      for (const s of relevantStages(stagesLite(d), vendorTab)) prosesPerlu.add(s.process);
+    }
+    if (vendorTab === "finishing") {
+      const master = (await loadProcesses()).filter(
+        (p) => p.active && !isCetakProcess(p.name) && !isPondProcess(p.name),
+      );
+      for (const p of master) prosesPerlu.add(p.name);
+      finishingProcesses = master.map((p) => ({ name: p.name, vendors: [] }));
+    }
+    await Promise.all(
+      [...prosesPerlu].map(async (proses) => {
+        try {
+          vendorOptionsByProcess[proses] = await loadVendorOptions(proses);
+        } catch (err) {
+          console.error(`loadVendorOptions ${proses} gagal`, err);
+          vendorOptionsByProcess[proses] = [];
+        }
+      }),
+    );
+    finishingProcesses = finishingProcesses.map((p) => ({
+      name: p.name,
+      vendors: vendorOptionsByProcess[p.name] ?? [],
+    }));
+  }
+
+  // Perlengkapan sesuai tab: Cetak klise/film/plat, Pond Pisau Pond.
+  let equipmentOptions: EquipmentOption[] = [];
+  if (vendorTab === "cetak" || vendorTab === "pond") {
+    equipmentOptions = (await loadPisauPond())
+      .map((x) => ({
+        id: x.id,
+        sku: x.sku,
+        jenis: (x as { jenis?: string }).jenis?.trim() || "Pisau Pond",
+        name: x.name,
+        customer: x.customer,
+        vendorId: x.vendorId,
+        positionLabel: x.positionLabel,
+        condition: x.condition,
+      }))
+      .filter((x) =>
+        vendorTab === "pond"
+          ? /pisau/i.test(x.jenis)
+          : /klise|film|plat/i.test(x.jenis),
+      );
+  }
+
+  const berjalanOf = (d: PoDetail) =>
+    vendorTab ? runningStage(stagesLite(d), vendorTab) : null;
+  const vendorOptions = [
+    ...new Set(kartu.map((d) => berjalanOf(d)?.vendor ?? "").filter(Boolean)),
+  ].sort();
+  const adaBelumVendor = kartu.some((d) => berjalanOf(d)?.status === "belum_vendor");
+
+  if (vendorTab && statusFilter) {
+    kartu = kartu.filter((d) => {
+      const s = berjalanOf(d);
+      if (statusFilter === "kendala") return !!s?.kendala;
+      return s?.status === statusFilter;
+    });
+  }
+  if (vendorTab && vendorFilter) {
+    kartu = kartu.filter((d) => {
+      const s = berjalanOf(d);
+      return vendorFilter === "__belum__" ? !s?.vendor : s?.vendor === vendorFilter;
+    });
+  }
   if (q) {
     kartu = kartu.filter((d) =>
-      [d.id, d.kledoNo, d.customer, d.product, d.currentVendor, d.spkNo].join(" ").toLowerCase().includes(q),
+      [
+        d.id,
+        d.kledoNo,
+        d.customer,
+        d.product,
+        d.spkNo,
+        ...stagesLite(d).flatMap((s) => [s.process, s.vendor, s.kendala]),
+      ]
+        .join(" ")
+        .toLowerCase()
+        .includes(q),
     );
   }
   kartu = [...kartu].sort((a, b) => {
@@ -193,28 +380,251 @@ export default async function AntreanTahapPage({
     return (a.dueDate || "9999-12-31").localeCompare(b.dueDate || "9999-12-31");
   });
 
-  const info = TAHAP_INFO[tab.key] ?? { head: tab.label, desc: `Di tangan ${tab.owner}.` };
+  const info = TAHAP_INFO[tab.key] ?? {
+    head: tab.label,
+    pageDesc: `Di tangan ${tab.owner}.`,
+    cardDesc: null,
+  };
+  const kolomTengah =
+    tab.key === "menunggu-bahan"
+      ? "Bahan BOM yang kurang"
+      : tab.key === "desain"
+        ? "Desain / SPK"
+        : tab.key === "cetak"
+          ? "Vendor Cetak"
+          : tab.key === "finishing"
+            ? "Kepingan Proses Finishing"
+            : tab.key === "pond"
+              ? "Vendor Pond"
+              : tab.key === "qc-packing"
+                ? "Petugas QC"
+                : "Surat Jalan";
+
+  /** Sel tengah tabel persis pratinjau per sub-menu. */
+  function selTengah(d: PoDetail): ReactNode {
+    const pl = d.pipeline;
+    if (tabKey === "menunggu-bahan") {
+      const bom = bomChecks.get(d.id);
+      if (d.bomItems.length === 0)
+        return (
+          <>
+            <strong>BOM belum diisi</strong> — menunggu Purchasing input BOM di menu BOM dan Stock
+          </>
+        );
+      if (bom && bom.lines.length > 0)
+        return (
+          <ul className="space-y-0.5">
+            {bom.lines.map((l) => (
+              <li key={l.item.id}>
+                <strong>{l.item.material}</strong> — kebutuhan {l.item.qty.toLocaleString("id-ID")}{" "}
+                {l.item.unit}, stok {l.totalStock.toLocaleString("id-ID")} {l.item.unit}
+                {l.reservedBefore > 0
+                  ? `, bebas ${Math.max(l.free, 0).toLocaleString("id-ID")} ${l.item.unit}`
+                  : ""}
+                {l.item.deductedQty > 0
+                  ? `, sudah terpotong ${l.item.deductedQty.toLocaleString("id-ID")} ${l.item.unit}`
+                  : ""}
+                ,{" "}
+                {l.short > 0 ? (
+                  <strong className="text-[#dc2626]">
+                    kurang {l.short.toLocaleString("id-ID")} {l.item.unit}
+                  </strong>
+                ) : (
+                  <strong className="text-[#15803d]">cukup</strong>
+                )}
+              </li>
+            ))}
+          </ul>
+        );
+      return d.bomItems
+        .map((b) => `${b.material} — kebutuhan ${b.qty.toLocaleString("id-ID")} ${b.unit}`)
+        .join(" • ");
+    }
+    if (tabKey === "desain") {
+      const gambar = gambarOf(d);
+      const labelGambar = gambar ? (
+        <>
+          {" "}
+          • <strong>Gambar kerja v{gambar.version} terlampir</strong> ({gambar.filename})
+        </>
+      ) : null;
+      if (!pl.designAccCustomerAt && !pl.designAccPrintAt)
+        return (
+          <>
+            Desain dibuat Desain — menunggu ACC pelanggan &amp; percetakan{labelGambar}
+          </>
+        );
+      if (!pl.designAccPrintAt)
+        return (
+          <>
+            ACC pelanggan ✓ — menunggu ACC percetakan{labelGambar}
+          </>
+        );
+      if (!pl.designAccCustomerAt)
+        return (
+          <>
+            ACC percetakan ✓ — menunggu ACC pelanggan{labelGambar}
+          </>
+        );
+      return (
+        <>
+          Desain sudah ACC
+          {gambar ? labelGambar : " • gambar kerja belum diunggah"} —{" "}
+          {pl.spkNo ? `SPK ${pl.spkNo} terbit` : "SPK belum diterbitkan Admin SPK"}
+        </>
+      );
+    }
+    if (vendorTab === "finishing") {
+      const kepingan = relevantStages(stagesLite(d), "finishing");
+      const berjalan = runningStage(stagesLite(d), "finishing");
+      if (kepingan.length === 0) return "Kepingan finishing belum ditentukan sejak Input PO.";
+      return (
+        <span className="flex flex-wrap items-center gap-1.5">
+          {kepingan.map((s, i) => {
+            const selesai = s.status === "selesai" || s.status === "lanjut";
+            const sekarang = berjalan?.id === s.id;
+            return (
+              <span key={s.id} className="inline-flex items-center gap-1.5">
+                {i > 0 && <span className="text-slate-300">→</span>}
+                <span
+                  className={`rounded-full border-[1.5px] px-2.5 py-[3px] text-[11.5px] leading-snug font-bold break-words ${
+                    selesai
+                      ? "border-[#16a34a] bg-[#f0fdf4] text-[#15803d]"
+                      : sekarang
+                        ? "border-[#ea580c] bg-[#fff7ed] text-[#c2410c] shadow-[0_0_0_3px_rgba(249,115,22,0.18)]"
+                        : "border-slate-300 bg-slate-50 text-slate-400"
+                  }`}
+                >
+                  {selesai ? "✓ " : ""}
+                  {s.process} • Vendor <strong>{s.vendor || "belum ditentukan"}</strong>
+                </span>
+              </span>
+            );
+          })}
+        </span>
+      );
+    }
+    if (vendorTab) {
+      const s = berjalanOf(d);
+      const namaTahap = vendorTab === "cetak" ? "cetak" : "pond";
+      if (!s || s.status === "belum_vendor" || !s.vendor)
+        return (
+          <>
+            Vendor {namaTahap} <strong>belum ditentukan</strong>{" "}
+            {vendorTab === "cetak" ? "Koordinator Vendor" : "• perlengkapan pond belum dipilih"}
+            {d.spkNo ? ` • ${d.spkNo}` : ""}
+          </>
+        );
+      const starred = (vendorOptionsByProcess[s.process] ?? []).some(
+        (v) => v.id === s.vendorId && v.starred,
+      );
+      return (
+        <>
+          Vendor <strong>{s.vendor}</strong>
+          {starred ? " ★" : ""}
+          {s.equipment.length > 0 ? (
+            <>
+              {" "}
+              • {vendorTab === "pond" ? "Perlengkapan pond" : "Perlengkapan"}:{" "}
+              {s.equipment.map((e, i) => (
+                <span key={e.id}>
+                  {i > 0 && " + "}
+                  {e.jenis} <strong>{e.sku}</strong> ({e.status === "sudah" ? e.toLabel : `${e.fromLabel} — perlu dikirim`})
+                </span>
+              ))}
+            </>
+          ) : vendorTab === "pond" ? (
+            <> • perlengkapan pond (pisau pond) belum dipilih (tidak wajib)</>
+          ) : null}
+          {d.spkNo ? ` • ${d.spkNo}` : ""}
+          {s.equipment.length > 0 && (
+            <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
+              {s.equipment.map((e) =>
+                e.status === "menunggu" ? (
+                  <span key={e.id} className="inline-flex flex-wrap items-center gap-1.5">
+                    <span className="rounded-full bg-[#ffedd5] px-2 py-0.5 text-[11px] font-bold text-[#c2410c]">
+                      Menunggu perlengkapan {e.jenis} {e.sku} dari {e.fromLabel} → {e.toLabel}
+                    </span>
+                    {koordinator && (
+                      <SudahSampaiButton stageEquipmentId={e.id} label={`${e.jenis} ${e.sku}`} />
+                    )}
+                  </span>
+                ) : (
+                  <span
+                    key={e.id}
+                    className="rounded-full bg-[#dcfce7] px-2 py-0.5 text-[11px] font-bold text-[#15803d]"
+                  >
+                    {e.jenis} {e.sku} — Sudah di {e.toLabel}
+                  </span>
+                ),
+              )}
+            </span>
+          )}
+        </>
+      );
+    }
+    if (tabKey === "qc-packing") {
+      return (
+        <>
+          Petugas QC <strong>{d.qcOfficerName || pl.qcOfficerName || "Koordinator Vendor"}</strong>{" "}
+          (ditunjuk per PO)
+          {pl.qcStatus === "reject" && pl.qcReason ? ` • reject: ${pl.qcReason}` : ""}
+          {pl.qcStatus === "lolos"
+            ? ` • lolos ${pl.qcPassQty.toLocaleString("id-ID")} ${d.unit}${pl.qcRejectQty ? `, reject ${pl.qcRejectQty.toLocaleString("id-ID")}` : ""}`
+            : ""}
+        </>
+      );
+    }
+    // pengiriman
+    return (
+      <>
+        {pl.deliveryNoteNo ? (
+          <>
+            Surat jalan <strong>{pl.deliveryNoteNo}</strong>
+            {pl.deliveryNoteAt ? ` • terbit ${formatDate(pl.deliveryNoteAt)}` : ""}
+          </>
+        ) : (
+          "Surat jalan belum dibuat — dibuat dari OperationKu saat siap kirim"
+        )}
+        {d.shipDate ? ` • kirim ${formatDate(d.shipDate)}` : ""}
+        {pl.packingStatus === "terkirim" ? " • terkirim, menunggu bukti terima" : ""}
+      </>
+    );
+  }
 
   return (
     <div>
       <div className={stickyTopCls}>
         <div className="mb-2">
           <h1 className="text-xl font-bold tracking-tight text-slate-900">Antrean Produksi — {tab.label}</h1>
-          <p className="mt-0.5 max-w-2xl text-xs leading-relaxed text-slate-600">{info.desc}</p>
+          <p className="mt-0.5 max-w-2xl text-xs leading-relaxed text-slate-600">{info.pageDesc}</p>
         </div>
         <form method="get" className={filterBarCls}>
           <Field label="Cari">
             <AutoSearchInput name="q" defaultValue={params.q ?? ""} placeholder="Cari SO, PO, pelanggan, produk…" className={inputCls} />
           </Field>
-          {(tab.key === "cetak" || tab.key === "finishing" || tab.key === "pond") && (
-            <Field label="Vendor">
-              <AutoSelect name="vendor" defaultValue={vendor} className={inputCls}>
-                <option value="">Semua vendor</option>
-                {vendorOptions.map((v) => (
-                  <option key={v} value={v}>{v}</option>
-                ))}
-              </AutoSelect>
-            </Field>
+          {vendorTab && (
+            <>
+              <Field label="Status">
+                <AutoSelect name="status" defaultValue={statusFilter} className={inputCls}>
+                  <option value="">Semua status</option>
+                  <option value="belum_vendor">Menunggu penentuan vendor</option>
+                  <option value="dikirim">Menunggu diterima vendor</option>
+                  <option value="diterima">Diterima vendor</option>
+                  <option value="dikerjakan">Sedang dikerjakan</option>
+                  <option value="kendala">Ada kendala</option>
+                </AutoSelect>
+              </Field>
+              <Field label="Vendor">
+                <AutoSelect name="vendor" defaultValue={vendorFilter} className={inputCls}>
+                  <option value="">Semua vendor</option>
+                  {adaBelumVendor && <option value="__belum__">Belum ditentukan</option>}
+                  {vendorOptions.map((v) => (
+                    <option key={v} value={v}>{v}</option>
+                  ))}
+                </AutoSelect>
+              </Field>
+            </>
           )}
           <Link href={tab.href} className={resetBtnCls}>Reset</Link>
           <span className="self-center text-xs font-semibold text-blue-800">{kartu.length} PO</span>
@@ -253,137 +663,143 @@ export default async function AntreanTahapPage({
         </Card>
       ) : (
         <Card>
-          <CardHeader
-            title={info.head}
-            sub={`${kartu.length} PO • urut prioritas: terlambat & paling lama menunggu di atas • selesai di sini, PO pindah ke sub-menu berikutnya`}
-            color="orange"
-          />
+          <CardHeader title={info.head} color="orange" />
           <CardBody>
-            {tab.key === "menunggu-bahan" && (
-              <p className="mb-3 text-xs leading-relaxed text-slate-600">
-                Sub-menu ini hanya untuk <strong>PO yang bahannya belum ada</strong>: BOM belum diisi, stok kurang,
-                sudah ACC bahan menyusul, atau dipesan menunggu datang. PO yang stoknya sudah cukup tetapi belum ACC
-                tetap di <strong>Bill Of Material</strong> menunggu ACC Purchasing — tidak tampil di sini. Konfirmasi
-                bahan dan <strong>ACC naik ke Desain</strong> dilakukan di menu <strong>BOM dan Stock</strong> — di
-                sini <strong>tidak ada tombol ACC</strong>. Sesudah bahan datang sampai cukup, PO hilang dari sub-menu
-                ini.
-              </p>
+            {info.cardDesc && (
+              <p className="mb-2 text-xs leading-relaxed text-slate-600">{info.cardDesc}</p>
             )}
             {kartu.length === 0 ? (
-              <Empty text={`Tidak ada PO menunggu di tahapan ${tab.label}${q || vendor ? " sesuai saringan" : ""}.`} />
+              <Empty
+                text={
+                  tab.key === "menunggu-bahan"
+                    ? `Tidak ada PO menunggu bahan${q ? " sesuai saringan" : ""}.`
+                    : `Tidak ada PO di tahapan ${tab.label}${q || statusFilter || vendorFilter ? " sesuai saringan" : ""}.`
+                }
+              />
             ) : (
-              <div className="space-y-3">
-                {kartu.map((d) => {
-                  const terlambat = !!d.dueDate && d.dueDate < today;
-                  const soUtama = d.kledoNo && d.kledoNo !== d.id ? d.kledoNo : d.id;
-                  return (
-                    <article
-                      key={d.id}
-                      className={`rounded-xl border p-3 ${terlambat ? "border-red-300 bg-red-50/50" : "border-slate-200 bg-slate-50"}`}
-                    >
-                      <div className="flex flex-wrap items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <Link href={`/po/${encodeURIComponent(d.id)}`} className="text-base font-bold text-blue-800 hover:underline">
-                            {soUtama}
-                          </Link>
-                          {d.kledoNo && d.kledoNo !== d.id && <span className="ml-2 text-xs text-slate-500">PO: {d.id}</span>}
-                          {d.spkNo && <span className="ml-2 text-xs text-slate-500">{d.spkNo}</span>}
-                          <p className="mt-0.5 text-sm text-slate-800">
-                            <strong>{d.product}</strong> • {d.customer} • {d.qty.toLocaleString("id-ID")} {d.unit}
-                          </p>
-                          <p className="mt-0.5 text-xs text-slate-600">
-                            {d.currentVendor && d.pipelineStage >= 4 && d.pipelineStage <= 6 ? (
-                              <>Vendor <strong>{d.currentVendor}</strong> • </>
-                            ) : null}
-                            {d.queue ? <>{d.queue.action} • </> : null}
-                            {d.agingDays !== null && d.agingDays > 0
-                              ? `sudah ${d.agingDays} hari di tahapan ini`
-                              : "masuk tahapan ini hari ini"}
-                            {d.dueDate ? ` • harus selesai ${formatDate(d.dueDate)}` : ""}
-                          </p>
-                        </div>
-                        <span className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
-                          {(() => {
-                            const pill = statusPill(d, tab.key, bomChecks.get(d.id));
-                            return (
-                              <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${pill.cls}`}>
-                                {tab.key === "menunggu-bahan" ? `Status Purchasing: ${pill.text}` : pill.text}
+              <div className="overflow-x-auto">
+                <table className="w-full border-collapse text-[12.5px] text-slate-800">
+                  <thead>
+                    <tr>
+                      <th className={thCls}>PO</th>
+                      <th className={thCls}>Produk</th>
+                      <th className={thCls}>{kolomTengah}</th>
+                      <th className={thCls}>
+                        {tab.key === "menunggu-bahan" ? "Status Purchasing" : "Status"}
+                      </th>
+                      <th className={thCls}>
+                        {tab.key === "menunggu-bahan" ? "Petugas" : "Aksi"}
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {kartu.map((d) => {
+                      const terlambat = !!d.dueDate && d.dueDate < today;
+                      const soUtama = d.kledoNo && d.kledoNo !== d.id ? d.kledoNo : d.id;
+                      const berjalan = berjalanOf(d);
+                      const pill: Pill = vendorTab
+                        ? {
+                            text:
+                              d.pipeline.qcStatus === "perbaikan"
+                                ? "Perbaikan sesudah reject QC"
+                                : stageStatusText(vendorTab, berjalan),
+                            cls:
+                              d.pipeline.qcStatus === "perbaikan"
+                                ? PILL.bad
+                                : stageStatusCls(berjalan),
+                          }
+                        : statusPill(d, tab.key, bomChecks.get(d.id));
+                      return (
+                        <tr key={d.id} className={terlambat ? "bg-red-50/60" : undefined}>
+                          <td className={tdCls}>
+                            <Link
+                              href={`/po/${encodeURIComponent(d.id)}`}
+                              className="font-bold text-[#1d4ed8] hover:underline"
+                            >
+                              {soUtama}
+                            </Link>
+                            {d.kledoNo && d.kledoNo !== d.id && (
+                              <>
+                                <br />
+                                <small className="text-slate-500">PO: {d.id}</small>
+                              </>
+                            )}
+                            {terlambat && (
+                              <>
+                                <br />
+                                <span className="rounded-full bg-red-600 px-2 py-0.5 text-[11px] font-bold text-white">
+                                  Terlambat
+                                </span>
+                              </>
+                            )}
+                            <br />
+                            <small className="text-slate-500">
+                              {d.agingDays !== null && d.agingDays > 0
+                                ? `sudah ${d.agingDays} hari di tahapan ini`
+                                : "masuk tahapan ini hari ini"}
+                              {d.dueDate ? ` • harus selesai ${formatDate(d.dueDate)}` : ""}
+                            </small>
+                          </td>
+                          <td className={tdCls}>
+                            <strong>{d.product}</strong>
+                            <br />
+                            <small className="text-slate-500">
+                              {d.qty.toLocaleString("id-ID")} {d.unit} • {d.customer}
+                            </small>
+                          </td>
+                          <td className={tdCls}>{selTengah(d)}</td>
+                          <td className={tdCls}>
+                            <span
+                              className={`inline-block rounded-full px-2.5 py-[3px] text-xs font-bold ${pill.cls}`}
+                            >
+                              {pill.text}
+                            </span>
+                            {berjalan?.kendala && (
+                              <span className="mt-1.5 block">
+                                <span className="inline-block rounded-full bg-[#fee2e2] px-2.5 py-[3px] text-xs font-bold text-[#b91c1c]">
+                                  Kendala: {berjalan.kendala}
+                                  {berjalan.kendalaEta
+                                    ? ` • perkiraan selesai ${formatDate(berjalan.kendalaEta)}`
+                                    : ""}
+                                </span>
                               </span>
-                            );
-                          })()}
-                          {terlambat && (
-                            <span className="rounded-full bg-red-600 px-2 py-0.5 text-[11px] font-bold text-white">Terlambat</span>
-                          )}
-                        </span>
-                      </div>
-                      {tab.key === "menunggu-bahan" &&
-                        (() => {
-                          const bom = bomChecks.get(d.id);
-                          return (
-                            <div className="mt-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs leading-relaxed text-slate-700">
-                              {d.bomItems.length === 0 ? (
-                                <p>
-                                  <strong>BOM belum diisi</strong> — menunggu Purchasing input BOM di menu BOM dan Stock.
-                                </p>
-                              ) : bom && bom.lines.length > 0 ? (
-                                <ul className="space-y-0.5">
-                                  {bom.lines.map((l) => (
-                                    <li key={l.item.id}>
-                                      <strong>{l.item.material}</strong> — kebutuhan{" "}
-                                      {l.item.qty.toLocaleString("id-ID")} {l.item.unit}, stok{" "}
-                                      {l.totalStock.toLocaleString("id-ID")} {l.item.unit}
-                                      {l.reservedBefore > 0
-                                        ? `, bebas ${Math.max(l.free, 0).toLocaleString("id-ID")} ${l.item.unit}`
-                                        : ""}
-                                      {l.item.deductedQty > 0
-                                        ? `, sudah terpotong ${l.item.deductedQty.toLocaleString("id-ID")} ${l.item.unit}`
-                                        : ""}
-                                      ,{" "}
-                                      {l.short > 0 ? (
-                                        <strong className="text-[#dc2626]">
-                                          kurang {l.short.toLocaleString("id-ID")} {l.item.unit}
-                                        </strong>
-                                      ) : (
-                                        <strong className="text-[#15803d]">cukup</strong>
-                                      )}
-                                    </li>
-                                  ))}
-                                </ul>
-                              ) : (
-                                <p>
-                                  {d.bomItems
-                                    .map((b) => `${b.material} — kebutuhan ${b.qty.toLocaleString("id-ID")} ${b.unit}`)
-                                    .join(" • ")}
-                                </p>
-                              )}
-                            </div>
-                          );
-                        })()}
-                      <div className="mt-2 max-w-xl">
-                        <PipelineMarker
-                          stage={d.pipelineStage}
-                          holder={d.pipelineHolder}
-                          vendor={d.currentVendor}
-                          finishingChips={d.finishingChips}
-                          selectedStages={d.selectedStages}
-                        />
-                      </div>
-                      <p className="mt-1 text-xs text-slate-500">
-                        Tahapan{" "}
-                        {d.pipelineStage <= 2 && d.selectedStages.includes(2)
-                          ? "PO & Cek Bahan"
-                          : stageLabel(d.pipelineStage)}{" "}
-                        • titik {pipelinePoint(d.pipelineStage, d.selectedStages).index} dari{" "}
-                        {pipelinePoint(d.pipelineStage, d.selectedStages).total} tahapan yang dilalui • {d.doneCount}/
-                        {d.stageCount} tahap vendor selesai
-                      </p>
-                      <div className="mt-2.5 border-t border-slate-200 pt-2.5">
-                        <AntreanActions detail={d} tabKey={tab.key} user={user} users={users} pisauOptions={pisauOptions} pondVendors={pondVendors} />
-                      </div>
-                    </article>
-                  );
-                })}
+                            )}
+                          </td>
+                          <td className={tdCls}>
+                            {tab.key === "menunggu-bahan" ? (
+                              <>
+                                Purchasing
+                                <span className="mt-1 block">
+                                  <AntreanActions detail={d} tabKey={tab.key} user={user} users={users} />
+                                </span>
+                              </>
+                            ) : (
+                              <AntreanActions
+                                detail={d}
+                                tabKey={tab.key}
+                                user={user}
+                                users={users}
+                                stages={stagesLite(d)}
+                                gambar={gambarOf(d)}
+                                vendorOptionsByProcess={vendorOptionsByProcess}
+                                equipmentOptions={equipmentOptions}
+                                finishingProcesses={finishingProcesses}
+                              />
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
               </div>
+            )}
+            {tab.key === "menunggu-bahan" && kartu.length > 0 && (
+              <p className="mt-2 text-xs leading-relaxed text-slate-600">
+                Pesan bahan dan ACC bisa jalan bersamaan asal BOM terisi — PO bisa naik ke Desain
+                dengan badge <strong>Sudah ACC, bahan menyusul</strong>, dan{" "}
+                <strong>Bahan Masuk</strong> di BOM dan Stock menutup kekurangan sampai stok cukup.
+              </p>
             )}
           </CardBody>
         </Card>

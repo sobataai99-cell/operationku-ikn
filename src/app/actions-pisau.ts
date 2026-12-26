@@ -54,8 +54,12 @@ async function vendorName(id: number | null): Promise<string> {
   return rows[0] ? `Di Vendor ${rows[0].name}` : "Di Vendor";
 }
 
-/** Tujuan posisi harus Gudang atau vendor pond terdaftar. */
-async function checkPondVendor(vendorId: number | null): Promise<string | null> {
+/**
+ * Tujuan posisi harus Gudang atau vendor terdaftar. Pisau Pond hanya
+ * ke vendor Pond; perlengkapan lain (Plat/Film/Klise) boleh ke vendor
+ * mana pun yang aktif (biasanya vendor Cetak).
+ */
+async function checkPondVendor(vendorId: number | null, jenis = "Pisau Pond"): Promise<string | null> {
   if (!vendorId) return null;
   const [vends, procs, links] = await Promise.all([
     db!.select().from(schema.vendors).where(eq(schema.vendors.id, vendorId)).limit(1),
@@ -63,6 +67,7 @@ async function checkPondVendor(vendorId: number | null): Promise<string | null> 
     db!.select().from(schema.vendorProcesses).where(eq(schema.vendorProcesses.vendorId, vendorId)),
   ]);
   if (!vends[0] || !vends[0].active) return "Vendor tujuan tidak ditemukan / tidak aktif.";
+  if (jenis.trim().toLowerCase() !== "pisau pond") return null;
   const pondIds = new Set(procs.filter((p) => isPondProcess(p.name)).map((p) => p.id));
   if (!links.some((l) => pondIds.has(l.processId))) {
     return `Vendor ${vends[0].name} bukan vendor Pond — pisau pond hanya berpindah ke vendor pond atau kembali ke Gudang.`;
@@ -99,6 +104,7 @@ export async function savePisau(formData: FormData): Promise<PisauResult> {
   if ("error" in g) return g.error;
   const id = Number(formData.get("id")) || 0;
   const sku = str(formData.get("sku")).toUpperCase();
+  const jenisInput = str(formData.get("jenis"));
   const name = str(formData.get("name"));
   const customer = str(formData.get("customer"));
   const size = str(formData.get("size"));
@@ -106,16 +112,18 @@ export async function savePisau(formData: FormData): Promise<PisauResult> {
   const note = str(formData.get("note"));
   const hasPosition = formData.has("vendorId");
   const vendorId = hasPosition ? Number(formData.get("vendorId")) || null : null;
-  if (!sku) return { ok: false, error: "SKU pisau wajib diisi (mis. PP-001)." };
-  if (!name) return { ok: false, error: "Nama pisau / produk wajib diisi." };
+  if (!sku) return { ok: false, error: "SKU perlengkapan wajib diisi (mis. PP-001 / PL-004)." };
+  if (!name) return { ok: false, error: "Nama perlengkapan + spek wajib diisi." };
   if (!PISAU_CONDITIONS.some((c) => c.id === condition)) {
     return { ok: false, error: "Kondisi pisau tidak dikenal." };
   }
+  const all = await db!.select().from(schema.pisauPond);
+  const existingRow = id ? all.find((p) => p.id === id) : undefined;
+  const jenis = jenisInput || existingRow?.jenis || "Pisau Pond";
   if (hasPosition) {
-    const vendorError = await checkPondVendor(vendorId);
+    const vendorError = await checkPondVendor(vendorId, jenis);
     if (vendorError) return { ok: false, error: vendorError };
   }
-  const all = await db!.select().from(schema.pisauPond);
   if (all.some((p) => p.id !== id && p.sku.toLowerCase() === sku.toLowerCase())) {
     return { ok: false, error: `SKU ${sku} sudah dipakai pisau lain — SKU pisau harus unik.` };
   }
@@ -125,6 +133,7 @@ export async function savePisau(formData: FormData): Promise<PisauResult> {
       .insert(schema.pisauPond)
       .values({
         sku,
+        jenis,
         name,
         customer,
         size,
@@ -150,6 +159,7 @@ export async function savePisau(formData: FormData): Promise<PisauResult> {
     .update(schema.pisauPond)
     .set({
       sku,
+      jenis,
       name,
       customer,
       size,
@@ -176,8 +186,8 @@ export async function movePisau(formData: FormData): Promise<PisauResult> {
   const note = str(formData.get("note"));
   const rows = await db!.select().from(schema.pisauPond).where(eq(schema.pisauPond.id, id)).limit(1);
   const pisau = rows[0];
-  if (!pisau) return { ok: false, error: "Pisau tidak ditemukan." };
-  const vendorError = await checkPondVendor(vendorId);
+  if (!pisau) return { ok: false, error: "Perlengkapan tidak ditemukan." };
+  const vendorError = await checkPondVendor(vendorId, pisau.jenis);
   if (vendorError) return { ok: false, error: vendorError };
   if (pisau.vendorId === vendorId) {
     return { ok: false, error: `Pisau ${pisau.sku} sudah berada di ${await vendorName(vendorId)}.` };

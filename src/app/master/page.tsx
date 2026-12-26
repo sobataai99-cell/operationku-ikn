@@ -19,6 +19,12 @@ export default async function MasterPage() {
       desc: "Daftar jenis proses produksi, dari Cetak sampai Pengerajin Pisau, beserta jumlah vendor untuk tiap proses.",
       meta: "Klik satu proses untuk melihat vendornya",
     },
+    {
+      href: "/master/perlengkapan-cetak",
+      title: "Perlengkapan Cetak",
+      desc: "Master aset perlengkapan cetak milik IKN: pisau pond, klise, film, plat, dan lainnya — SKU unik, jenis, nama + ukuran/spek, kondisi. Satu data dengan BOM dan Stock › Perlengkapan Cetak.",
+      meta: "Posisi terakhir dan riwayat perpindahan dipantau di BOM dan Stock",
+    },
   ];
 
   return (

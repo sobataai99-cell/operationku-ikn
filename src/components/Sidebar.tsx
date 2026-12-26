@@ -327,7 +327,7 @@ const NAV: NavItem[] = [
   { href: "/po", label: "Pesanan (PO)", icon: "clipboard-list", module: "Pesanan (PO)" },
   // Modul matriks tetap "Bahan" — label menu BOM dan Stock (2026-12-24).
   // Sub-menu (2026-12-25): Bill Of Material (antrean konfirmasi BOM),
-  // Daftar Bahan (stok By Bahan/By Vendor), Pisau Pond (peralatan).
+  // Daftar Bahan (stok By Bahan/By Vendor), Perlengkapan Cetak (peralatan).
   {
     href: "/bahan",
     label: "BOM dan Stock",
@@ -336,7 +336,7 @@ const NAV: NavItem[] = [
     children: [
       { href: "/bahan", label: "Bill Of Material", icon: "clipboard-check" },
       { href: "/bahan/daftar", label: "Daftar Bahan", icon: "copy" },
-      { href: "/bahan/pisau-pond", label: "Pisau Pond", icon: "slice" },
+      { href: "/bahan/perlengkapan-cetak", label: "Perlengkapan Cetak", icon: "slice" },
     ],
   },
   {
@@ -377,7 +377,7 @@ const NAV: NavItem[] = [
       { href: "/master/vendor", label: "Vendor", icon: "factory" },
       { href: "/master/proses", label: "Jenis Proses", icon: "workflow" },
       { href: "/master/bahan", label: "Bahan", icon: "package" },
-      { href: "/master/pisau-pond", label: "Pisau Pond", icon: "slice" },
+      { href: "/master/perlengkapan-cetak", label: "Perlengkapan Cetak", icon: "slice" },
     ],
   },
   {

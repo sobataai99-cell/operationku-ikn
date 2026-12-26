@@ -11,7 +11,13 @@
  * -> finishing lem -> kirim.
  */
 
-export type StageStatus = "dikirim" | "diterima" | "dikerjakan" | "selesai" | "lanjut";
+export type StageStatus =
+  | "belum_vendor"
+  | "dikirim"
+  | "diterima"
+  | "dikerjakan"
+  | "selesai"
+  | "lanjut";
 export type PoStatus = "berjalan" | "selesai" | "terkirim";
 
 export type MaterialSeed = {

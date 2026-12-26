@@ -2,6 +2,7 @@ import { asc, desc } from "drizzle-orm";
 import { db } from "@/db";
 import * as schema from "@/db/schema";
 import { isPondProcess } from "./pipeline";
+import { formatDateTimeWib } from "./format";
 
 /**
  * Pelacakan Pisau Pond (Amir 2026-12-25): pisau pond milik IKN sendiri
@@ -37,6 +38,8 @@ export type PisauMoveView = {
 export type PisauView = {
   id: number;
   sku: string;
+  /** Jenis perlengkapan: Pisau Pond | Plat | Film | Klise | ... */
+  jenis: string;
   name: string;
   customer: string;
   size: string;
@@ -45,6 +48,7 @@ export type PisauView = {
   vendor: string; // "" = Gudang
   positionLabel: string; // "Gudang" | "Di Vendor X"
   positionSince: string; // ISO instant
+  positionSinceLabel: string; // tanggal + jam WIB
   note: string;
   isExample: boolean;
   /** PO yang sedang memakai pisau ini (tahap Pond masih berjalan). */
@@ -55,6 +59,41 @@ export type PisauView = {
 export type PondVendorOption = { id: number; name: string };
 
 const OPEN_STAGE = ["dikirim", "diterima", "dikerjakan"];
+
+export const PERLENGKAPAN_JENIS = ["Pisau Pond", "Plat", "Film", "Klise"] as const;
+
+export type EquipmentOption = {
+  id: number;
+  sku: string;
+  jenis: string;
+  name: string;
+  customer: string;
+  size: string;
+  condition: string;
+  vendorId: number | null;
+  positionLabel: string;
+  /** PO lain yang sedang memakai (tahap belum selesai), "" bila bebas. */
+  busyPoId: string;
+  busyPoLabel: string;
+};
+
+/** Pilihan perlengkapan cetak untuk pop-up Tentukan Vendor. */
+export async function loadEquipmentOptions(): Promise<EquipmentOption[]> {
+  const all = await loadPisauPond();
+  return all.map((x) => ({
+    id: x.id,
+    sku: x.sku,
+    jenis: x.jenis,
+    name: x.name,
+    customer: x.customer,
+    size: x.size,
+    condition: x.condition,
+    vendorId: x.vendorId,
+    positionLabel: x.positionLabel,
+    busyPoId: x.currentPo?.id ?? "",
+    busyPoLabel: x.currentPo?.label ?? "",
+  }));
+}
 
 /** Vendor yang bisa mengerjakan Pond (tujuan posisi Di Vendor). */
 export async function loadPondVendors(): Promise<PondVendorOption[]> {
@@ -76,12 +115,13 @@ export async function loadPondVendors(): Promise<PondVendorOption[]> {
 export async function loadPisauPond(): Promise<PisauView[]> {
   if (!db) return [];
   try {
-    const [rows, moves, vends, stages, pos] = await Promise.all([
+    const [rows, moves, vends, stages, pos, stageEquipment] = await Promise.all([
       db.select().from(schema.pisauPond).orderBy(asc(schema.pisauPond.sku)),
       db.select().from(schema.pisauPondMoves).orderBy(desc(schema.pisauPondMoves.id)),
       db.select().from(schema.vendors),
       db.select().from(schema.poStages),
       db.select().from(schema.pos),
+      db.select().from(schema.stageEquipment).catch(() => []),
     ]);
     const vName = (id: number | null) => (id ? (vends.find((v) => v.id === id)?.name ?? "") : "");
     const posLabel = (id: number | null) => (id ? `Di Vendor ${vName(id)}` : "Gudang");
@@ -90,12 +130,19 @@ export async function loadPisauPond(): Promise<PisauView[]> {
       return p && p.kledoNo && p.kledoNo !== p.id ? p.kledoNo : poId;
     };
     return rows.map((r) => {
-      const openStage = stages
-        .filter((s) => s.pisauPondId === r.id && OPEN_STAGE.includes(s.status))
-        .sort((a, b) => b.id - a.id)[0];
+      const openStage =
+        stages
+          .filter(
+            (s) =>
+              OPEN_STAGE.includes(s.status) &&
+              (s.pisauPondId === r.id ||
+                stageEquipment.some((e) => e.stageId === s.id && e.equipmentId === r.id)),
+          )
+          .sort((a, b) => b.id - a.id)[0];
       return {
         id: r.id,
         sku: r.sku,
+        jenis: r.jenis ?? "Pisau Pond",
         name: r.name,
         customer: r.customer,
         size: r.size,
@@ -104,6 +151,7 @@ export async function loadPisauPond(): Promise<PisauView[]> {
         vendor: vName(r.vendorId),
         positionLabel: posLabel(r.vendorId),
         positionSince: r.positionSince.toISOString(),
+        positionSinceLabel: formatDateTimeWib(r.positionSince),
         note: r.note,
         isExample: r.isExample,
         currentPo: openStage

@@ -5,9 +5,11 @@ import * as seed from "./seed-data";
 import { PROCESSES, VENDOR_PROCESS_MAP, vendorName, isStarred, uniqueVendors } from "./vendors";
 import { daysBetween, daysSince } from "./format";
 import { computeHpp, type HppResult } from "./hpp";
-import { computePipelineStage, materialReady, parseFinishingPlan, parseSelectedStages, pipelineHolder, queueOf, EMPTY_PIPELINE, isCetakProcess, isFinishingProcess, isPondProcess, type PipelineFields, type QueueInfo } from "./pipeline";
+import { computePipelineStage, materialReady, parseFinishingPlan, parseSelectedStages, pipelineHolder, queueOf, stageLabel, EMPTY_PIPELINE, isCetakProcess, isFinishingProcess, isPondProcess, type PipelineFields, type QueueInfo } from "./pipeline";
+import { ensurePlannedStages } from "./planned-stages";
 
 export const STAGE_LABEL: Record<seed.StageStatus, string> = {
+  belum_vendor: "Belum ditentukan vendor",
   dikirim: "Dikirim",
   diterima: "Diterima vendor",
   dikerjakan: "Sedang dikerjakan",
@@ -16,6 +18,7 @@ export const STAGE_LABEL: Record<seed.StageStatus, string> = {
 };
 
 export const STAGE_STYLE: Record<seed.StageStatus, string> = {
+  belum_vendor: "bg-orange-100 text-orange-900",
   dikirim: "bg-sky-200 text-sky-950",
   diterima: "bg-amber-100 text-amber-900",
   dikerjakan: "bg-violet-200 text-violet-950",
@@ -27,6 +30,34 @@ export const PO_STATUS_LABEL: Record<seed.PoStatus, string> = {
   berjalan: "Berjalan",
   selesai: "Selesai",
   terkirim: "Terkirim",
+};
+
+/** Perlengkapan cetak yang dipakai satu tahap vendor PO. */
+export type StageEquipmentView = {
+  /** Id baris stage_equipment (untuk aksi Sudah sampai). */
+  id: number;
+  equipmentId: number;
+  sku: string;
+  jenis: string;
+  name: string;
+  /** menunggu = badge Menunggu perlengkapan; sudah = sudah sampai. */
+  status: "menunggu" | "sudah";
+  /** "Gudang" | "Di Vendor X" — posisi asal sebelum ditentukan. */
+  fromLabel: string;
+  /** "Di Vendor X" — vendor tujuan tahap ini. */
+  toLabel: string;
+};
+
+/** Metadata gambar kerja satu versi (tanpa data file ke client). */
+export type GambarKerjaView = {
+  version: number;
+  filename: string;
+  mime: string;
+  size: number;
+  uploadedBy: string;
+  createdAt: string;
+  /** /po/<id>/gambar?v=<version> */
+  url: string;
 };
 
 export type StageView = {
@@ -45,6 +76,11 @@ export type StageView = {
   qtyReject: number;
   note: string;
   vendorNote: string;
+  /** Kendala di vendor + perkiraan kendala selesai (2026-12-26). */
+  kendala: string;
+  kendalaEta: string;
+  /** Perlengkapan cetak tahap ini + status menunggunya. */
+  equipment: StageEquipmentView[];
   /** Vendor tahap ini + pisau pond terpilih (tahap Pond, 2026-12-25). */
   vendorId: number | null;
   pisauPondId: number | null;
@@ -110,9 +146,22 @@ export type PoView = {
   /** Rencana kepingan finishing sejak PO (nama proses berurutan). */
   finishingPlan: string[];
   /** Kepingan Finishing: rencana sejak PO digabung tahap vendor riil. */
-  finishingChips: { process: string; vendor: string; status: string }[];
-  /** Vendor tahapan berjalan sekarang (untuk "Vendor <b>nama</b>"). */
-  currentVendorStage: { process: string; vendor: string; status: seed.StageStatus } | null;
+  finishingChips: { process: string; vendor: string; status: string; stageId?: number }[];
+  /**
+   * Tahap vendor yang sedang berjalan sesuai pipeline (Cetak/
+   * Finishing/Pond): kepingan pertama yang belum selesai urut seq,
+   * termasuk belum_vendor (vendor "" = belum ditentukan).
+   */
+  currentVendorStage: {
+    stageId: number;
+    process: string;
+    vendor: string;
+    status: seed.StageStatus;
+    equipment: StageEquipmentView[];
+  } | null;
+  /** Gambar kerja versi aktif (terbaru) + semua versi, terbaru dulu. */
+  gambar: GambarKerjaView | null;
+  gambarVersions: GambarKerjaView[];
   qcOfficerName: string;
   qcStatus: string;
   packingStatus: string;
@@ -226,7 +275,17 @@ export type ConsignmentView = {
   note: string;
 };
 
-function stageView(s: seed.StageSeed, id: number): StageView {
+type StageLike = seed.StageSeed & {
+  id?: number;
+  vendorId?: number | null;
+  pisauPondId?: number | null;
+  pisauSku?: string;
+  kendala?: string;
+  kendalaEta?: string;
+  equipment?: StageEquipmentView[];
+};
+
+function stageView(s: StageLike, id: number): StageView {
   return {
     id,
     poId: s.poId,
@@ -243,9 +302,12 @@ function stageView(s: seed.StageSeed, id: number): StageView {
     qtyReject: s.qtyReject,
     note: s.note,
     vendorNote: s.vendorNote,
-    vendorId: null,
-    pisauPondId: null,
-    pisauSku: "",
+    kendala: s.kendala ?? "",
+    kendalaEta: s.kendalaEta ?? "",
+    equipment: s.equipment ?? [],
+    vendorId: s.vendorId ?? null,
+    pisauPondId: s.pisauPondId ?? null,
+    pisauSku: s.pisauSku ?? "",
   };
 }
 
@@ -283,8 +345,9 @@ type EventLite = { stage: number; createdAt: string; actorName?: string; actorRo
  * tahap lain dari kejadian riwayat paling awal di tahap itu, atau
  * kejadian terakhir tahap sebelumnya, atau tanggal PO.
  */
-function stageSinceOf(stage: number, p: seed.PoSeed, stages: seed.StageSeed[], events: EventLite[]): string {
+function stageSinceOf(stage: number, p: seed.PoSeed, stages: StageLike[], events: EventLite[], current?: StageLike | null): string {
   if (stage === 4 || stage === 5 || stage === 6) {
+    if (current?.dateIn) return current.dateIn;
     const open = stages
       .filter((s) => s.status === "dikerjakan" || s.status === "diterima" || s.status === "dikirim")
       .map((s) => s.dateIn)
@@ -300,10 +363,35 @@ function stageSinceOf(stage: number, p: seed.PoSeed, stages: seed.StageSeed[], e
   return p.poDate;
 }
 
-function poView(p: seed.PoSeed, stages: seed.StageSeed[], pipeline?: PipelineDetail, events: EventLite[] = [], bomItems: BomItemView[] = [], purchasingStatus = "belum_dipesan", selectedStagesRaw = "", finishingPlanRaw = ""): PoView {
-  const open = stages.find((s) => s.status === "dikerjakan" || s.status === "diterima" || s.status === "dikirim");
+/**
+ * Tahap vendor yang sedang berjalan sesuai pipeline: pada tahapan
+ * Cetak (4) / Finishing (5) / Pond (6) ambil kepingan kategori itu
+ * pertama yang belum selesai urut seq — belum_vendor termasuk,
+ * vendornya "" sampai Koordinator Vendor menentukan. Di luar
+ * tahapan vendor tidak ada tahap vendor berjalan (rencana di muka
+ * tidak ditampilkan sebagai yang sedang berjalan).
+ */
+function pickCurrentVendorStage(stage: number, stages: StageLike[]): StageLike | null {
+  const pred =
+    stage === 4 ? isCetakProcess : stage === 5 ? isFinishingProcess : stage === 6 ? isPondProcess : null;
+  if (!pred) return null;
+  return (
+    [...stages]
+      .sort((a, b) => a.seq - b.seq)
+      .find((x) => pred(x.process) && x.status !== "selesai" && x.status !== "lanjut") ?? null
+  );
+}
+
+function poView(p: seed.PoSeed, stagesIn: StageLike[], pipeline?: PipelineDetail, events: EventLite[] = [], bomItems: BomItemView[] = [], purchasingStatus = "belum_dipesan", selectedStagesRaw = "", finishingPlanRaw = "", gambarVersions: GambarKerjaView[] = []): PoView {
+  const stages = [...stagesIn].sort((a, b) => a.seq - b.seq);
+  const pl = { ...(pipeline ?? seedPipeline(p)), selectedStages: selectedStagesRaw, finishingPlan: finishingPlanRaw };
+  const stage = computePipelineStage(pl, stages);
+  const current = pickCurrentVendorStage(stage, stages);
   const firstIn = stages.map((s) => s.dateIn).filter(Boolean).sort()[0] ?? "";
   const end = p.shipDate || stages.map((s) => s.dateOut).filter(Boolean).sort().pop() || "";
+  const stageSince = stage >= 9 ? "" : stageSinceOf(stage, p, stages, events, current);
+  const last = [...events].sort((a, b) => a.createdAt.localeCompare(b.createdAt)).pop();
+  const versions = [...gambarVersions].sort((a, b) => b.version - a.version);
   return {
     id: p.id,
     kledoNo: p.kledoNo,
@@ -316,63 +404,67 @@ function poView(p: seed.PoSeed, stages: seed.StageSeed[], pipeline?: PipelineDet
     shipDate: p.shipDate,
     status: p.status,
     notes: p.notes,
-    currentStage: open ? open.process : stages.length ? "Selesai" : "Belum ada tahap",
-    currentVendor: open ? open.vendor : "",
+    currentStage: current ? current.process : stageLabel(stage),
+    currentVendor: current ? current.vendor : "",
     totalDays: daysBetween(firstIn, end),
     totalReject: stages.reduce((s, x) => s + x.qtyReject, 0),
     stageCount: stages.length,
     doneCount: stages.filter((s) => s.status === "selesai" || s.status === "lanjut").length,
-    ...(() => {
-      const pl = { ...(pipeline ?? seedPipeline(p)), selectedStages: selectedStagesRaw, finishingPlan: finishingPlanRaw };
-      const stage = computePipelineStage(pl, stages);
-      const stageSince = stage >= 10 ? "" : stageSinceOf(stage, p, stages, events);
-      return {
-        pipelineStage: stage,
-        pipelineHolder: pipelineHolder(stage, pl.qcOfficerName, open ? open.vendor : ""),
-        queue: queueOf(stage, pl),
-        stageSince,
-        agingDays: stageSince ? daysSince(stageSince) : null,
-        lastLog: (() => {
-          const last = [...events].sort((a, b) => a.createdAt.localeCompare(b.createdAt)).pop();
-          return last
-            ? { actorName: last.actorName ?? "", actorRole: last.actorRole ?? "", event: last.event ?? "", createdAt: last.createdAt }
-            : null;
-        })(),
-        spkNo: pl.spkNo,
-        materialStatus: pl.materialStatus,
-        purchasingStatus,
-        bomItems,
-        bomShortages: materialReady(pl.materialStatus)
-          ? bomItems.filter((b) => b.qty > b.deductedQty).map((b) => ({ materialId: b.materialId, material: b.material, qty: b.qty - b.deductedQty, unit: b.unit }))
-          : [],
-        selectedStages: parseSelectedStages(selectedStagesRaw),
-        finishingPlan: parseFinishingPlan(finishingPlanRaw),
-        finishingChips: (() => {
-          if (!parseSelectedStages(selectedStagesRaw).includes(5)) return [];
-          const actual = stages
-            .filter((x) => isFinishingProcess(x.process))
-            .sort((a, b) => a.seq - b.seq)
-            .map((x) => ({ process: x.process, vendor: x.vendor, status: x.status as string }));
-          const plan = parseFinishingPlan(finishingPlanRaw);
-          if (plan.length === 0) return actual;
-          const pool = [...actual];
-          const chips = plan.map((proc) => {
-            const i = pool.findIndex((x) => x.process.toLowerCase() === proc.toLowerCase());
-            if (i < 0) return { process: proc, vendor: "", status: "rencana" };
-            return pool.splice(i, 1)[0];
-          });
-          return [...chips, ...pool];
-        })(),
-        currentVendorStage: open ? { process: open.process, vendor: open.vendor, status: open.status } : null,
-        qcOfficerName: pl.qcOfficerName,
-        qcStatus: pl.qcStatus,
-        packingStatus: pl.packingStatus,
-        deliveryNoteNo: pl.deliveryNoteNo,
-        invoiceStatus: pl.invoiceStatus,
-        hppValidatedAt: pl.hppValidatedAt,
-        hppValidatedBy: (pl as { hppValidatedBy?: string }).hppValidatedBy ?? "",
-      };
+    pipelineStage: stage,
+    pipelineHolder: pipelineHolder(stage, pl.qcOfficerName, current ? current.vendor : ""),
+    queue: queueOf(stage, pl),
+    stageSince,
+    agingDays: stageSince ? daysSince(stageSince) : null,
+    lastLog: last
+      ? { actorName: last.actorName ?? "", actorRole: last.actorRole ?? "", event: last.event ?? "", createdAt: last.createdAt }
+      : null,
+    spkNo: pl.spkNo,
+    materialStatus: pl.materialStatus,
+    purchasingStatus,
+    bomItems,
+    bomShortages: materialReady(pl.materialStatus)
+      ? bomItems.filter((b) => b.qty > b.deductedQty).map((b) => ({ materialId: b.materialId, material: b.material, qty: b.qty - b.deductedQty, unit: b.unit }))
+      : [],
+    selectedStages: parseSelectedStages(selectedStagesRaw),
+    finishingPlan: parseFinishingPlan(finishingPlanRaw),
+    finishingChips: (() => {
+      if (!parseSelectedStages(selectedStagesRaw).includes(5)) return [];
+      const actual = stages
+        .filter((x) => isFinishingProcess(x.process))
+        .map((x) => ({
+          process: x.process,
+          vendor: x.vendor,
+          status: x.status as string,
+          ...(x.id ? { stageId: x.id } : {}),
+        }));
+      const plan = parseFinishingPlan(finishingPlanRaw);
+      if (plan.length === 0) return actual;
+      const pool = [...actual];
+      const chips = plan.map((proc) => {
+        const i = pool.findIndex((x) => x.process.toLowerCase() === proc.toLowerCase());
+        if (i < 0) return { process: proc, vendor: "", status: "rencana" };
+        return pool.splice(i, 1)[0];
+      });
+      return [...chips, ...pool];
     })(),
+    currentVendorStage: current
+      ? {
+          stageId: current.id ?? 0,
+          process: current.process,
+          vendor: current.vendor,
+          status: current.status,
+          equipment: current.equipment ?? [],
+        }
+      : null,
+    gambar: versions[0] ?? null,
+    gambarVersions: versions,
+    qcOfficerName: pl.qcOfficerName,
+    qcStatus: pl.qcStatus,
+    packingStatus: pl.packingStatus,
+    deliveryNoteNo: pl.deliveryNoteNo,
+    invoiceStatus: pl.invoiceStatus,
+    hppValidatedAt: pl.hppValidatedAt,
+    hppValidatedBy: (pl as { hppValidatedBy?: string }).hppValidatedBy ?? "",
   };
 }
 
@@ -487,6 +579,90 @@ function pipelineOfRow(r: typeof schema.pos.$inferSelect): PipelineDetail {
   };
 }
 
+type VendorLite = { id: number; name: string };
+type EquipmentLite = { id: number; sku: string; jenis: string; name: string };
+
+/** Peta stageId -> perlengkapan tahap itu (badge menunggu/sudah). */
+async function loadEquipmentByStage(
+  vends: VendorLite[],
+  poId?: string,
+): Promise<Map<number, StageEquipmentView[]>> {
+  const out = new Map<number, StageEquipmentView[]>();
+  if (!db) return out;
+  try {
+    const [rows, equipment] = await Promise.all([
+      poId
+        ? db.select().from(schema.stageEquipment).where(eq(schema.stageEquipment.poId, poId)).orderBy(asc(schema.stageEquipment.id))
+        : db.select().from(schema.stageEquipment).orderBy(asc(schema.stageEquipment.id)),
+      db.select({
+        id: schema.pisauPond.id,
+        sku: schema.pisauPond.sku,
+        jenis: schema.pisauPond.jenis,
+        name: schema.pisauPond.name,
+      }).from(schema.pisauPond),
+    ]);
+    const label = (vendorId: number | null) =>
+      vendorId ? `Di Vendor ${vends.find((v) => v.id === vendorId)?.name ?? ""}`.trim() : "Gudang";
+    for (const r of rows) {
+      const eqp: EquipmentLite | undefined = equipment.find((x) => x.id === r.equipmentId);
+      const view: StageEquipmentView = {
+        id: r.id,
+        equipmentId: r.equipmentId,
+        sku: eqp?.sku ?? "",
+        jenis: eqp?.jenis ?? "Pisau Pond",
+        name: eqp?.name ?? "",
+        status: r.status === "sudah" ? "sudah" : "menunggu",
+        fromLabel: label(r.fromVendorId),
+        toLabel: label(r.toVendorId),
+      };
+      const arr = out.get(r.stageId) ?? [];
+      arr.push(view);
+      out.set(r.stageId, arr);
+    }
+  } catch {
+    // Tabel perlengkapan belum termigrasi — tampil tanpa badge.
+  }
+  return out;
+}
+
+/** Metadata gambar kerja per PO (data_base64 tidak ikut ke client). */
+async function loadGambarByPo(poId?: string): Promise<Map<string, GambarKerjaView[]>> {
+  const out = new Map<string, GambarKerjaView[]>();
+  if (!db) return out;
+  try {
+    const cols = {
+      poId: schema.gambarKerja.poId,
+      version: schema.gambarKerja.version,
+      filename: schema.gambarKerja.filename,
+      mime: schema.gambarKerja.mime,
+      size: schema.gambarKerja.size,
+      uploadedBy: schema.gambarKerja.uploadedBy,
+      createdAt: schema.gambarKerja.createdAt,
+    };
+    const rows = poId
+      ? await db.select(cols).from(schema.gambarKerja).where(eq(schema.gambarKerja.poId, poId))
+      : await db.select(cols).from(schema.gambarKerja);
+    for (const r of rows) {
+      const view: GambarKerjaView = {
+        version: r.version,
+        filename: r.filename,
+        mime: r.mime,
+        size: r.size,
+        uploadedBy: r.uploadedBy,
+        createdAt: r.createdAt.toISOString(),
+        url: `/po/${encodeURIComponent(r.poId)}/gambar?v=${r.version}`,
+      };
+      const arr = out.get(r.poId) ?? [];
+      arr.push(view);
+      out.set(r.poId, arr);
+    }
+    for (const arr of out.values()) arr.sort((a, b) => b.version - a.version);
+  } catch {
+    // Tabel gambar belum termigrasi — tampil tanpa gambar.
+  }
+  return out;
+}
+
 export async function loadPos(): Promise<PoView[]> {
   if (db) {
     try {
@@ -500,7 +676,11 @@ export async function loadPos(): Promise<PoView[]> {
         db.select().from(schema.materials),
       ]);
       const pName = (id: number) => procs.find((p) => p.id === id)?.name ?? "";
-      const vName = (id: number) => vends.find((v) => v.id === id)?.name ?? "";
+      const vName = (id: number | null) => vends.find((v) => v.id === id)?.name ?? "";
+      const [equipmentByStage, gambarByPo] = await Promise.all([
+        loadEquipmentByStage(vends),
+        loadGambarByPo(),
+      ]);
       return rows.map((r) =>
         poView(
           {
@@ -519,10 +699,12 @@ export async function loadPos(): Promise<PoView[]> {
           stages
             .filter((s) => s.poId === r.id)
             .map((s) => ({
+              id: s.id,
               poId: s.poId,
               seq: s.seq,
               process: pName(s.processId),
               vendor: vName(s.vendorId),
+              vendorId: s.vendorId,
               status: s.status as seed.StageStatus,
               dateIn: s.dateIn,
               dateOut: s.dateOut,
@@ -531,6 +713,9 @@ export async function loadPos(): Promise<PoView[]> {
               qtyReject: s.qtyReject,
               note: s.note,
               vendorNote: s.vendorNote,
+              kendala: s.kendala,
+              kendalaEta: s.kendalaEta,
+              equipment: equipmentByStage.get(s.id) ?? [],
             })),
           pipelineOfRow(r),
           events
@@ -551,6 +736,7 @@ export async function loadPos(): Promise<PoView[]> {
           r.purchasingStatus,
           r.selectedStages,
           r.finishingPlan,
+          gambarByPo.get(r.id) ?? [],
         ),
       );
     } catch {
@@ -566,6 +752,12 @@ export async function loadPoDetail(id: string): Promise<PoDetail | null> {
       const rows = await db.select().from(schema.pos).where(eq(schema.pos.id, id)).limit(1);
       if (rows.length === 0) return null;
       const r = rows[0];
+      // Baris rencana vendor sejak PO dibuat di sini (idempoten,
+      // hanya PO belum selesai) supaya Tentukan Vendor selalu punya
+      // stageId. loadPos tidak ensure (banyak PO sekaligus).
+      if (r.status !== "selesai" && r.packingStatus !== "diterima" && !r.receivedAt) {
+        await ensurePlannedStages(id, r).catch(() => undefined);
+      }
       const [stageRows, procs, vends, mats] = await Promise.all([
         db.select().from(schema.poStages).where(eq(schema.poStages.poId, id)).orderBy(asc(schema.poStages.seq)),
         db.select().from(schema.processes),
@@ -575,11 +767,22 @@ export async function loadPoDetail(id: string): Promise<PoDetail | null> {
       const pName = (pid: number) => procs.find((p) => p.id === pid)?.name ?? "";
       const vName = (vid: number | null) => vends.find((v) => v.id === vid)?.name ?? "";
       const mOf = (mid: number) => mats.find((m) => m.id === mid);
-      const stages: seed.StageSeed[] = stageRows.map((s) => ({
+      const [equipmentByStage, gambarByPo, pisauRows] = await Promise.all([
+        loadEquipmentByStage(vends, id),
+        loadGambarByPo(id),
+        db.select({ id: schema.pisauPond.id, sku: schema.pisauPond.sku })
+          .from(schema.pisauPond)
+          .catch(() => [] as { id: number; sku: string }[]),
+      ]);
+      const stages: StageLike[] = stageRows.map((s) => ({
+        id: s.id,
         poId: s.poId,
         seq: s.seq,
         process: pName(s.processId),
         vendor: vName(s.vendorId),
+        vendorId: s.vendorId,
+        pisauPondId: s.pisauPondId,
+        pisauSku: pisauRows.find((x) => x.id === s.pisauPondId)?.sku ?? "",
         status: s.status as seed.StageStatus,
         dateIn: s.dateIn,
         dateOut: s.dateOut,
@@ -588,6 +791,9 @@ export async function loadPoDetail(id: string): Promise<PoDetail | null> {
         qtyReject: s.qtyReject,
         note: s.note,
         vendorNote: s.vendorNote,
+        kendala: s.kendala,
+        kendalaEta: s.kendalaEta,
+        equipment: equipmentByStage.get(s.id) ?? [],
       }));
       const [usageRows, invRows, hppRows, eventRows, bomRows] = await Promise.all([
         db.select().from(schema.materialUsages).where(eq(schema.materialUsages.poId, id)),
@@ -644,14 +850,8 @@ export async function loadPoDetail(id: string): Promise<PoDetail | null> {
         r.purchasingStatus,
         r.selectedStages,
         r.finishingPlan,
+        gambarByPo.get(id) ?? [],
       );
-      const pisauRows = await db.select().from(schema.pisauPond).catch(() => []);
-      detail.stages = detail.stages.map((st, i) => ({
-        ...st,
-        vendorId: stageRows[i]?.vendorId ?? null,
-        pisauPondId: stageRows[i]?.pisauPondId ?? null,
-        pisauSku: pisauRows.find((x) => x.id === stageRows[i]?.pisauPondId)?.sku ?? "",
-      }));
       return detail;
     } catch {
       // jatuh ke data contoh
@@ -663,7 +863,7 @@ export async function loadPoDetail(id: string): Promise<PoDetail | null> {
 
 function buildDetailFromParts(
   p: seed.PoSeed,
-  stages: seed.StageSeed[],
+  stages: StageLike[],
   usages: PoDetail["usages"],
   invoices: PoDetail["invoices"],
   hppRow: { shippingCost: number; otherCost: number; note: string },
@@ -674,6 +874,7 @@ function buildDetailFromParts(
   purchasingStatus = "belum_dipesan",
   selectedStagesRaw = "",
   finishingPlanRaw = "",
+  gambarVersions: GambarKerjaView[] = [],
 ): PoDetail {
   const hpp = computeHpp({
     qty: p.qty,
@@ -683,7 +884,7 @@ function buildDetailFromParts(
     otherCost: hppRow.otherCost,
   });
   return {
-    ...poView(p, stages, pipeline, events, bomItems, purchasingStatus, selectedStagesRaw, finishingPlanRaw),
+    ...poView(p, stages, pipeline, events, bomItems, purchasingStatus, selectedStagesRaw, finishingPlanRaw, gambarVersions),
     pipeline,
     events,
     stages: stages.map((s, i) => stageView(s, stageIds[i] ?? i + 1)),

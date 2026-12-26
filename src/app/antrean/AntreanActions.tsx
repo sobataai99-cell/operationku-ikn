@@ -1,11 +1,10 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
-import type { PoDetail, StageView } from "@/lib/data";
-import { Field, btnGhost, btnPrimary, inputCls } from "@/components/ui";
+import type { PoDetail } from "@/lib/data";
+import { Field, inputCls } from "@/components/ui";
 import { InputPopup } from "@/components/InputPopup";
 import { isFullAccessRole } from "@/lib/rbac";
-import { updateStage } from "@/app/actions";
 import {
   accDesign,
   assignQc,
@@ -16,17 +15,35 @@ import {
   submitQc,
   type PipelineResult,
 } from "@/app/actions-pipeline";
-import { isCetakProcess, isPondProcess } from "@/lib/pipeline";
-import { PondVendorPopup, type PondPisauOption } from "./PondVendorPopup";
-
-export type PisauOption = PondPisauOption;
+import {
+  actBlue,
+  actGreen,
+  actOrange,
+  isVendorTab,
+  relevantStages,
+  runningStage,
+  type EquipmentOption,
+  type GambarKerja,
+  type StageLite,
+  type VendorOption,
+} from "./distribusi";
+import {
+  CatatanPopup,
+  SelesaiPopup,
+  StatusVendorButton,
+  TambahFinishingPopup,
+  TentukanVendorPopup,
+  UnggahGambarPopup,
+} from "./DistribusiPopups";
 
 /**
- * Tombol aksi langsung di kartu Antrean Produksi (Amir 2026-12-24):
- * aksi server, gerbang, dan hak per tahap sama persis dengan panel
- * pipeline detail PO — bedanya hasil aksi kembali ke sub-menu antrean ini,
- * bukan pindah ke detail PO. Form berisian memakai pop-up tengah gaya
- * ERP; aksi satu-klik tombol biasa. Yang tidak berhak tidak tampil.
+ * Tombol aksi di kolom Aksi tabel Antrean Produksi persis pratinjau
+ * (Amir 2026-12-26): Cetak/Finishing/Pond distribusi vendor oleh
+ * Koordinator Vendor — Tentukan/Ganti vendor, Diterima Vendor → Mulai
+ * Dikerjakan → Selesai, Catatan, Cetak SPK (+ Tambah proses finishing);
+ * Desain & SPK ACC pelanggan/percetakan terpisah + Terbitkan SPK +
+ * Unggah Gambar Kerja. Sub-menu lain (Menunggu Bahan/QC/Pengiriman)
+ * fungsi dan gerbangnya tetap seperti sebelumnya.
  */
 
 type AntreanUser = { name: string; username: string; role: string } | null;
@@ -81,7 +98,7 @@ function APopup({
   title: string;
   sub?: string;
   submitLabel?: string;
-  variant?: "orange" | "ghost" | "small";
+  variant?: "orange" | "blue" | "ghost" | "small";
   gridClassName?: string;
   children: ReactNode;
 }) {
@@ -102,75 +119,27 @@ function APopup({
   );
 }
 
-/**
- * Tombol status tahap vendor: dikirim → diterima → dikerjakan →
- * selesai. Label spesifik persis pratinjau (Diterima Vendor / Mulai
- * Dikerjakan / Selesai Cetak / Selesaikan Kepingan / Selesai Pond);
- * warna tombol standar live tetap (selesai oranye, lainnya ghost).
- */
-function VendorStageButtons({
-  detail,
-  stage,
-  tabKey,
-  banyak = false,
-}: {
-  detail: PoDetail;
-  stage: StageView;
-  tabKey: string;
-  /** Lebih dari satu tahap vendor berjalan: nama proses ikut disebut. */
-  banyak?: boolean;
-}) {
-  const selesaiLabel =
-    tabKey === "cetak" ? "Selesai Cetak" : tabKey === "pond" ? "Selesai Pond" : "Selesaikan Kepingan";
-  const next: Record<string, { status: string; label: string }> = {
-    dikirim: { status: "diterima", label: "Diterima Vendor" },
-    diterima: { status: "dikerjakan", label: "Mulai Dikerjakan" },
-    dikerjakan: { status: "selesai", label: selesaiLabel },
-  };
-  const n = next[stage.status];
-  if (!n) return null;
-  return (
-    <form
-      action={async (fd) => {
-        "use server";
-        const r = await updateStage(fd);
-        const key = r.ok ? "pesan" : "galat";
-        const text = r.ok
-          ? `Tahap ${stage.process} PO ${detail.id} → ${n.status}.`
-          : (r.error ?? "Gagal menyimpan tahap.");
-        redirect(`/antrean/${tabKey}?${key}=${encodeURIComponent(text)}`);
-      }}
-      className="inline-flex"
-    >
-      <input type="hidden" name="stageId" value={stage.id} />
-      <input type="hidden" name="poId" value={detail.id} />
-      <input type="hidden" name="status" value={n.status} />
-      <input type="hidden" name="dateOut" value={stage.dateOut} />
-      <input type="hidden" name="qtyDone" value={stage.qtyDone} />
-      <input type="hidden" name="qtyReject" value={stage.qtyReject} />
-      <input type="hidden" name="note" value={stage.note} />
-      <input type="hidden" name="vendorNote" value={stage.vendorNote} />
-      <button type="submit" className={n.status === "selesai" ? btnPrimary : btnGhost} title={`${stage.process} — Vendor ${stage.vendor}`}>
-        {banyak ? `${n.label} (${stage.process})` : n.label}
-      </button>
-    </form>
-  );
-}
-
 export function AntreanActions({
   detail,
   tabKey,
   user,
   users,
-  pisauOptions = [],
-  pondVendors = [],
+  stages = [],
+  gambar = null,
+  vendorOptionsByProcess = {},
+  equipmentOptions = [],
+  finishingProcesses = [],
 }: {
   detail: PoDetail;
   tabKey: string;
   user: AntreanUser;
   users: { name: string; username: string; role: string }[];
-  pisauOptions?: PisauOption[];
-  pondVendors?: { id: number; name: string }[];
+  /** Tahap vendor PO ini bentuk kontrak distribusi (kendala/equipment). */
+  stages?: StageLite[];
+  gambar?: GambarKerja | null;
+  vendorOptionsByProcess?: Record<string, VendorOption[]>;
+  equipmentOptions?: EquipmentOption[];
+  finishingProcesses?: { name: string; vendors: VendorOption[] }[];
 }) {
   const pl = detail.pipeline;
   const role = user?.role ?? "";
@@ -178,123 +147,110 @@ export function AntreanActions({
   const can = (...roles: string[]) => isAdmin || roles.includes(role);
   const isQcOfficer = isAdmin || (!!user && user.username === pl.qcOfficerUsername);
   const poId = detail.id;
+  const poLabel = detail.kledoNo && detail.kledoNo !== detail.id ? detail.kledoNo : detail.id;
 
-  const openStages = detail.stages.filter((s) =>
-    ["dikirim", "diterima", "dikerjakan"].includes(s.status),
-  );
-  const cetakStages = openStages.filter((s) => isCetakProcess(s.process));
-  const pondStages = openStages.filter((s) => isPondProcess(s.process));
-  const finishingStages = openStages.filter((s) => !isCetakProcess(s.process) && !isPondProcess(s.process));
+  const vendorTab = isVendorTab(tabKey) ? tabKey : null;
+  const terkait = vendorTab ? relevantStages(stages, vendorTab) : [];
+  const berjalan = vendorTab ? runningStage(stages, vendorTab) : null;
+  const koordinator = can("Koordinator Vendor");
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="flex flex-wrap items-center gap-1.5">
       {tabKey === "desain" && (
         <>
           {can("Desain") && !pl.designAccCustomerAt && (
             <AForm poId={poId} tabKey={tabKey} aksi="acc-pelanggan" action={accDesign}>
               <input type="hidden" name="kind" value="pelanggan" />
-              <button type="submit" className={btnPrimary}>Catat ACC pelanggan</button>
+              <button type="submit" className={actGreen}>ACC Pelanggan</button>
             </AForm>
           )}
           {can("Desain") && !pl.designAccPrintAt && (
             <AForm poId={poId} tabKey={tabKey} aksi="acc-percetakan" action={accDesign}>
               <input type="hidden" name="kind" value="percetakan" />
-              <button type="submit" className={btnPrimary}>Catat ACC percetakan</button>
+              <button type="submit" className={actGreen}>ACC Percetakan</button>
             </AForm>
           )}
-          {can("Admin SPK & Tagih") && !pl.spkNo && (
-            <AForm poId={poId} tabKey={tabKey} aksi="terbitkan-spk" action={issueSpk}>
-              <button type="submit" className={btnPrimary}>Terbitkan SPK (nomor otomatis)</button>
-              {(!pl.designAccCustomerAt || !pl.designAccPrintAt) && (
-                <span className="text-xs font-semibold text-rose-700">
-                  Gerbang: SPK ditolak server sebelum ACC pelanggan + percetakan lengkap.
-                </span>
-              )}
-            </AForm>
+          {can("Admin SPK & Tagih") &&
+            !pl.spkNo &&
+            pl.designAccCustomerAt &&
+            pl.designAccPrintAt && (
+              <AForm poId={poId} tabKey={tabKey} aksi="terbitkan-spk" action={issueSpk}>
+                <button type="submit" className={actBlue}>Terbitkan SPK — Admin SPK</button>
+              </AForm>
+            )}
+          {(can("Desain") || can("Admin SPK & Tagih")) && (
+            <UnggahGambarPopup
+              key={`gambar-${gambar?.version ?? 0}`}
+              poId={poId}
+              poLabel={poLabel}
+              gambar={gambar}
+            />
           )}
         </>
       )}
 
       {tabKey === "menunggu-bahan" && (
         <span className="inline-flex flex-wrap items-center gap-2 text-xs text-slate-600">
-          {detail.bomItems.length === 0 ? (
-            <span className="rounded-full bg-orange-100 px-2 py-0.5 font-bold text-orange-800">BOM belum diisi</span>
-          ) : detail.bomShortages.length > 0 ? (
-            <span className="rounded-full bg-blue-100 px-2 py-0.5 font-bold text-blue-800">
-              Sudah ACC — bahan menyusul kurang{" "}
-              {detail.bomShortages.map((x) => `${x.material} ${x.qty.toLocaleString("id-ID")} ${x.unit}`).join(", ")}
-              {detail.purchasingStatus === "dipesan" ? " • dipesan" : " • belum dipesan"}
-            </span>
-          ) : detail.purchasingStatus === "dipesan" ? (
-            <span className="rounded-full bg-orange-100 px-2 py-0.5 font-bold text-orange-800">
-              Dipesan — menunggu bahan datang
-            </span>
-          ) : (
-            <span className="rounded-full bg-rose-100 px-2 py-0.5 font-bold text-rose-800">Stok belum cukup</span>
-          )}
           <span>Pesan bahan dan ACC naik ke Desain paralel di menu BOM dan Stock (Purchasing).</span>
-          <Link href="/bahan" className={btnPrimary}>Buka BOM dan Stock →</Link>
+          <Link href="/bahan" className={actOrange}>Buka BOM dan Stock →</Link>
         </span>
       )}
 
-      {(tabKey === "cetak" || tabKey === "finishing" || tabKey === "pond") && (
+      {vendorTab && (
         <>
-          {can("Koordinator Vendor") &&
-            (tabKey === "cetak" ? cetakStages : tabKey === "pond" ? pondStages : finishingStages).map((s, _i, arr) => (
-              <VendorStageButtons key={s.id} detail={detail} stage={s} tabKey={tabKey} banyak={arr.length > 1} />
-            ))}
-          {tabKey === "pond" && can("Koordinator Vendor") && (
-            <>
-              {pondStages.map((s) => (
-                <span key={`pisau-${s.id}`} className="inline-flex flex-wrap items-center gap-2">
-                  {s.pisauSku ? (
-                    <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[11px] font-bold text-blue-800">
-                      Pisau {s.pisauSku} • posisi Di Vendor {s.vendor}
-                    </span>
-                  ) : (
-                    <span className="text-xs text-slate-500">Pisau pond belum dipilih (tidak wajib).</span>
-                  )}
-                  <PondVendorPopup
-                    poId={poId}
-                    poLabel={detail.kledoNo && detail.kledoNo !== detail.id ? detail.kledoNo : detail.id}
-                    product={detail.product}
-                    customer={detail.customer}
-                    stageId={s.id}
-                    currentVendorId={s.vendorId}
-                    currentPisauId={s.pisauPondId ?? null}
-                    vendors={pondVendors}
-                    pisauOptions={pisauOptions}
-                  />
-                </span>
-              ))}
-              {pondStages.length === 0 && (
-                <PondVendorPopup
-                  poId={poId}
-                  poLabel={detail.kledoNo && detail.kledoNo !== detail.id ? detail.kledoNo : detail.id}
-                  product={detail.product}
-                  customer={detail.customer}
-                  stageId={null}
-                  currentVendorId={null}
-                  currentPisauId={null}
-                  vendors={pondVendors}
-                  pisauOptions={pisauOptions}
-                />
-              )}
-            </>
+          {koordinator && berjalan && berjalan.status === "dikirim" && (
+            <StatusVendorButton stage={berjalan} aksi="diterima" label="Diterima Vendor" />
           )}
-          {can("Koordinator Vendor") &&
-            (tabKey === "cetak" ? cetakStages : tabKey === "pond" ? [1] : finishingStages).length === 0 && (
-              <span className="text-xs text-slate-500">
-                Belum ada tahap vendor {tabKey} yang berjalan —{" "}
-                <Link href={`/po/${encodeURIComponent(poId)}`} className="font-semibold text-blue-800 underline">
-                  tambah tahap di detail PO
-                </Link>
-                .
-              </span>
-            )}
-          {pl.qcStatus === "perbaikan" && can("Koordinator Vendor") && (
+          {koordinator && berjalan && berjalan.status === "diterima" && (
+            <StatusVendorButton stage={berjalan} aksi="mulai" label="Mulai Dikerjakan" />
+          )}
+          {koordinator && berjalan && berjalan.status === "dikerjakan" && (
+            <SelesaiPopup
+              key={`selesai-${berjalan.id}`}
+              poLabel={poLabel}
+              tab={vendorTab}
+              stage={berjalan}
+              bomItems={detail.bomItems.map((b) => ({
+                materialId: b.materialId,
+                material: b.material,
+                sku: b.sku,
+                qty: b.qty,
+                unit: b.unit,
+              }))}
+            />
+          )}
+          {koordinator && berjalan && (
+            <TentukanVendorPopup
+              key={`vendor-${berjalan.id}-${berjalan.vendorId ?? 0}-${berjalan.status}-${terkait.length}`}
+              poId={poId}
+              poLabel={poLabel}
+              tab={vendorTab}
+              stages={terkait}
+              runningId={berjalan.id}
+              vendorOptionsByProcess={vendorOptionsByProcess}
+              equipmentOptions={equipmentOptions}
+            />
+          )}
+          {koordinator && vendorTab === "finishing" && (
+            <TambahFinishingPopup poId={poId} poLabel={poLabel} processes={finishingProcesses} />
+          )}
+          {koordinator && berjalan && (
+            <CatatanPopup
+              key={`catatan-${berjalan.id}-${berjalan.kendala}-${berjalan.qtyDone}-${berjalan.qtyReject}`}
+              poLabel={poLabel}
+              stage={berjalan}
+            />
+          )}
+          <Link
+            href={`/po/${encodeURIComponent(poId)}/spk${berjalan ? `?stage=${berjalan.id}` : ""}`}
+            target="_blank"
+            className={actBlue}
+          >
+            Cetak SPK
+          </Link>
+          {pl.qcStatus === "perbaikan" && koordinator && (
             <AForm poId={poId} tabKey={tabKey} aksi="perbaikan-selesai" action={reworkDone}>
-              <button type="submit" className={btnPrimary}>Perbaikan selesai — masuk QC lagi</button>
+              <button type="submit" className={actGreen}>Perbaikan selesai — masuk QC lagi</button>
             </AForm>
           )}
         </>
@@ -310,7 +266,7 @@ export function AntreanActions({
               buttonLabel="Tunjuk petugas QC"
               title="Tunjuk petugas QC"
               submitLabel="Simpan petugas QC"
-              variant="ghost"
+              variant="blue"
               gridClassName="sm:grid-cols-1"
             >
               <Field label="Petugas QC ditunjuk">
@@ -330,6 +286,7 @@ export function AntreanActions({
               buttonLabel="Input hasil QC"
               title="Hasil QC"
               submitLabel="Simpan hasil QC"
+              variant="blue"
             >
               <Field label="Hasil QC *">
                 <select name="qcResult" className={inputCls} defaultValue="lolos">
@@ -356,6 +313,7 @@ export function AntreanActions({
               buttonLabel="Input keputusan reject"
               title="Keputusan reject — Koordinator Vendor"
               submitLabel="Simpan keputusan reject"
+              variant="blue"
             >
               <Field label="Barang balik ke *">
                 <select name="qcRejectTarget" className={inputCls} defaultValue={detail.selectedStages.includes(5) ? "finishing" : "qc"}>
@@ -372,18 +330,18 @@ export function AntreanActions({
           )}
           {pl.qcStatus === "perbaikan" && can("Koordinator Vendor") && (
             <AForm poId={poId} tabKey={tabKey} aksi="perbaikan-selesai" action={reworkDone}>
-              <button type="submit" className={btnPrimary}>Perbaikan selesai — masuk QC lagi</button>
+              <button type="submit" className={actGreen}>Perbaikan selesai — masuk QC lagi</button>
             </AForm>
           )}
           {pl.qcStatus === "lolos" && can("Admin Produksi", "Koordinator Vendor") && pl.packingStatus !== "terjadwal" && (
             <>
               <AForm poId={poId} tabKey={tabKey} aksi="packing" action={packingAction}>
                 <input type="hidden" name="packingAction" value="packing" />
-                <button type="submit" className={btnGhost}>Mulai packing</button>
+                <button type="submit" className={actBlue}>Mulai packing</button>
               </AForm>
               <AForm poId={poId} tabKey={tabKey} aksi="packing-selesai" action={packingAction}>
                 <input type="hidden" name="packingAction" value="terjadwal" />
-                <button type="submit" className={btnPrimary}>{detail.selectedStages.includes(8) ? "Packing selesai — naik Pengiriman" : "Packing selesai — PO Selesai"}</button>
+                <button type="submit" className={actGreen}>{detail.selectedStages.includes(8) ? "Packing selesai — naik Pengiriman" : "Packing selesai — PO Selesai"}</button>
               </AForm>
             </>
           )}
@@ -395,11 +353,11 @@ export function AntreanActions({
           {!pl.deliveryNoteNo && (
             <AForm poId={poId} tabKey={tabKey} aksi="surat-jalan" action={packingAction}>
               <input type="hidden" name="packingAction" value="surat_jalan" />
-              <button type="submit" className={btnPrimary}>Terbitkan surat jalan</button>
+              <button type="submit" className={actOrange}>Terbitkan surat jalan</button>
             </AForm>
           )}
           {pl.deliveryNoteNo && (
-            <Link href={`/po/${encodeURIComponent(poId)}/surat-jalan`} className={btnGhost}>
+            <Link href={`/po/${encodeURIComponent(poId)}/surat-jalan`} className={actBlue}>
               Lihat / cetak surat jalan →
             </Link>
           )}
@@ -411,6 +369,7 @@ export function AntreanActions({
               buttonLabel="Tandai terkirim"
               title="Tandai terkirim"
               submitLabel="Tandai terkirim"
+              variant="blue"
               gridClassName="sm:grid-cols-1"
             >
               <input type="hidden" name="packingAction" value="terkirim" />
@@ -433,6 +392,7 @@ export function AntreanActions({
               buttonLabel="Catat bukti terima"
               title="Bukti terima pelanggan"
               submitLabel="Catat bukti terima"
+              variant="blue"
             >
               <input type="hidden" name="packingAction" value="diterima" />
               <Field label="Diterima oleh">
@@ -445,7 +405,6 @@ export function AntreanActions({
           )}
         </>
       )}
-
     </div>
   );
 }

@@ -8,6 +8,7 @@ import { parsePoFile, type ParsedPoRow } from "@/lib/po-import";
 import { todayIso } from "@/lib/format";
 import { getSessionUser } from "@/lib/auth";
 import { recordSyncLog } from "@/lib/sync-log";
+import { ensurePlannedStages } from "@/lib/planned-stages";
 import {
   computePipelineStage,
   isCetakProcess,
@@ -185,6 +186,7 @@ export async function importPos(formData: FormData): Promise<PoImportResult> {
         event: "PO tercatat dari impor templat — tahapan mengikuti kolom Finishing/Tahapan dilewati",
         actorName: actor?.name ?? "", actorRole: actor?.role ?? "",
       });
+      await ensurePlannedStages(r.id).catch(() => undefined);
       result.masuk++;
       lastImportedPoNo = r.id;
     } catch (e) {
