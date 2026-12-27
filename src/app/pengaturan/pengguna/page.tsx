@@ -10,7 +10,7 @@ import { HelpButton } from "@/components/HelpButton";
 import { InputPopup } from "@/components/InputPopup";
 
 /**
- * Pengaturan → Pengguna. Hanya role dengan level Pengaturan kelola/penuh
+ * Pengaturan → Pengguna. Hanya role dengan level Pengaturan Kelola
  * (praktiknya Admin). Tiap orang satu akun; role menentukan menu yang
  * tampil lewat matriks di halaman Hak Akses.
  */

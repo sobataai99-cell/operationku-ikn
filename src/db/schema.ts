@@ -468,7 +468,7 @@ export const activityLog = pgTable("activity_log", {
 
 /* ── Login & hak akses per SDM (tahap 1 swimlane, pola ERP) ─────────────
  * Satu perusahaan = satu database, jadi tanpa company_id.
- * Level hak akses: none | lihat | kelola | approve | penuh.
+ * Level hak akses: none | lihat | kelola.
  * Modul = menu OperationKu (lihat src/lib/rbac.ts MODULES). */
 
 export const roles = pgTable("roles", {
@@ -486,7 +486,7 @@ export const permissions = pgTable(
       .references(() => roles.id),
     module: text("module").notNull(), // nama modul, mis. "Pesanan (PO)"
     level: text("level", {
-      enum: ["none", "lihat", "kelola", "approve", "penuh"],
+      enum: ["none", "lihat", "kelola"],
     })
       .notNull()
       .default("none"),

@@ -19,10 +19,10 @@ const PASSWORD_AWAL = "ikn2026";
 type Matrix = Partial<Record<(typeof MODULES)[number], Level>>;
 
 const ROLES: { name: string; matrix: Matrix }[] = [
-  { name: "Admin", matrix: Object.fromEntries(MODULES.map((m) => [m, "penuh"])) },
-  // Amir 2026-12-24: label role Amir "Konsultan Sistem", hak penuh seperti
+  { name: "Admin", matrix: Object.fromEntries(MODULES.map((m) => [m, "kelola"])) },
+  // Amir 2026-12-24: label role Amir "Konsultan Sistem", hak Kelola semua menu seperti
   // Admin; role Admin tetap ada untuk admin sistem IKN nanti.
-  { name: "Konsultan Sistem", matrix: Object.fromEntries(MODULES.map((m) => [m, "penuh"])) },
+  { name: "Konsultan Sistem", matrix: Object.fromEntries(MODULES.map((m) => [m, "kelola"])) },
   {
     name: "Purchasing",
     matrix: {

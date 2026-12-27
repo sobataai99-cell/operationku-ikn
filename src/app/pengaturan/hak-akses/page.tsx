@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { asc } from "drizzle-orm";
 import { db, hasDb } from "@/db";
 import * as schema from "@/db/schema";
-import { LEVELS, MODULES, pengaturanManager } from "@/lib/rbac";
+import { LEVELS, MODULES, normalizeLevel, pengaturanManager } from "@/lib/rbac";
 import { addRole, savePermissionMatrix } from "@/app/actions-users";
 import { Card, CardBody, CardHeader, Field, btnPrimary, inputCls } from "@/components/ui";
 import { HelpButton } from "@/components/HelpButton";
@@ -31,7 +31,7 @@ export default async function HakAksesPage({
         ])
       : [[], []];
   const levelOf = (roleId: number, module: string) =>
-    perms.find((p) => p.roleId === roleId && p.module === module)?.level ?? "none";
+    normalizeLevel(perms.find((p) => p.roleId === roleId && p.module === module)?.level ?? "none") ?? "none";
 
   return (
     <div>
@@ -41,9 +41,27 @@ export default async function HakAksesPage({
             <h1 className="text-xl font-bold tracking-tight text-slate-900">Hak Akses</h1>
             <HelpButton title="Hak Akses">
               <p>
-                Siapa boleh apa. Tiap role diatur levelnya per menu: Tidak bisa (menu tidak tampil), Lihat, Kelola,
-                Approve, Penuh.
+                Siapa boleh apa. Tiap role diatur levelnya per menu, sekarang cukup <b>3 level</b>:
               </p>
+              <ul className="list-disc pl-5">
+                <li><b>Tidak bisa</b> — menu tidak tampil sama sekali.</li>
+                <li><b>Lihat</b> — menu tampil, hanya membaca.</li>
+                <li><b>Kelola</b> — boleh menambah, mengubah, dan menghapus data di menu itu.</li>
+              </ul>
+              <p>
+                Level <b>Approve</b> dan <b>Penuh</b> dihapus karena selama ini tidak dibedakan dari Kelola. Nilai lama
+                Approve/Penuh otomatis menjadi Kelola, tidak ada yang kehilangan akses.
+              </p>
+              <p><b>ACC tetap per jabatan</b>, seperti alur kerja IKN:</p>
+              <ul className="list-disc pl-5">
+                <li>ACC bahan — Purchasing</li>
+                <li>ACC desain — Desain</li>
+                <li>Terbitkan SPK — Admin SPK</li>
+                <li>Distribusi vendor &amp; keputusan reject QC — Koordinator Vendor</li>
+                <li>Validasi Register HPP — Finance</li>
+                <li>Backup &amp; Pulihkan — Admin / Konsultan Sistem</li>
+              </ul>
+              <p>Jadi tombol ACC muncul karena jabatannya berhak, bukan karena levelnya.</p>
             </HelpButton>
           </div>
           <p className="mt-0.5 max-w-2xl text-xs leading-relaxed text-slate-600">Siapa boleh apa.</p>
@@ -75,6 +93,7 @@ export default async function HakAksesPage({
           action={
             <HelpButton title="Matriks hak akses">
               <p>Ubah level yang perlu, lalu tekan Simpan matriks. Menu tiap orang langsung mengikuti.</p>
+              <p>Pilihannya sekarang hanya Tidak bisa, Lihat, atau Kelola.</p>
             </HelpButton>
           }
         />
