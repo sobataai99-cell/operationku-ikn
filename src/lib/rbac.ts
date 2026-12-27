@@ -9,7 +9,7 @@ import * as schema from "@/db/schema";
  * lewat matriks di Pengaturan → Hak Akses.
  * Level: none (tidak tampil) < lihat < kelola.
  * ACC tidak diatur level ini, melainkan jabatan (Purchasing, Desain,
- * Admin SPK, Koordinator Vendor, Finance, Admin/Konsultan Sistem).
+ * Admin SPK, Koordinator Vendor, Finance, Owner/Admin/Konsultan Sistem).
  */
 
 export type Level = "none" | "lihat" | "kelola";
@@ -39,11 +39,21 @@ export type ModuleName = (typeof MODULES)[number];
 const RANK: Record<Level, number> = { none: 0, lihat: 1, kelola: 2 };
 
 /**
- * Role akses penuh: pengaman anti-terkunci untuk Admin/Konsultan Sistem.
- * "Admin" untuk admin sistem IKN; "Konsultan Sistem" untuk Amir
- * (Amir 2026-12-24: label role-nya bukan Admin).
+ * Role akses penuh: pengaman anti-terkunci untuk Owner/Admin/Konsultan
+ * Sistem. "Owner" untuk pemilik usaha (Amir 2026-12-27, pengguna belum
+ * ditunjuk); "Admin" untuk admin sistem IKN; "Konsultan Sistem" untuk
+ * Amir (Amir 2026-12-24: label role-nya bukan Admin).
  */
-export const FULL_ACCESS_ROLES = ["Admin", "Konsultan Sistem"] as const;
+export const FULL_ACCESS_ROLES = ["Owner", "Admin", "Konsultan Sistem"] as const;
+
+/** Urutan tampil role: Owner paling atas, lalu Admin, Konsultan Sistem. */
+export function sortRoles<T extends { id: number; name: string }>(roles: T[]): T[] {
+  const rank = (name: string) => {
+    const i = (FULL_ACCESS_ROLES as readonly string[]).indexOf(name);
+    return i === -1 ? FULL_ACCESS_ROLES.length : i;
+  };
+  return [...roles].sort((a, b) => rank(a.name) - rank(b.name) || a.id - b.id);
+}
 
 export function isFullAccessRole(role: string): boolean {
   return (FULL_ACCESS_ROLES as readonly string[]).includes(role);

@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { asc } from "drizzle-orm";
 import { db, hasDb } from "@/db";
 import * as schema from "@/db/schema";
-import { LEVELS, MODULES, normalizeLevel, pengaturanManager } from "@/lib/rbac";
+import { LEVELS, MODULES, normalizeLevel, pengaturanManager, sortRoles } from "@/lib/rbac";
 import { addRole, savePermissionMatrix } from "@/app/actions-users";
 import { Card, CardBody, CardHeader, Field, btnPrimary, inputCls } from "@/components/ui";
 import { HelpButton } from "@/components/HelpButton";
@@ -30,6 +30,7 @@ export default async function HakAksesPage({
           db.select().from(schema.permissions),
         ])
       : [[], []];
+  const sortedRoles = sortRoles(roles);
   const levelOf = (roleId: number, module: string) =>
     normalizeLevel(perms.find((p) => p.roleId === roleId && p.module === module)?.level ?? "none") ?? "none";
 
@@ -59,7 +60,7 @@ export default async function HakAksesPage({
                 <li>Terbitkan SPK — Admin SPK</li>
                 <li>Distribusi vendor &amp; keputusan reject QC — Koordinator Vendor</li>
                 <li>Validasi Register HPP — Finance</li>
-                <li>Backup &amp; Pulihkan — Admin / Konsultan Sistem</li>
+                <li>Backup &amp; Pulihkan — Owner / Admin / Konsultan Sistem</li>
               </ul>
               <p>Jadi tombol ACC muncul karena jabatannya berhak, bukan karena levelnya.</p>
             </HelpButton>
@@ -110,7 +111,7 @@ export default async function HakAksesPage({
                   </tr>
                 </thead>
                 <tbody>
-                  {roles.map((r) => (
+                  {sortedRoles.map((r) => (
                     <tr key={r.id} className="border-b border-slate-100 last:border-0">
                       <td className="px-2 py-2 font-semibold whitespace-nowrap text-slate-900">{r.name}</td>
                       {MODULES.map((m) => (
@@ -135,7 +136,7 @@ export default async function HakAksesPage({
             <div className="mt-3 flex flex-wrap items-center gap-3">
               <button type="submit" className={btnPrimary}>Simpan matriks</button>
               <p className="text-xs text-slate-500">
-                Role Admin dan Konsultan Sistem harus tetap bisa mengelola Pengaturan, supaya tidak ada yang terkunci di luar.
+                Role Owner, Admin, dan Konsultan Sistem harus tetap bisa mengelola Pengaturan, supaya tidak ada yang terkunci di luar.
               </p>
             </div>
           </form>

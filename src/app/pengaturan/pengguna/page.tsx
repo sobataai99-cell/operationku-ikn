@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { asc } from "drizzle-orm";
 import { db, hasDb } from "@/db";
 import * as schema from "@/db/schema";
-import { pengaturanManager } from "@/lib/rbac";
+import { pengaturanManager, sortRoles } from "@/lib/rbac";
 import { addUser, resetUserPassword, updateUser } from "@/app/actions-users";
 import { Card, CardBody, CardHeader, Field, inputCls } from "@/components/ui";
 import { HelpButton } from "@/components/HelpButton";
@@ -30,6 +30,7 @@ export default async function PenggunaPage({
           db.select().from(schema.roles).orderBy(asc(schema.roles.id)),
         ])
       : [[], []];
+  const sortedRoles = sortRoles(roles);
 
   return (
     <div>
@@ -63,7 +64,7 @@ export default async function PenggunaPage({
             <Field label="Role">
               <select name="role" required className={inputCls} defaultValue="">
                 <option value="" disabled>Pilih role…</option>
-                {roles.map((r) => (
+                {sortedRoles.map((r) => (
                   <option key={r.id} value={r.name}>{r.name}</option>
                 ))}
               </select>
@@ -119,7 +120,7 @@ export default async function PenggunaPage({
                     </Field>
                     <Field label="Role">
                       <select name="role" required defaultValue={u.role} className={inputCls}>
-                        {roles.map((r) => (
+                        {sortedRoles.map((r) => (
                           <option key={r.id} value={r.name}>{r.name}</option>
                         ))}
                       </select>

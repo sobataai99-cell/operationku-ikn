@@ -404,7 +404,7 @@ const NAV: NavItem[] = [
       { href: "/pengaturan/pengguna", label: "Pengguna", icon: "users" },
       { href: "/pengaturan/hak-akses", label: "Hak Akses", icon: "shield-check" },
       { href: "/pengaturan/keamanan", label: "Keamanan", icon: "key-round" },
-      // Backup & Pulihkan hanya Admin / Konsultan Sistem (server juga menolak role lain).
+      // Backup & Pulihkan hanya Owner / Admin / Konsultan Sistem (server juga menolak role lain).
       { href: "/pengaturan/backup", label: "Backup & Pulihkan", icon: "download", fullAccessOnly: true },
     ],
   },
@@ -528,7 +528,7 @@ export default function Sidebar({
             );
           }
           const children = n.children.filter(
-            (c) => !c.fullAccessOnly || userRole === "Admin" || userRole === "Konsultan Sistem",
+            (c) => !c.fullAccessOnly || userRole === "Owner" || userRole === "Admin" || userRole === "Konsultan Sistem",
           );
           const childActive = children.some((c) => pathname === c.href || (c.href !== n.href && pathname.startsWith(c.href + "/")));
           const expanded = openOverride[n.href] ?? childActive;
