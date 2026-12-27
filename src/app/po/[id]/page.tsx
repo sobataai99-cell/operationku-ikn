@@ -57,8 +57,8 @@ export default async function PoDetailPage({
     getSessionUser(),
   ]);
   if (!detail) notFound();
-  const role = user?.role ?? "";
-  const canRole = (...roles: string[]) => isFullAccessRole(role) || roles.includes(role);
+  const myRoles = user?.roles ?? [];
+  const canRole = (...roles: string[]) => myRoles.some(isFullAccessRole) || roles.some((r) => myRoles.includes(r));
   const canKoordinator = canRole("Koordinator Vendor");
   const canGambar = canRole("Desain", "Admin SPK & Tagih", "Purchasing", "Koordinator Vendor");
   const canKeluhan = canRole("Admin SPK & Tagih", "Finance", "Admin Produksi", "Koordinator Vendor");

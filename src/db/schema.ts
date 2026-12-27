@@ -494,6 +494,17 @@ export const permissions = pgTable(
   (t) => [unique("permissions_role_module_unique").on(t.roleId, t.module)],
 );
 
+/** Satu pengguna bisa beberapa role/jabatan (Amir 2026-12-27). */
+export const userRoles = pgTable(
+  "user_roles",
+  {
+    id: serial("id").primaryKey(),
+    userId: integer("user_id").notNull().references(() => users.id),
+    role: text("role").notNull(),
+  },
+  (t) => [unique("user_roles_user_role_unique").on(t.userId, t.role)],
+);
+
 export const users = pgTable("users", {
   id: serial("id").primaryKey(),
   name: text("name").notNull(),

@@ -16,5 +16,5 @@ export default async function SidebarLoader() {
   if (!user) return null;
   const map = await getPermissionMap(user);
   const levels: Record<string, Level> = Object.fromEntries(map);
-  return <Sidebar userName={user.name} userRole={user.role} levels={levels} />;
+  return <Sidebar userName={user.name} userRole={user.roles.join(" + ")} levels={levels} />;
 }

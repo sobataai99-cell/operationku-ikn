@@ -23,14 +23,29 @@ export default async function PenggunaPage({
   const admin = await pengaturanManager();
   if (!admin) redirect("/");
   const { pesan } = await searchParams;
-  const [users, roles] =
+  const [users, roles, userRoleRows] =
     db && hasDb
       ? await Promise.all([
           db.select().from(schema.users).orderBy(asc(schema.users.name)),
           db.select().from(schema.roles).orderBy(asc(schema.roles.id)),
+          db.select().from(schema.userRoles).catch(() => []),
         ])
-      : [[], []];
+      : [[], [], []];
   const sortedRoles = sortRoles(roles);
+  const rolesOf = (u: (typeof users)[number]) => {
+    const list = userRoleRows.filter((r) => r.userId === u.id).map((r) => r.role);
+    return list.length ? [...new Set([u.role, ...list])] : [u.role];
+  };
+  const RoleChecks = ({ selected }: { selected: string[] }) => (
+    <div className="grid grid-cols-2 gap-1.5">
+      {sortedRoles.map((r) => (
+        <label key={r.id} className="flex items-center gap-1.5 rounded-lg border border-slate-200 px-2 py-1.5 text-xs font-semibold text-slate-700">
+          <input type="checkbox" name="roles" value={r.name} defaultChecked={selected.includes(r.name)} className="h-4 w-4 accent-blue-700" />
+          {r.name}
+        </label>
+      ))}
+    </div>
+  );
 
   return (
     <div>
@@ -40,8 +55,7 @@ export default async function PenggunaPage({
             <h1 className="text-xl font-bold tracking-tight text-slate-900">Pengguna</h1>
             <HelpButton title="Pengguna">
               <p>
-                Satu orang satu akun. Role menentukan menu apa saja yang tampil untuk orang itu — atur di halaman Hak
-                Akses.
+                Satu orang satu akun, boleh beberapa role sekaligus. Menu yang tampil gabungan semua role-nya (level tertinggi per menu) — atur di halaman Hak Akses. Log mencatat nama + jabatan yang dipakai saat bertindak.
               </p>
             </HelpButton>
           </div>
@@ -61,13 +75,8 @@ export default async function PenggunaPage({
             <Field label="Username">
               <input name="username" required autoCapitalize="none" placeholder="mis. okta" className={inputCls} />
             </Field>
-            <Field label="Role">
-              <select name="role" required className={inputCls} defaultValue="">
-                <option value="" disabled>Pilih role…</option>
-                {sortedRoles.map((r) => (
-                  <option key={r.id} value={r.name}>{r.name}</option>
-                ))}
-              </select>
+            <Field label="Role (boleh centang beberapa)">
+              <RoleChecks selected={[]} />
             </Field>
             <Field label="Kata sandi awal">
               <input name="password" defaultValue="ikn2026" className={inputCls} />
@@ -100,7 +109,7 @@ export default async function PenggunaPage({
                 <div className="flex flex-wrap items-center gap-2">
                   <p className="font-bold text-slate-900">{u.name}</p>
                   <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600">@{u.username}</span>
-                  <span className="rounded-full bg-blue-100 px-2 py-0.5 text-xs font-semibold text-blue-800">{u.role}</span>
+                  {rolesOf(u).map((r) => (<span key={r} className="rounded-full bg-blue-100 px-2 py-0.5 text-xs font-semibold text-blue-800">{r}</span>))}
                   {!u.active && (
                     <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-700">Nonaktif</span>
                   )}
@@ -118,12 +127,8 @@ export default async function PenggunaPage({
                     <Field label="Nama">
                       <input name="name" required defaultValue={u.name} className={inputCls} />
                     </Field>
-                    <Field label="Role">
-                      <select name="role" required defaultValue={u.role} className={inputCls}>
-                        {sortedRoles.map((r) => (
-                          <option key={r.id} value={r.name}>{r.name}</option>
-                        ))}
-                      </select>
+                    <Field label="Role (boleh centang beberapa)">
+                      <RoleChecks selected={rolesOf(u)} />
                     </Field>
                     <Field label="Status">
                       <select name="active" defaultValue={u.active ? "aktif" : "nonaktif"} className={inputCls}>

@@ -4,8 +4,8 @@ import { revalidatePath } from "next/cache";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import * as schema from "@/db/schema";
-import { getSessionUser, type SessionUser } from "@/lib/auth";
-import { isFullAccessRole } from "@/lib/rbac";
+import { getSessionUser, type SessionUser, hasRole } from "@/lib/auth";
+import { isFullAccessRole, hasFullAccess } from "@/lib/rbac";
 import { isPondProcess, stageSelected } from "@/lib/pipeline";
 import { nowStampIso } from "@/lib/format";
 import { refreshPipelineStage } from "@/app/actions-pipeline";
@@ -31,7 +31,7 @@ async function guardPisau(): Promise<{ user: SessionUser } | { error: PisauResul
   if (!db) return { error: { ok: false, error: "Database belum terhubung." } };
   const user = await getSessionUser();
   if (!user) return { error: { ok: false, error: "Kamu belum login." } };
-  if (!isFullAccessRole(user.role) && user.role !== "Purchasing" && user.role !== "Koordinator Vendor") {
+  if (!hasFullAccess(user) && !hasRole(user, "Purchasing") && !hasRole(user, "Koordinator Vendor")) {
     return {
       error: {
         ok: false,
@@ -318,7 +318,7 @@ export async function updateMaterial(formData: FormData): Promise<PisauResult> {
 export async function assignPondVendorPisau(formData: FormData): Promise<PisauResult> {
   const g = await guardPisau();
   if ("error" in g) return g.error;
-  if (!isFullAccessRole(g.user.role) && g.user.role !== "Koordinator Vendor") {
+  if (!hasFullAccess(g.user) && !hasRole(g.user, "Koordinator Vendor")) {
     return { ok: false, error: "Vendor pond hanya bisa ditentukan Koordinator Vendor atau Admin/Konsultan Sistem." };
   }
   const poId = str(formData.get("poId"));

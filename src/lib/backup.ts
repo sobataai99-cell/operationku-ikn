@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { neon } from "@neondatabase/serverless";
 import { hashPassword, type SessionUser } from "./auth";
-import { isFullAccessRole } from "./rbac";
+import { isFullAccessRole, hasFullAccess } from "./rbac";
 
 /**
  * Backup & Pulihkan (Amir 2026-12-26, pratinjau pengaturan-backup):
@@ -59,6 +59,7 @@ export const BACKUP_SECTIONS: BackupSection[] = [
   { table: "roles", label: "Role", isi: "daftar role pengguna", group: "master" },
   { table: "permissions", label: "Hak akses role", isi: "matriks hak akses per modul", group: "master" },
   { table: "users", label: "Pengguna (tanpa kata sandi)", isi: "nama, username, jabatan/role saja", group: "master" },
+  { table: "user_roles", label: "Role per pengguna", isi: "satu pengguna bisa beberapa role/jabatan", group: "master" },
   { table: "settings", label: "Pengaturan sistem", isi: "sambungan Kledo, penanda migrasi, catatan backup/pulihkan", group: "master" },
   { table: "pos", label: "PO", isi: "tahapan terpilih + kepingan finishing/perakitan sejak PO", group: "bergerak" },
   { table: "po_stages", label: "Tahap vendor (berjalan + riwayat)", isi: "vendor, qty riil, waste, kendala", group: "bergerak" },
@@ -85,6 +86,7 @@ const INSERT_ORDER = [
   "materials",
   "roles",
   "users",
+  "user_roles",
   "permissions",
   "vendor_processes",
   "pisau_pond",
@@ -125,6 +127,7 @@ const DELETE_ORDER = [
   "pisau_pond",
   "vendor_processes",
   "permissions",
+  "user_roles",
   "users",
   "roles",
   "materials",
@@ -159,6 +162,7 @@ const SERIAL_TABLES = [
   "roles",
   "permissions",
   "users",
+  "user_roles",
 ] as const;
 
 type Row = Record<string, unknown>;
@@ -188,7 +192,7 @@ function sqlClient() {
 /** Gerbang server: hanya Admin / Konsultan Sistem. */
 export function assertBackupAdmin(user: SessionUser | null | undefined): SessionUser {
   if (!user) throw new BackupError("Belum login.", 401);
-  if (!isFullAccessRole(user.role)) {
+  if (!hasFullAccess(user)) {
     throw new BackupError("Hanya Admin / Konsultan Sistem yang boleh membuka Backup & Pulihkan.", 403);
   }
   return user;
@@ -545,9 +549,12 @@ export function validateBackupFile(parsed: unknown, perusahaanId: string): Backu
       (s) => s.table,
     );
     const actual = Object.keys(parsed[group] as Record<string, unknown>);
-    if (actual.length !== expected.length || !expected.every((t) => actual.includes(t))) throw bukan();
+    // File backup lama belum punya user_roles (satu role per pengguna).
+    const wajib = expected.filter((t) => t !== "user_roles");
+    if (!wajib.every((t) => actual.includes(t)) || !actual.every((t) => expected.includes(t))) throw bukan();
     for (const table of expected) {
       const rows = (parsed[group] as Record<string, unknown>)[table];
+      if (rows === undefined && table === "user_roles") continue;
       if (!Array.isArray(rows) || !rows.every(isPlainObject)) throw bukan();
       data[group][table] = rows as Row[];
     }
@@ -572,6 +579,7 @@ export function validateBackupFile(parsed: unknown, perusahaanId: string): Backu
   let total = 0;
   for (const s of BACKUP_SECTIONS) {
     const rows = (s.group === "master" ? data.dataMaster : data.dataBergerak)[s.table];
+    if (!rows) continue; // user_roles di file lama
     if (perBagian[s.table] !== rows.length) {
       throw new BackupError(
         "File backup rusak atau isinya sudah diubah (jumlah baris tidak cocok) — ditolak, tidak ada data yang ditimpa.",
@@ -590,6 +598,9 @@ export function validateBackupFile(parsed: unknown, perusahaanId: string): Backu
     );
   }
 
+  if (!data.dataMaster.user_roles) {
+    data.dataMaster.user_roles = data.dataMaster.users.map((r, i) => ({ id: i + 1, user_id: r.id, role: r.role }));
+  }
   // Pengaman anti-terkunci: file harus menyisakan minimal satu
   // Admin / Konsultan Sistem aktif.
   const adaAdmin = data.dataMaster.users.some(

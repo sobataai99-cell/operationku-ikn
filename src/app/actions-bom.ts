@@ -4,8 +4,8 @@ import { revalidatePath } from "next/cache";
 import { and, asc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import * as schema from "@/db/schema";
-import { getSessionUser, type SessionUser } from "@/lib/auth";
-import { isFullAccessRole } from "@/lib/rbac";
+import { getSessionUser, type SessionUser, hasRole } from "@/lib/auth";
+import { isFullAccessRole, hasFullAccess } from "@/lib/rbac";
 import { nowStampIso } from "@/lib/format";
 import { applyUsage } from "@/lib/average";
 import { isCetakProcess, materialReady, stageSelected } from "@/lib/pipeline";
@@ -32,10 +32,10 @@ async function guardPurchasing(): Promise<{ user: SessionUser } | { error: BomRe
   if (!db) return { error: { ok: false, error: "Database belum terhubung." } };
   const user = await getSessionUser();
   if (!user) return { error: { ok: false, error: "Kamu belum login." } };
-  if (!isFullAccessRole(user.role) && user.role !== "Purchasing") {
+  if (!hasFullAccess(user) && !hasRole(user, "Purchasing")) {
     return { error: { ok: false, error: "BOM dan konfirmasi bahan hanya bisa diubah Purchasing atau Admin/Konsultan Sistem." } };
   }
-  return { user };
+  return { user: hasRole(user, "Purchasing") ? { ...user, role: "Purchasing" } : user };
 }
 
 function revalidateBom(poId: string) {

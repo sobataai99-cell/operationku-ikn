@@ -1,6 +1,6 @@
 import { neon } from "@neondatabase/serverless";
 import type { SessionUser } from "./auth";
-import { isFullAccessRole } from "./rbac";
+import { isFullAccessRole, hasFullAccess } from "./rbac";
 import { formatUkuranFile } from "./format";
 import { catatBackupHistory } from "./backup";
 import {
@@ -45,7 +45,7 @@ export class ArsipError extends Error {
 
 export function assertArsipAdmin(user: SessionUser | null | undefined): SessionUser {
   if (!user) throw new ArsipError("Belum login.", 401);
-  if (!isFullAccessRole(user.role)) {
+  if (!hasFullAccess(user)) {
     throw new ArsipError(
       "Arsip gambar kerja hanya boleh dikelola Admin / Konsultan Sistem.",
       403,

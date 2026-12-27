@@ -48,7 +48,7 @@ import {
  * fungsi dan gerbangnya tetap seperti sebelumnya.
  */
 
-type AntreanUser = { name: string; username: string; role: string } | null;
+type AntreanUser = { name: string; username: string; role: string; roles: string[] } | null;
 
 function AForm({
   poId,
@@ -146,9 +146,9 @@ export function AntreanActions({
   perakitanProcesses?: { name: string; vendors: VendorOption[] }[];
 }) {
   const pl = detail.pipeline;
-  const role = user?.role ?? "";
-  const isAdmin = isFullAccessRole(role);
-  const can = (...roles: string[]) => isAdmin || roles.includes(role);
+  const myRoles = user?.roles ?? [];
+  const isAdmin = myRoles.some(isFullAccessRole);
+  const can = (...roles: string[]) => isAdmin || roles.some((r) => myRoles.includes(r));
   const isQcOfficer = isAdmin || (!!user && user.username === pl.qcOfficerUsername);
   const poId = detail.id;
   const poLabel = detail.kledoNo && detail.kledoNo !== detail.id ? detail.kledoNo : detail.id;

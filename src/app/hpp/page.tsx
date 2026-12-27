@@ -6,8 +6,8 @@ import { AutoSearchInput, AutoSelect } from "@/components/AutoFilter";
 import { HelpButton } from "@/components/HelpButton";
 import { SortHeader, sortRows } from "@/components/SortHeader";
 import { validateHpp } from "@/app/actions-pipeline";
-import { getSessionUser } from "@/lib/auth";
-import { isFullAccessRole } from "@/lib/rbac";
+import { getSessionUser, hasRole } from "@/lib/auth";
+import { isFullAccessRole, hasFullAccess } from "@/lib/rbac";
 import { stageLabel } from "@/lib/pipeline";
 
 /**
@@ -24,7 +24,7 @@ export default async function HppPage({
 }) {
   const params = await searchParams;
   const [list, user, vendors, invoices] = await Promise.all([loadHppList(), getSessionUser(), loadVendors(), loadInvoices()]);
-  const isFinance = !!user && (isFullAccessRole(user.role) || user.role === "Finance");
+  const isFinance = !!user && (hasFullAccess(user) || hasRole(user, "Finance"));
   const q = (params.q ?? "").trim().toLowerCase();
   const validasi = params.validasi === "sudah" || params.validasi === "belum" ? params.validasi : "";
   const sort = params.sort ?? "total";

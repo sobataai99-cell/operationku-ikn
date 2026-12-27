@@ -5,7 +5,7 @@ import { asc } from "drizzle-orm";
 import { db } from "@/db";
 import * as schema from "@/db/schema";
 import { loadMaterials, loadPoDetail, loadPos, loadProcesses, type PoDetail } from "@/lib/data";
-import { getSessionUser } from "@/lib/auth";
+import { getSessionUser, hasRole } from "@/lib/auth";
 import { antreanTabByKey, visibleAntreanTabs } from "@/lib/antrean";
 import { isFinishingProcess, isPerakitanProcess, stageLabel } from "@/lib/pipeline";
 import { checkBomQueue, confirmationQueue, isMenungguBahan, type BomCheck } from "@/lib/bom-stock";
@@ -28,7 +28,7 @@ import {
 } from "../distribusi";
 import { loadPisauPond } from "@/lib/pisau-pond";
 import { ensurePlannedStages, loadVendorOptions } from "@/lib/planned-stages";
-import { isFullAccessRole } from "@/lib/rbac";
+import { isFullAccessRole, hasFullAccess } from "@/lib/rbac";
 
 /**
  * Antrean Produksi per sub-menu sidebar persis pratinjau papan pantau
@@ -257,10 +257,10 @@ export default async function AntreanTahapPage({
   const aktif = details.filter((d) => d.pipelineStage < 10);
   const isQcOfficer =
     !!user && aktif.some((d) => d.pipelineStage === 8 && d.pipeline.qcOfficerUsername === user.username);
-  const tabs = visibleAntreanTabs(user?.role ?? "", isQcOfficer);
+  const tabs = visibleAntreanTabs(user?.roles ?? [], isQcOfficer);
   const bolehLihat = tabs.some((t) => t.key === tab.key);
   const koordinator =
-    !!user && (isFullAccessRole(user.role) || user.role === "Koordinator Vendor");
+    !!user && (hasFullAccess(user) || hasRole(user, "Koordinator Vendor"));
 
   const q = (params.q ?? "").trim().toLowerCase();
   const statusFilter = (params.status ?? "").trim();

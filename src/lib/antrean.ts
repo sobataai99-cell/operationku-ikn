@@ -39,9 +39,10 @@ export function antreanTabByKey(key: string): AntreanTab | null {
   return ANTREAN_TABS.find((t) => t.key === k) ?? null;
 }
 
-export function visibleAntreanTabs(role: string, isQcOfficer = false): AntreanTab[] {
-  if (isFullAccessRole(role)) return ANTREAN_TABS;
+export function visibleAntreanTabs(role: string | string[], isQcOfficer = false): AntreanTab[] {
+  const roles = Array.isArray(role) ? role : [role];
+  if (roles.some(isFullAccessRole)) return ANTREAN_TABS;
   return ANTREAN_TABS.filter(
-    (t) => t.roles.includes(role) || (t.key === "qc-packing" && isQcOfficer),
+    (t) => t.roles.some((r) => roles.includes(r)) || (t.key === "qc-packing" && isQcOfficer),
   );
 }

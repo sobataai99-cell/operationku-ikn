@@ -14,7 +14,19 @@ import * as schema from "@/db/schema";
 export const SESSION_COOKIE = "operationku-session";
 const SESSION_DAYS = 7;
 
-export type SessionUser = { id: number; name: string; username: string; role: string };
+export type SessionUser = { id: number; name: string; username: string; role: string; roles: string[] };
+
+/** Punya salah satu jabatan ini? (satu orang bisa beberapa role) */
+export function hasRole(u: SessionUser | null | undefined, ...roles: string[]): boolean {
+  return !!u && roles.some((r) => u.roles.includes(r));
+}
+/** Jabatan yang dicatat di log untuk aksi ini: jabatan terkait bila dipunyai. */
+export function actorRoleFor(u: SessionUser, ...preferred: string[]): string {
+  return preferred.find((r) => u.roles.includes(r)) ?? u.role;
+}
+export function actorLabel(u: SessionUser): string {
+  return `${u.name} (${u.roles.join(" + ")})`;
+}
 
 export async function hashPassword(plain: string): Promise<string> {
   return bcrypt.hash(plain, 10);
@@ -80,7 +92,12 @@ export async function getSessionUser(): Promise<SessionUser | null> {
     const users = await db.select().from(schema.users).where(eq(schema.users.id, s.userId));
     if (users.length === 0 || !users[0].active) return null;
     const u = users[0];
-    return { id: u.id, name: u.name, username: u.username, role: u.role };
+    let roles = [u.role];
+    try {
+      const rows = await db.select().from(schema.userRoles).where(eq(schema.userRoles.userId, u.id));
+      if (rows.length) roles = [...new Set([u.role, ...rows.map((r) => r.role)])];
+    } catch { /* tabel belum termigrasi */ }
+    return { id: u.id, name: u.name, username: u.username, role: u.role, roles };
   } catch {
     return null;
   }
@@ -89,5 +106,5 @@ export async function getSessionUser(): Promise<SessionUser | null> {
 /** Nama pengguna aktif untuk jejak audit; "Sistem" bila tidak ada sesi. */
 export async function currentActor(): Promise<string> {
   const u = await getSessionUser();
-  return u ? `${u.name} (${u.role})` : "Sistem";
+  return u ? actorLabel(u) : "Sistem";
 }

@@ -14,6 +14,15 @@ import { MODULES, can, isFullAccessRole, isLevel, pengaturanManager, type Level 
  * bukan hanya disembunyikan di tampilan.
  */
 
+function rolesDariForm(formData: FormData): string[] {
+  const list = formData.getAll("roles").filter((v): v is string => typeof v === "string").map((v) => v.trim()).filter(Boolean);
+  const single = str(formData.get("role"));
+  return [...new Set(list.length ? list : single ? [single] : [])];
+}
+async function simpanUserRoles(userId: number, roles: string[]) {
+  await db!.delete(schema.userRoles).where(eq(schema.userRoles.userId, userId));
+  await db!.insert(schema.userRoles).values(roles.map((role) => ({ userId, role })));
+}
 function str(v: FormDataEntryValue | null): string {
   return typeof v === "string" ? v.trim() : "";
 }
@@ -35,25 +44,25 @@ export async function addUser(formData: FormData): Promise<void> {
   await wajibAdmin(halaman);
   const name = str(formData.get("name"));
   const username = str(formData.get("username")).toLowerCase();
-  const role = str(formData.get("role"));
+  const roles = rolesDariForm(formData);
+  const role = roles[0] ?? "";
   const password = str(formData.get("password")) || "ikn2026";
   if (!name || !username || !role) selesai(halaman, "Nama, username, dan role wajib diisi.");
   if (!/^[a-z0-9._-]+$/.test(username)) {
     selesai(halaman, "Username hanya boleh huruf kecil, angka, titik, strip, atau garis bawah.");
   }
   if (password.length < 6) selesai(halaman, "Kata sandi awal minimal 6 karakter.");
-  const roleRows = await db!.select().from(schema.roles).where(eq(schema.roles.name, role));
-  if (roleRows.length === 0) selesai(halaman, `Role "${role}" tidak ditemukan.`);
+  for (const r of roles) {
+    const rr = await db!.select().from(schema.roles).where(eq(schema.roles.name, r));
+    if (rr.length === 0) selesai(halaman, `Role "${r}" tidak ditemukan.`);
+  }
   const ada = await db!.select().from(schema.users).where(eq(schema.users.username, username));
   if (ada.length > 0) selesai(halaman, `Username "${username}" sudah dipakai.`);
-  await db!.insert(schema.users).values({
-    name,
-    username,
-    role,
-    passwordHash: await hashPassword(password),
-    active: true,
-  });
-  selesai(halaman, `Pengguna ${name} (${username}) ditambahkan dengan role ${role}.`);
+  const [baru] = await db!.insert(schema.users).values({
+    name, username, role, passwordHash: await hashPassword(password), active: true,
+  }).returning();
+  await simpanUserRoles(baru.id, roles);
+  selesai(halaman, `Pengguna ${name} (${username}) ditambahkan dengan role ${roles.join(" + ")}.`);
 }
 
 export async function updateUser(formData: FormData): Promise<void> {
@@ -61,16 +70,20 @@ export async function updateUser(formData: FormData): Promise<void> {
   const admin = await wajibAdmin(halaman);
   const id = Number(formData.get("id"));
   const name = str(formData.get("name"));
-  const role = str(formData.get("role"));
+  const roles = rolesDariForm(formData);
+  const role = roles[0] ?? "";
   const active = str(formData.get("active")) === "aktif";
   if (!id || !name || !role) selesai(halaman, "Nama dan role wajib diisi.");
   if (id === admin.id && !active) selesai(halaman, "Tidak bisa menonaktifkan akun sendiri.");
-  if (id === admin.id && role !== admin.role) {
+  if (id === admin.id && JSON.stringify([...roles].sort()) !== JSON.stringify([...admin.roles].sort())) {
     selesai(halaman, "Tidak bisa mengubah role akun sendiri, supaya tidak terkunci dari akses.");
   }
-  const roleRows = await db!.select().from(schema.roles).where(eq(schema.roles.name, role));
-  if (roleRows.length === 0) selesai(halaman, `Role "${role}" tidak ditemukan.`);
+  for (const r of roles) {
+    const rr = await db!.select().from(schema.roles).where(eq(schema.roles.name, r));
+    if (rr.length === 0) selesai(halaman, `Role "${r}" tidak ditemukan.`);
+  }
   await db!.update(schema.users).set({ name, role, active }).where(eq(schema.users.id, id));
+  await simpanUserRoles(id, roles);
   selesai(halaman, `Pengguna ${name} diperbarui.`);
 }
 

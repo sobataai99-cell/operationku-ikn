@@ -2,8 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
-import { getSessionUser, type SessionUser } from "@/lib/auth";
-import { can, isFullAccessRole, moduleLevel } from "@/lib/rbac";
+import { getSessionUser, type SessionUser, hasRole } from "@/lib/auth";
+import { can, isFullAccessRole, moduleLevel, hasFullAccess } from "@/lib/rbac";
 import {
   catatanStageCore,
   selesaiStageCore,
@@ -57,7 +57,7 @@ async function guardKoordinator(): Promise<{ user: SessionUser } | { error: Dist
   if (!db) return { error: { ok: false, error: "Database belum terhubung." } };
   const user = await getSessionUser();
   if (!user) return { error: { ok: false, error: "Kamu belum login." } };
-  if (!isFullAccessRole(user.role) && user.role !== "Koordinator Vendor") {
+  if (!hasFullAccess(user) && !hasRole(user, "Koordinator Vendor")) {
     return {
       error: {
         ok: false,
@@ -65,7 +65,7 @@ async function guardKoordinator(): Promise<{ user: SessionUser } | { error: Dist
       },
     };
   }
-  return { user };
+  return { user: hasRole(user, "Koordinator Vendor") ? { ...user, role: "Koordinator Vendor" } : user };
 }
 
 async function guardUploadGambar(): Promise<{ user: SessionUser } | { error: DistribusiResult }> {
@@ -74,8 +74,8 @@ async function guardUploadGambar(): Promise<{ user: SessionUser } | { error: Dis
   if (!user) return { error: { ok: false, error: "Kamu belum login." } };
   const roles = ["Koordinator Vendor", "Purchasing", "Desain", "Admin SPK & Tagih", "Admin Produksi"];
   if (
-    isFullAccessRole(user.role) ||
-    roles.includes(user.role) ||
+    hasFullAccess(user) ||
+    roles.some((r) => user.roles.includes(r)) ||
     can(await moduleLevel("Pesanan (PO)"), "kelola") ||
     can(await moduleLevel("Antrean"), "kelola")
   ) {

@@ -1,6 +1,6 @@
 import { getSessionUser } from "@/lib/auth";
 import { BackupError, catatBackupHistory, createBackup } from "@/lib/backup";
-import { isFullAccessRole } from "@/lib/rbac";
+import { isFullAccessRole, hasFullAccess } from "@/lib/rbac";
 
 /**
  * Unduh backup satu file .json — hanya Admin / Konsultan Sistem.
@@ -31,7 +31,7 @@ export async function GET() {
   } catch (err) {
     const status = err instanceof BackupError ? err.status : 500;
     const message = err instanceof Error ? err.message : "Backup gagal dibuat.";
-    if (user && isFullAccessRole(user.role)) {
+    if (user && hasFullAccess(user)) {
       await catatBackupHistory({
         oleh,
         jalur: "pc",

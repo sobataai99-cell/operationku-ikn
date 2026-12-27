@@ -199,7 +199,7 @@ export async function importPos(formData: FormData): Promise<PoImportResult> {
       await db.insert(schema.poStageEvents).values({
         poId: r.id, stage: 1, stageKey: "po",
         event: "PO tercatat dari impor templat — tahapan mengikuti kolom Finishing/Perakitan/Tahapan dilewati",
-        actorName: actor?.name ?? "", actorRole: actor?.role ?? "",
+        actorName: actor?.name ?? "", actorRole: actor?.roles.join(" + ") ?? "",
       });
       await ensurePlannedStages(r.id).catch(() => undefined);
       result.masuk++;

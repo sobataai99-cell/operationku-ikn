@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { getSessionUser, type SessionUser } from "./auth";
 import { db } from "@/db";
 import * as schema from "@/db/schema";
@@ -58,6 +58,9 @@ export function sortRoles<T extends { id: number; name: string }>(roles: T[]): T
 export function isFullAccessRole(role: string): boolean {
   return (FULL_ACCESS_ROLES as readonly string[]).includes(role);
 }
+export function hasFullAccess(u: SessionUser | null | undefined): boolean {
+  return !!u && u.roles.some(isFullAccessRole);
+}
 
 export function can(level: Level, required: Level): boolean {
   return RANK[level] >= RANK[required];
@@ -87,15 +90,16 @@ export async function getPermissionMap(user?: SessionUser | null): Promise<Map<s
   if (!u) return map;
   if (db) {
     try {
-      const roleRows = await db.select().from(schema.roles).where(eq(schema.roles.name, u.role));
+      const roleRows = await db.select().from(schema.roles).where(inArray(schema.roles.name, u.roles));
       if (roleRows.length > 0) {
         const perms = await db
           .select()
           .from(schema.permissions)
-          .where(eq(schema.permissions.roleId, roleRows[0].id));
+          .where(inArray(schema.permissions.roleId, roleRows.map((r) => r.id)));
+        // Gabungan semua role: level tertinggi per menu yang menang.
         for (const p of perms) {
           const level = normalizeLevel(p.level);
-          if (level) map.set(p.module, level);
+          if (level && RANK[level] > RANK[map.get(p.module) ?? "none"]) map.set(p.module, level);
         }
         return map;
       }
@@ -104,7 +108,7 @@ export async function getPermissionMap(user?: SessionUser | null): Promise<Map<s
     }
   }
   // Pengaman anti-terkunci: role akses penuh selalu Kelola bila matriksnya belum ada.
-  if (isFullAccessRole(u.role)) for (const m of MODULES) map.set(m, "kelola");
+  if (hasFullAccess(u)) for (const m of MODULES) map.set(m, "kelola");
   return map;
 }
 

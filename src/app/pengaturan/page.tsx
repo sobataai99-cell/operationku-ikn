@@ -3,7 +3,7 @@ import { connection } from "next/server";
 import { redirect } from "next/navigation";
 import { loadSettings } from "@/lib/data";
 import { saveKledoSettings } from "@/app/actions";
-import { can, isFullAccessRole, moduleLevel } from "@/lib/rbac";
+import { can, isFullAccessRole, moduleLevel, hasFullAccess } from "@/lib/rbac";
 import { getSessionUser } from "@/lib/auth";
 import { Card, CardBody, CardHeader, Field, inputCls } from "@/components/ui";
 import { HelpButton } from "@/components/HelpButton";
@@ -17,7 +17,7 @@ export default async function PengaturanPage() {
   if (levelPengaturan === "none") redirect("/");
   const bolehKelola = can(levelPengaturan, "kelola");
   const user = await getSessionUser();
-  const bolehBackup = !!user && isFullAccessRole(user.role);
+  const bolehBackup = !!user && hasFullAccess(user);
   const settings = await loadSettings();
   const subdomain = settings.kledo_subdomain ?? "";
   const apiStatus = settings.kledo_api_status ?? "belum-disambung";

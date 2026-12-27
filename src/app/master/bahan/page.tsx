@@ -6,8 +6,8 @@ import { SortHeader, sortRows } from "@/components/SortHeader";
 import { InputPopup } from "@/components/InputPopup";
 import { HelpButton } from "@/components/HelpButton";
 import { rupiah } from "@/lib/format";
-import { getSessionUser } from "@/lib/auth";
-import { isFullAccessRole } from "@/lib/rbac";
+import { getSessionUser, hasRole } from "@/lib/auth";
+import { isFullAccessRole, hasFullAccess } from "@/lib/rbac";
 import { addMaterial } from "@/app/actions";
 import { updateMaterial } from "@/app/actions-pisau";
 import { SKU_PREFIX_BAHAN, nextSku } from "@/lib/sku";
@@ -29,7 +29,7 @@ export default async function MasterBahanPage({
   const params = await searchParams;
   const [{ materials, positions }, user] = await Promise.all([loadMaterials(), getSessionUser()]);
   const bolehUbah =
-    !!user && (isFullAccessRole(user.role) || user.role === "Purchasing" || user.role === "Koordinator Vendor");
+    !!user && (hasFullAccess(user) || hasRole(user, "Purchasing") || hasRole(user, "Koordinator Vendor"));
   const stockOf = (materialId: number) =>
     positions.filter((x) => x.materialId === materialId).reduce((s, x) => s + x.qty, 0);
   const positionSummary = (materialId: number) =>

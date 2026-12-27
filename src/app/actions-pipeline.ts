@@ -6,7 +6,7 @@ import { db } from "@/db";
 import * as schema from "@/db/schema";
 import { getSessionUser, type SessionUser } from "@/lib/auth";
 import { formatDateTimeWib, nowStampIso } from "@/lib/format";
-import { isFullAccessRole } from "@/lib/rbac";
+import { isFullAccessRole, hasFullAccess } from "@/lib/rbac";
 import { computePipelineStage, materialReady, parseFinishingPlan, parsePerakitanPlan, stageLabel, stageSelected } from "@/lib/pipeline";
 
 /**
@@ -25,8 +25,8 @@ function num(v: FormDataEntryValue | null): number {
   return Number.isFinite(n) ? n : 0;
 }
 
-const isAdmin = (u: SessionUser) => isFullAccessRole(u.role);
-const roleIn = (u: SessionUser, roles: string[]) => isAdmin(u) || roles.includes(u.role);
+const isAdmin = (u: SessionUser) => hasFullAccess(u);
+const roleIn = (u: SessionUser, roles: string[]) => isAdmin(u) || roles.some((r) => u.roles.includes(r));
 
 type PoRow = typeof schema.pos.$inferSelect;
 
@@ -103,7 +103,9 @@ async function guard(roles: string[], pesanHak: string): Promise<{ user: Session
   const user = await getSessionUser();
   if (!user) return { error: { ok: false, error: "Kamu belum login." } };
   if (!roleIn(user, roles)) return { error: { ok: false, error: pesanHak } };
-  return { user };
+  // Log mencatat jabatan yang dipakai untuk aksi ini.
+  const asRole = roles.find((r) => user.roles.includes(r));
+  return { user: asRole ? { ...user, role: asRole } : user };
 }
 
 async function nextNumber(prefix: "SPK" | "SJ"): Promise<string> {

@@ -32,7 +32,7 @@ import {
  * gerbang ditegakkan di server (actions-pipeline.ts).
  */
 
-type PanelUser = { name: string; username: string; role: string } | null;
+type PanelUser = { name: string; username: string; role: string; roles: string[] } | null;
 
 function PForm({
   poId,
@@ -161,9 +161,9 @@ export function PipelinePanel({
   const pl = detail.pipeline;
   const stage = detail.pipelineStage;
   const dilalui = (n: number) => n === 1 || n === 10 || detail.selectedStages.includes(n);
-  const role = user?.role ?? "";
-  const isAdmin = isFullAccessRole(role);
-  const can = (...roles: string[]) => isAdmin || roles.includes(role);
+  const myRoles = user?.roles ?? [];
+  const isAdmin = myRoles.some(isFullAccessRole);
+  const can = (...roles: string[]) => isAdmin || roles.some((r) => myRoles.includes(r));
   const isQcOfficer = isAdmin || (!!user && user.username === pl.qcOfficerUsername);
   // Waktu kejadian tampil tanggal + jam WIB (Amir 2026-12-24). Nilai lama
   // yang hanya tanggal dilengkapi jam dari riwayat kejadian yang cocok.

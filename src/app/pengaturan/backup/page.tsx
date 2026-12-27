@@ -1,7 +1,7 @@
 import { connection } from "next/server";
 import { redirect } from "next/navigation";
 import { getSessionUser } from "@/lib/auth";
-import { isFullAccessRole } from "@/lib/rbac";
+import { isFullAccessRole, hasFullAccess } from "@/lib/rbac";
 import { loadBackupCounts, loadBackupMarkers, type BackupHistoryRow, type BackupMarker } from "@/lib/backup";
 import {
   DRIVE_DEFAULT_FOLDER,
@@ -48,7 +48,7 @@ export default async function BackupPage({
 }) {
   await connection();
   const user = await getSessionUser();
-  if (!user || !isFullAccessRole(user.role)) redirect("/");
+  if (!user || !hasFullAccess(user)) redirect("/");
   const { drive, drive_error: driveError } = await searchParams;
 
   const [counts, markers] = await Promise.all([loadBackupCounts(user), loadBackupMarkers(user)]);

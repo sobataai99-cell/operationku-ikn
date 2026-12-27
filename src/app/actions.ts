@@ -6,7 +6,7 @@ import { db } from "@/db";
 import * as schema from "@/db/schema";
 import { applyReceipt, applyUsage } from "@/lib/average";
 import { nowStampIso, todayIso } from "@/lib/format";
-import { can, isFullAccessRole, moduleLevel } from "@/lib/rbac";
+import { can, isFullAccessRole, moduleLevel, hasFullAccess } from "@/lib/rbac";
 import { getSessionUser } from "@/lib/auth";
 import { refreshPipelineStage } from "@/app/actions-pipeline";
 import { ensurePlannedStages } from "@/lib/planned-stages";
@@ -45,7 +45,7 @@ function str(v: FormDataEntryValue | null): string {
 
 async function roleAllowed(roles: string[]): Promise<boolean> {
   const u = await getSessionUser();
-  return !!u && (isFullAccessRole(u.role) || roles.includes(u.role));
+  return !!u && (hasFullAccess(u) || roles.some((r) => u.roles.includes(r)));
 }
 
 function revalidateAll(poId?: string) {
@@ -185,7 +185,7 @@ export async function addPo(formData: FormData): Promise<ActionResult> {
     await db.insert(schema.poStageEvents).values({
       poId: id, stage: 1, stageKey: "po",
       event: `PO tercatat — tahapan dilalui: ${parseSelectedStages(selectedStages).length === 8 ? "lengkap" : parseSelectedStages(selectedStages).length + " tahapan terpilih"}${finishingPlan.length ? ` • finishing ${finishingPlan.join(" → ")}` : selectedStages && !parseSelectedStages(selectedStages).includes(5) ? " • tanpa finishing" : ""}${perakitanPlan.length ? ` • perakitan ${perakitanPlan.join(" → ")}` : selectedStages && !parseSelectedStages(selectedStages).includes(7) ? " • tanpa perakitan" : ""}`,
-      actorName: actor?.name ?? "", actorRole: actor?.role ?? "",
+      actorName: actor?.name ?? "", actorRole: actor?.roles.join(" + ") ?? "",
     });
     // Baris tahap vendor rencana (belum_vendor) sejak PO.
     await ensurePlannedStages(id).catch(() => undefined);
@@ -258,7 +258,7 @@ export async function addStage(formData: FormData): Promise<ActionResult> {
       poId, stage: processStageNumber(processName, kelompokProses),
       stageKey: processStageKey(processName, kelompokProses),
       event: `Tahap ${processName} ditambahkan — vendor ${vendRows[0]?.name ?? ""} (SPK didistribusikan)`,
-      actorName: actor?.name ?? "", actorRole: actor?.role ?? "",
+      actorName: actor?.name ?? "", actorRole: actor?.roles.join(" + ") ?? "",
     });
     await refreshPipelineStage(poId);
     revalidateAll(poId);
@@ -331,7 +331,7 @@ export async function updateStage(formData: FormData): Promise<ActionResult> {
         stageKey: processStageKey(processName, procRows[0]?.kelompok),
         event: `Tahap ${processName} → ${status}`,
         fromValue: stageRow.status, toValue: status,
-        actorName: actor?.name ?? "", actorRole: actor?.role ?? "",
+        actorName: actor?.name ?? "", actorRole: actor?.roles.join(" + ") ?? "",
         note: str(formData.get("note")),
       });
     }
@@ -364,7 +364,7 @@ export async function markPoShipped(formData: FormData): Promise<ActionResult> {
     await db.insert(schema.poStageEvents).values({
       poId, stage: 9, stageKey: "pengiriman",
       event: `Terkirim ke pelanggan (surat jalan ${po.deliveryNoteNo})`,
-      actorName: actor?.name ?? "", actorRole: actor?.role ?? "",
+      actorName: actor?.name ?? "", actorRole: actor?.roles.join(" + ") ?? "",
     });
     await refreshPipelineStage(poId);
     revalidateAll(poId);
@@ -461,7 +461,7 @@ async function allocateBomShortages(
       event: lengkap
         ? "Bahan menyusul datang — kekurangan BOM tertutup, bahan lengkap"
         : `Bahan menyusul datang ${take.toLocaleString("id-ID")} — kekurangan BOM berkurang`,
-      actorName: actor?.name ?? "", actorRole: actor?.role ?? "",
+      actorName: actor?.name ?? "", actorRole: actor?.roles.join(" + ") ?? "",
     });
     sisaMasuk -= take;
     alokasi.push({ poId: po.id, take });

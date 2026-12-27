@@ -7,8 +7,8 @@ import { SortHeader, sortRows } from "@/components/SortHeader";
 import { InputPopup } from "@/components/InputPopup";
 import { HelpButton } from "@/components/HelpButton";
 import { formatDateTimeWib } from "@/lib/format";
-import { getSessionUser } from "@/lib/auth";
-import { isFullAccessRole } from "@/lib/rbac";
+import { getSessionUser, hasRole } from "@/lib/auth";
+import { isFullAccessRole, hasFullAccess } from "@/lib/rbac";
 import { movePisau, savePisau } from "@/app/actions-pisau";
 import { PerlengkapanFields, PERLENGKAPAN_JENIS, jenisLabel } from "./PerlengkapanFields";
 import { nextSkusPerlengkapan } from "@/lib/sku";
@@ -53,7 +53,7 @@ export async function PerlengkapanCetakPage({
   const [items, vendorsAll, user] = await Promise.all([loadPisauPond(), loadVendors(), getSessionUser()]);
   const vendors: VendorOption[] = vendorsAll.filter((v) => v.active).map((v) => ({ id: v.id, name: v.name }));
   const bolehUbah =
-    !!user && (isFullAccessRole(user.role) || user.role === "Purchasing" || user.role === "Koordinator Vendor");
+    !!user && (hasFullAccess(user) || hasRole(user, "Purchasing") || hasRole(user, "Koordinator Vendor"));
   const basePath = variant === "stok" ? "/bahan/perlengkapan-cetak" : "/master/perlengkapan-cetak";
 
   const q = (params.q ?? "").trim().toLowerCase();

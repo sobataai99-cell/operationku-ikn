@@ -2,8 +2,8 @@ import Link from "next/link";
 import { loadMaterials, loadPos } from "@/lib/data";
 import { Card, CardHeader, StatCard, stickyHeadCls, stickySummaryCls } from "@/components/ui";
 import { formatDate } from "@/lib/format";
-import { getSessionUser } from "@/lib/auth";
-import { isFullAccessRole } from "@/lib/rbac";
+import { getSessionUser, hasRole } from "@/lib/auth";
+import { isFullAccessRole, hasFullAccess } from "@/lib/rbac";
 import { checkBomQueue, confirmationQueue } from "@/lib/bom-stock";
 import { AccBomButton, BomButton, PurchasingButton } from "./BomPopups";
 import { HelpButton } from "@/components/HelpButton";
@@ -27,7 +27,7 @@ export default async function BillOfMaterialPage() {
     getSessionUser(),
   ]);
   const materialOptions = materials.map((m) => ({ id: m.id, sku: m.sku, name: m.name, unit: m.unit }));
-  const isPurchasing = !!user && (isFullAccessRole(user.role) || user.role === "Purchasing");
+  const isPurchasing = !!user && (hasFullAccess(user) || hasRole(user, "Purchasing"));
   const queue = confirmationQueue(pos);
   const checks = checkBomQueue(queue, positions);
   // Menunggu Konfirmasi = belum ACC (termasuk stok cukup menunggu ACC);
