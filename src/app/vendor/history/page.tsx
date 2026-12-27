@@ -2,6 +2,7 @@ import Link from "next/link";
 import { loadVendors } from "@/lib/data";
 import { Card, CardBody, CardHeader, Field, inputCls, stickyTopCls } from "@/components/ui";
 import { AutoSearchInput, AutoSelect } from "@/components/AutoFilter";
+import { HelpButton } from "@/components/HelpButton";
 import { formatDate, rupiah } from "@/lib/format";
 import { PROCESS_GROUPS, processGroupLabel, processGroupOf, processLabelWithGroup } from "@/lib/pipeline";
 
@@ -109,10 +110,17 @@ export default async function VendorHistoryPage({
     <div>
       <div className={stickyTopCls}>
         <div className="mb-2">
-          <h1 className="text-xl font-bold tracking-tight text-slate-900">Vendor — History</h1>
+          <div className="flex items-center gap-1.5">
+            <h1 className="text-xl font-bold tracking-tight text-slate-900">Vendor — History</h1>
+            <HelpButton title="Vendor — History">
+              <p>
+                Laporan pekerjaan vendor kapan saja, per vendor. Klik baris vendor untuk melihat rincian riwayat
+                pekerjaannya.
+              </p>
+            </HelpButton>
+          </div>
           <p className="mt-0.5 max-w-2xl text-xs leading-relaxed text-slate-600">
-            Laporan pekerjaan vendor kapan saja, per vendor. Klik baris vendor untuk melihat rincian riwayat
-            pekerjaannya.
+            Laporan pekerjaan vendor kapan saja, per vendor.
           </p>
         </div>
       </div>

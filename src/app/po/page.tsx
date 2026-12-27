@@ -8,6 +8,7 @@ import { hasDb } from "@/db";
 import { can, moduleLevel } from "@/lib/rbac";
 import { PoInputButtons } from "./PoPopups";
 import { PipelineMarker } from "@/components/PipelineMarker";
+import { HelpButton } from "@/components/HelpButton";
 import { PIPELINE_STAGES, isFinishingProcess, isPerakitanProcess, phaseByKey } from "@/lib/pipeline";
 import { loadLatestSync, formatSyncTimeWib } from "@/lib/sync-log";
 
@@ -125,13 +126,20 @@ export default async function PoListPage({
       <div className={stickyTopCls}>
         <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
           <div className="min-w-0">
-            <h1 className="text-xl font-bold tracking-tight text-slate-900">Pesanan (PO)</h1>
+            <div className="flex items-center gap-1.5">
+              <h1 className="text-xl font-bold tracking-tight text-slate-900">Pesanan (PO)</h1>
+              <HelpButton title="Pesanan (PO)">
+                <p>
+                  Papan pantau semua PO: tahapan terakhir, PIC, deadline, dan log perubahan terakhir. Rangkaian tiap PO
+                  hanya menampilkan tahapan yang dilalui PO itu — tahapan yang tidak dicentang sejak Input PO tidak tampil
+                  dan tidak masuk antrean tahapannya. Urutan baku Cetak → Finishing → Pond → Perakitan → QC &amp; Packing →
+                  Pengiriman — Perakitan (pengeleman/pemasangan box) sesudah Pond, bukan finishing cetak. Pengerjaan
+                  tahapan lewat menu Antrean Produksi. Klik kepala kolom untuk menyortir.
+                </p>
+              </HelpButton>
+            </div>
             <p className="mt-0.5 max-w-2xl text-xs leading-relaxed text-slate-600">
-              Papan pantau semua PO: tahapan terakhir, PIC, deadline, dan log perubahan terakhir. Rangkaian tiap PO
-              hanya menampilkan tahapan yang dilalui PO itu — tahapan yang tidak dicentang sejak Input PO tidak tampil
-              dan tidak masuk antrean tahapannya. Urutan baku Cetak → Finishing → Pond → Perakitan → QC &amp; Packing →
-              Pengiriman — Perakitan (pengeleman/pemasangan box) sesudah Pond, bukan finishing cetak. Pengerjaan
-              tahapan lewat menu Antrean Produksi. Klik kepala kolom untuk menyortir.
+              Papan pantau semua PO: tahapan terakhir, PIC, deadline, dan log perubahan terakhir.
             </p>
           </div>
           {bolehKelola && (

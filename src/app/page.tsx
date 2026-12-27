@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { loadPos, loadVendors, loadMaterials, loadInvoices, type PoView } from "@/lib/data";
-import { Card, CardBody, CardHeader, PageTitle, PoStatusBadge, StatCard, stickyStatsCls, stickyTopCls } from "@/components/ui";
+import { Card, CardBody, CardHeader, PoStatusBadge, StatCard, stickyStatsCls, stickyTopCls } from "@/components/ui";
+import { HelpButton } from "@/components/HelpButton";
 import { formatDate, rupiah, todayIso } from "@/lib/format";
 import { PHASES, pipelinePoint, pointOfStage, stageLabel, type QueueInfo } from "@/lib/pipeline";
 import { getSessionUser } from "@/lib/auth";
@@ -81,7 +82,17 @@ export default async function DashboardPage() {
   return (
     <div>
       <div className={stickyTopCls}>
-        <PageTitle title="Dashboard" sub="Pantau semua PO sampai mana: papan fase rangkaian produksi, antrean tiap penanggung jawab, dan yang perlu perhatian hari ini." />
+        <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <div className="flex items-center gap-1.5">
+              <h1 className="text-xl font-bold tracking-tight text-slate-900">Dashboard</h1>
+              <HelpButton title="Dashboard">
+                <p>Pantau semua PO sampai mana: papan fase rangkaian produksi, antrean tiap penanggung jawab, dan yang perlu perhatian hari ini.</p>
+              </HelpButton>
+            </div>
+            <p className="mt-0.5 max-w-2xl text-xs leading-relaxed text-slate-600">Pantau semua PO sampai mana.</p>
+          </div>
+        </div>
 
         <div className={`${stickyStatsCls} lg:grid-cols-4`}>
           <StatCard
@@ -183,7 +194,14 @@ export default async function DashboardPage() {
 
       <div className="mt-4 grid gap-4 lg:grid-cols-2">
         <Card>
-          <CardHeader title="PO sedang berjalan" sub="Klik PO untuk riwayat lengkap 9 titik tahapannya." />
+          <CardHeader
+            title="PO sedang berjalan"
+            action={
+              <HelpButton title="PO sedang berjalan">
+                <p>Klik PO untuk riwayat lengkap 9 titik tahapannya.</p>
+              </HelpButton>
+            }
+          />
           <CardBody>
             {berjalan.length === 0 && <p className="text-sm text-slate-500">Tidak ada PO berjalan.</p>}
             <ul className="divide-y divide-slate-100">
@@ -225,7 +243,14 @@ export default async function DashboardPage() {
         </Card>
 
         <Card>
-          <CardHeader title="Perhatian hari ini" sub="Antrean tiap penanggung jawab dari pipeline. Klik untuk daftar PO-nya." />
+          <CardHeader
+            title="Perhatian hari ini"
+            action={
+              <HelpButton title="Perhatian hari ini">
+                <p>Antrean tiap penanggung jawab dari pipeline. Klik untuk daftar PO-nya.</p>
+              </HelpButton>
+            }
+          />
           <CardBody>
             {antrean.length === 0 && <p className="text-sm text-slate-500">Tidak ada antrean — semua PO tuntas.</p>}
             <ul className="space-y-2 text-sm">

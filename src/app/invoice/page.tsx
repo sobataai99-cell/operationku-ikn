@@ -3,6 +3,7 @@ import { loadInvoices, loadPos, loadVendors } from "@/lib/data";
 import { setInvoiceStatus } from "@/app/actions";
 import { Card, CardBody, CardHeader, Field, Money, StatCard, btnGhost, filterBarCls, inputCls, resetBtnCls, stickyTopCls } from "@/components/ui";
 import { AutoSearchInput, AutoSelect } from "@/components/AutoFilter";
+import { HelpButton } from "@/components/HelpButton";
 import { SortHeader, sortRows } from "@/components/SortHeader";
 import { formatDate, rupiah } from "@/lib/format";
 import { hasDb } from "@/db";
@@ -99,10 +100,18 @@ export default async function InvoicePage({
       <div className={stickyTopCls}>
         <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
           <div className="min-w-0">
-            <h1 className="text-xl font-bold tracking-tight text-slate-900">Invoice Vendor</h1>
+            <div className="flex items-center gap-1.5">
+              <h1 className="text-xl font-bold tracking-tight text-slate-900">Invoice Vendor</h1>
+              <HelpButton title="Invoice Vendor">
+                <p>
+                  Invoice resmi ada di Kledo — di sini nomor dan nilainya dicatat/disamakan untuk menyusun Register HPP dan
+                  Vendor History. Satu invoice satu catatan, tidak dobel.
+                </p>
+              </HelpButton>
+            </div>
             <p className="mt-0.5 max-w-2xl text-xs leading-relaxed text-slate-600">
               Invoice resmi ada di Kledo — di sini nomor dan nilainya dicatat/disamakan untuk menyusun Register HPP dan
-              Vendor History. Satu invoice satu catatan, tidak dobel.
+              Vendor History.
             </p>
           </div>
           {bolehKelola && hasDb && (

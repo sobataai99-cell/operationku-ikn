@@ -2,6 +2,7 @@ import Link from "next/link";
 import { loadVendors } from "@/lib/data";
 import { Card, CardBody, CardHeader, Field, inputCls, stickyTopCls } from "@/components/ui";
 import { AutoSearchInput, AutoSelect } from "@/components/AutoFilter";
+import { HelpButton } from "@/components/HelpButton";
 import { SortHeader, sortRows } from "@/components/SortHeader";
 import { formatDate } from "@/lib/format";
 import { PROCESS_GROUPS, processGroupOf, processLabelWithGroup } from "@/lib/pipeline";
@@ -145,10 +146,17 @@ export default async function VendorAktifPage({
       <div className={stickyTopCls}>
         <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
           <div>
-            <h1 className="text-xl font-bold tracking-tight text-slate-900">Vendor — Vendor Aktif</h1>
+            <div className="flex items-center gap-1.5">
+              <h1 className="text-xl font-bold tracking-tight text-slate-900">Vendor — Vendor Aktif</h1>
+              <HelpButton title="Vendor — Vendor Aktif">
+                <p>
+                  Pekerjaan vendor yang sedang berjalan saat ini: berapa PO, berapa pcs. PIC Koordinator Vendor; vendor
+                  yang mengerjakan terpantau.
+                </p>
+              </HelpButton>
+            </div>
             <p className="mt-0.5 max-w-2xl text-xs leading-relaxed text-slate-600">
-              Pekerjaan vendor yang sedang berjalan saat ini: berapa PO, berapa pcs. PIC Koordinator Vendor; vendor
-              yang mengerjakan terpantau.
+              Pekerjaan vendor yang sedang berjalan saat ini: berapa PO, berapa pcs.
             </p>
           </div>
           <div className="ml-auto inline-flex shrink-0 gap-1 rounded-[10px] bg-slate-200 p-1">

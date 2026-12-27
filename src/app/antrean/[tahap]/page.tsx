@@ -12,6 +12,7 @@ import { checkBomQueue, confirmationQueue, isMenungguBahan, type BomCheck } from
 import { formatDate, todayIso } from "@/lib/format";
 import { Card, CardBody, CardHeader, Empty, Field, filterBarCls, inputCls, resetBtnCls, stickyTopCls } from "@/components/ui";
 import { AutoSearchInput, AutoSelect } from "@/components/AutoFilter";
+import { HelpButton } from "@/components/HelpButton";
 import { AntreanActions } from "../AntreanActions";
 import { SudahSampaiButton } from "../DistribusiPopups";
 import {
@@ -414,6 +415,9 @@ export default async function AntreanTahapPage({
     pageDesc: `Di tangan ${tab.owner}.`,
     cardDesc: null,
   };
+  // Kepala ringkas satu baris (kalimat pertama penjelasan); penjelasan
+  // panjang kepala + kartu persis dipindah ke pop-up tombol "?".
+  const ringkas = info.pageDesc.split(". ")[0].replace(/\.$/, "") + ".";
   const kolomTengah =
     tab.key === "menunggu-bahan"
       ? "Bahan BOM yang kurang"
@@ -630,8 +634,14 @@ export default async function AntreanTahapPage({
     <div>
       <div className={stickyTopCls}>
         <div className="mb-2">
-          <h1 className="text-xl font-bold tracking-tight text-slate-900">Antrean Produksi — {tab.label}</h1>
-          <p className="mt-0.5 max-w-2xl text-xs leading-relaxed text-slate-600">{info.pageDesc}</p>
+          <div className="flex items-center gap-1.5">
+            <h1 className="text-xl font-bold tracking-tight text-slate-900">Antrean Produksi — {tab.label}</h1>
+            <HelpButton title={`Antrean Produksi — ${tab.label}`}>
+              <p>{info.pageDesc}</p>
+              {info.cardDesc && <p>{info.cardDesc}</p>}
+            </HelpButton>
+          </div>
+          <p className="mt-0.5 max-w-2xl text-xs leading-relaxed text-slate-600">{ringkas}</p>
         </div>
         <form method="get" className={filterBarCls}>
           <Field label="Cari">
@@ -699,9 +709,6 @@ export default async function AntreanTahapPage({
         <Card>
           <CardHeader title={info.head} color="orange" />
           <CardBody>
-            {info.cardDesc && (
-              <p className="mb-2 text-xs leading-relaxed text-slate-600">{info.cardDesc}</p>
-            )}
             {kartu.length === 0 ? (
               <Empty
                 text={

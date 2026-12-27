@@ -5,7 +5,8 @@ import { loadSettings } from "@/lib/data";
 import { saveKledoSettings } from "@/app/actions";
 import { can, isFullAccessRole, moduleLevel } from "@/lib/rbac";
 import { getSessionUser } from "@/lib/auth";
-import { Card, CardBody, CardHeader, Field, PageTitle, inputCls } from "@/components/ui";
+import { Card, CardBody, CardHeader, Field, inputCls } from "@/components/ui";
+import { HelpButton } from "@/components/HelpButton";
 import { InputPopup } from "@/components/InputPopup";
 import { hasDb } from "@/db";
 
@@ -23,18 +24,38 @@ export default async function PengaturanPage() {
 
   return (
     <div>
-      <PageTitle
-        title="Pengaturan"
-        sub="Sambungan Kledo, siapa boleh apa, dan cadangan data. OperationKu tidak menggantikan Kledo."
-      />
+      <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <div className="flex items-center gap-1.5">
+            <h1 className="text-xl font-bold tracking-tight text-slate-900">Pengaturan</h1>
+            <HelpButton title="Pengaturan">
+              <p>Sambungan Kledo, siapa boleh apa, dan cadangan data. OperationKu tidak menggantikan Kledo.</p>
+            </HelpButton>
+          </div>
+          <p className="mt-0.5 max-w-2xl text-xs leading-relaxed text-slate-600">
+            Sambungan Kledo, siapa boleh apa, dan cadangan data.
+          </p>
+        </div>
+      </div>
 
       <Card className="mb-4">
-        <CardHeader title="Sambungan ke Kledo — tiga lapis" />
+        <CardHeader
+          title="Sambungan ke Kledo — tiga lapis"
+          action={
+            <HelpButton title="Sambungan ke Kledo — tiga lapis">
+              <p>
+                Tujuannya satu: tim produksi tidak mengetik ulang data yang sudah ada di Kledo. Urutannya dari yang
+                paling otomatis ke yang paling sederhana.
+              </p>
+              <p>
+                <strong>Catatan jujur:</strong> sinkron API Kledo <strong>belum jalan</strong> — masih menunggu
+                subdomain Kledo IKN, contoh file export, dan contoh satu PO nyata. Nama kolom persis di Kledo dan
+                apakah paket Kledo mereka sudah termasuk API baru bisa dipastikan setelah ketiganya tersedia.
+              </p>
+            </HelpButton>
+          }
+        />
         <CardBody>
-        <p className="mb-3 text-sm text-slate-600">
-          Tujuannya satu: tim produksi tidak mengetik ulang data yang sudah ada di Kledo. Urutannya dari yang paling otomatis ke yang paling
-          sederhana.
-        </p>
         <ol className="space-y-3 text-sm">
           <li className="rounded-xl border border-slate-200 p-3">
             <p className="font-bold">
@@ -96,16 +117,18 @@ export default async function PengaturanPage() {
             </Link>
           </li>
         </ol>
-        <p className="mt-3 text-sm text-slate-600">
-          <strong>Catatan jujur:</strong> sinkron API Kledo <strong>belum jalan</strong> — masih menunggu subdomain Kledo IKN, contoh file
-          export, dan contoh satu PO nyata. Nama kolom persis di Kledo dan apakah paket Kledo mereka sudah termasuk API baru bisa dipastikan
-          setelah ketiganya tersedia.
-        </p>
         </CardBody>
       </Card>
 
       <Card>
-        <CardHeader title="Siapa boleh apa" sub="Tiap orang masuk dengan akun sendiri; role-nya menentukan menu yang tampil." />
+        <CardHeader
+          title="Siapa boleh apa"
+          action={
+            <HelpButton title="Siapa boleh apa">
+              <p>Tiap orang masuk dengan akun sendiri; role-nya menentukan menu yang tampil.</p>
+            </HelpButton>
+          }
+        />
         <CardBody>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">

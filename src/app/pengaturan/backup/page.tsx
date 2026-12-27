@@ -10,7 +10,8 @@ import {
   loadBackupTerakhir,
   loadDriveConnection,
 } from "@/lib/backup-drive";
-import { Card, CardBody, CardHeader, PageTitle } from "@/components/ui";
+import { Card, CardBody, CardHeader } from "@/components/ui";
+import { HelpButton } from "@/components/HelpButton";
 import { ArsipPanel, DownloadBackupButton, DrivePanel, RestoreBackup } from "./BackupClient";
 
 /**
@@ -87,16 +88,23 @@ export default async function BackupPage({
 
   return (
     <div>
-      <PageTitle
-        title="Backup & Pulihkan"
-        sub={
-          <>
-            Cadangan seluruh data OperationKu dalam <strong>satu file</strong> — unduh ke PC atau simpan ke Google
-            Drive (bisa otomatis terjadwal), dan pulihkan dari file backup. Hanya untuk{" "}
-            <strong>Admin / Konsultan Sistem</strong>.
-          </>
-        }
-      />
+      <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <div className="flex items-center gap-1.5">
+            <h1 className="text-xl font-bold tracking-tight text-slate-900">Backup &amp; Pulihkan</h1>
+            <HelpButton title="Backup & Pulihkan">
+              <p>
+                Cadangan seluruh data OperationKu dalam <strong>satu file</strong> — unduh ke PC atau simpan ke Google
+                Drive (bisa otomatis terjadwal), dan pulihkan dari file backup. Hanya untuk{" "}
+                <strong>Admin / Konsultan Sistem</strong>.
+              </p>
+            </HelpButton>
+          </div>
+          <p className="mt-0.5 max-w-2xl text-xs leading-relaxed text-slate-600">
+            Cadangan seluruh data OperationKu dalam satu file.
+          </p>
+        </div>
+      </div>
 
       {drive === "terhubung" && (
         <p className="mb-4 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-sm font-semibold text-emerald-900">
@@ -170,13 +178,21 @@ export default async function BackupPage({
 
       {/* Jalur 1 — unduh ke PC */}
       <Card className="mb-4">
-        <CardHeader color="blue" title="Jalur 1 — Backup ke PC" sub="Satu file .json terunduh ke komputer ini" />
+        <CardHeader
+          color="blue"
+          title="Jalur 1 — Backup ke PC"
+          sub="Satu file .json terunduh ke komputer ini"
+          action={
+            <HelpButton title="Jalur 1 — Backup ke PC">
+              <p>
+                Cara paling sederhana: file backup terunduh ke PC ini, lalu simpan di tempat aman milik perusahaan
+                (mis. folder khusus / flashdisk / Drive perusahaan). <strong>Kata sandi pengguna tidak ikut</strong>{" "}
+                di dalam file.
+              </p>
+            </HelpButton>
+          }
+        />
         <CardBody>
-          <p className="mb-2.5 text-xs leading-relaxed text-slate-600">
-            Cara paling sederhana: file backup terunduh ke PC ini, lalu simpan di tempat aman milik perusahaan
-            (mis. folder khusus / flashdisk / Drive perusahaan). <strong>Kata sandi pengguna tidak ikut</strong> di
-            dalam file.
-          </p>
           <DownloadBackupButton label="⬇ Backup ke PC (.json)" />
         </CardBody>
       </Card>
@@ -259,14 +275,21 @@ export default async function BackupPage({
 
       {/* Isi file backup — keterangan saja, tanpa tombol */}
       <Card className="mb-4">
-        <CardHeader color="purple" title="Isi file backup" />
+        <CardHeader
+          color="purple"
+          title="Isi file backup"
+          action={
+            <HelpButton title="Isi file backup">
+              <p>
+                Satu file <strong>.json</strong> berisi data master + data bergerak di bawah ini, lengkap dengan
+                keterangan <strong>tanggal/jam WIB</strong> dan <strong>jumlah baris</strong> tiap bagian. Angka di
+                bawah dihitung dari data riil saat halaman dibuka. Total{" "}
+                <strong>{total.toLocaleString("id-ID")} baris</strong>.
+              </p>
+            </HelpButton>
+          }
+        />
         <CardBody>
-          <p className="mb-2 text-xs leading-relaxed text-slate-600">
-            Satu file <strong>.json</strong> berisi data master + data bergerak di bawah ini, lengkap dengan
-            keterangan <strong>tanggal/jam WIB</strong> dan <strong>jumlah baris</strong> tiap bagian. Angka di
-            bawah dihitung dari data riil saat halaman dibuka. Total{" "}
-            <strong>{total.toLocaleString("id-ID")} baris</strong>.
-          </p>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead>
@@ -303,7 +326,11 @@ export default async function BackupPage({
         <CardHeader
           color="cyan"
           title="Arsip Gambar Kerja"
-          sub="Gambar PO selesai yang sudah tua dipindah ke Google Drive supaya database tidak membengkak"
+          action={
+            <HelpButton title="Arsip Gambar Kerja">
+              <p>Gambar PO selesai yang sudah tua dipindah ke Google Drive supaya database tidak membengkak</p>
+            </HelpButton>
+          }
         />
         <CardBody>
           <ArsipPanel riwayat={riwayatArsip} />

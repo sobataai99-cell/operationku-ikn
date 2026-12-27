@@ -5,7 +5,8 @@ import { db, hasDb } from "@/db";
 import * as schema from "@/db/schema";
 import { LEVELS, MODULES, pengaturanManager } from "@/lib/rbac";
 import { addRole, savePermissionMatrix } from "@/app/actions-users";
-import { Card, CardBody, CardHeader, Field, PageTitle, btnPrimary, inputCls } from "@/components/ui";
+import { Card, CardBody, CardHeader, Field, btnPrimary, inputCls } from "@/components/ui";
+import { HelpButton } from "@/components/HelpButton";
 import { InputPopup } from "@/components/InputPopup";
 
 /**
@@ -34,10 +35,20 @@ export default async function HakAksesPage({
 
   return (
     <div>
-      <PageTitle
-        title="Hak Akses"
-        sub="Siapa boleh apa. Tiap role diatur levelnya per menu: Tidak bisa (menu tidak tampil), Lihat, Kelola, Approve, Penuh."
-        action={
+      <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <div className="flex items-center gap-1.5">
+            <h1 className="text-xl font-bold tracking-tight text-slate-900">Hak Akses</h1>
+            <HelpButton title="Hak Akses">
+              <p>
+                Siapa boleh apa. Tiap role diatur levelnya per menu: Tidak bisa (menu tidak tampil), Lihat, Kelola,
+                Approve, Penuh.
+              </p>
+            </HelpButton>
+          </div>
+          <p className="mt-0.5 max-w-2xl text-xs leading-relaxed text-slate-600">Siapa boleh apa.</p>
+        </div>
+        {
           <InputPopup
             buttonLabel="+ Tambah Role"
             title="Tambah role"
@@ -51,7 +62,7 @@ export default async function HakAksesPage({
             </Field>
           </InputPopup>
         }
-      />
+      </div>
       {pesan && (
         <p className="mb-4 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm font-semibold text-blue-900">
           {pesan}
@@ -59,7 +70,14 @@ export default async function HakAksesPage({
       )}
 
       <Card>
-        <CardHeader title="Matriks hak akses" sub="Ubah level yang perlu, lalu tekan Simpan matriks. Menu tiap orang langsung mengikuti." />
+        <CardHeader
+          title="Matriks hak akses"
+          action={
+            <HelpButton title="Matriks hak akses">
+              <p>Ubah level yang perlu, lalu tekan Simpan matriks. Menu tiap orang langsung mengikuti.</p>
+            </HelpButton>
+          }
+        />
         <CardBody>
           <form action={savePermissionMatrix}>
             <div className="overflow-x-auto">

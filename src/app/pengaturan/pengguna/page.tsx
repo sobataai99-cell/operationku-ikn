@@ -5,7 +5,8 @@ import { db, hasDb } from "@/db";
 import * as schema from "@/db/schema";
 import { pengaturanManager } from "@/lib/rbac";
 import { addUser, resetUserPassword, updateUser } from "@/app/actions-users";
-import { Card, CardBody, CardHeader, Field, PageTitle, inputCls } from "@/components/ui";
+import { Card, CardBody, CardHeader, Field, inputCls } from "@/components/ui";
+import { HelpButton } from "@/components/HelpButton";
 import { InputPopup } from "@/components/InputPopup";
 
 /**
@@ -32,10 +33,20 @@ export default async function PenggunaPage({
 
   return (
     <div>
-      <PageTitle
-        title="Pengguna"
-        sub="Satu orang satu akun. Role menentukan menu apa saja yang tampil untuk orang itu — atur di halaman Hak Akses."
-        action={
+      <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <div className="flex items-center gap-1.5">
+            <h1 className="text-xl font-bold tracking-tight text-slate-900">Pengguna</h1>
+            <HelpButton title="Pengguna">
+              <p>
+                Satu orang satu akun. Role menentukan menu apa saja yang tampil untuk orang itu — atur di halaman Hak
+                Akses.
+              </p>
+            </HelpButton>
+          </div>
+          <p className="mt-0.5 max-w-2xl text-xs leading-relaxed text-slate-600">Satu orang satu akun.</p>
+        </div>
+        {
           <InputPopup
             buttonLabel="+ Tambah Pengguna"
             title="Tambah pengguna"
@@ -62,7 +73,7 @@ export default async function PenggunaPage({
             </Field>
           </InputPopup>
         }
-      />
+      </div>
       {pesan && (
         <p className="mb-4 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm font-semibold text-blue-900">
           {pesan}
@@ -70,7 +81,17 @@ export default async function PenggunaPage({
       )}
 
       <Card>
-        <CardHeader title={`Daftar pengguna (${users.length})`} sub="Ubah nama, role, atau status aktif lewat tombol Ubah. Reset kata sandi membuat orang itu harus masuk lagi." />
+        <CardHeader
+          title={`Daftar pengguna (${users.length})`}
+          action={
+            <HelpButton title="Daftar pengguna">
+              <p>
+                Ubah nama, role, atau status aktif lewat tombol Ubah. Reset kata sandi membuat orang itu harus masuk
+                lagi.
+              </p>
+            </HelpButton>
+          }
+        />
         <CardBody>
           <div className="grid gap-3">
             {users.map((u) => (

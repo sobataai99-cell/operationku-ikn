@@ -4,6 +4,7 @@ import { Card, CardHeader, Field, StatCard, filterBarCls, inputCls, resetBtnCls,
 import { AutoSearchInput, AutoSelect } from "@/components/AutoFilter";
 import { SortHeader, sortRows } from "@/components/SortHeader";
 import { InputPopup } from "@/components/InputPopup";
+import { HelpButton } from "@/components/HelpButton";
 import { MasterSearch } from "@/components/MasterSearch";
 import { addMaterial, receiveMaterial, useMaterial } from "@/app/actions";
 import { PindahLokasiPopup } from "./PindahLokasiPopup";
@@ -134,14 +135,21 @@ export default async function DaftarBahanPage({
         <div className={stickyHeadCls}>
           <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
             <div className="min-w-0">
-              <h1 className="text-xl font-bold tracking-tight text-slate-900">Daftar Bahan</h1>
+              <div className="flex items-center gap-1.5">
+                <h1 className="text-xl font-bold tracking-tight text-slate-900">Daftar Bahan</h1>
+                <HelpButton title="Daftar Bahan">
+                  <p>
+                    Stok bahan &amp; peralatan di Gudang dan di vendor — perlengkapan cetak (pisau pond, klise, film,
+                    plat, dll) di sub-menu{" "}
+                    <Link href="/bahan/perlengkapan-cetak" className="font-bold text-blue-800 hover:underline">
+                      Perlengkapan Cetak
+                    </Link>
+                    .
+                  </p>
+                </HelpButton>
+              </div>
               <p className="mt-0.5 max-w-3xl text-xs leading-relaxed text-slate-600">
-                Stok bahan &amp; peralatan di Gudang dan di vendor — perlengkapan cetak (pisau pond, klise, film,
-                plat, dll) di sub-menu{" "}
-                <Link href="/bahan/perlengkapan-cetak" className="font-bold text-blue-800 hover:underline">
-                  Perlengkapan Cetak
-                </Link>
-                .
+                Stok bahan &amp; peralatan di Gudang dan di vendor.
               </p>
             </div>
             <div className="ml-auto flex shrink-0 flex-wrap gap-2">
@@ -218,9 +226,22 @@ export default async function DaftarBahanPage({
           color="blue"
           title={byVendor ? "Stok Bahan dan Peralatan — per Posisi / Vendor" : "Stok Bahan dan Peralatan"}
           action={
-            <span className="inline-flex items-center gap-1 rounded-xl bg-white/15 p-1">
-              <Link href={modeHref("bahan")} className={modeBtn(!byVendor)}>By Bahan</Link>
-              <Link href={modeHref("vendor")} className={modeBtn(byVendor)}>By Vendor</Link>
+            <span className="inline-flex items-center gap-2">
+              <HelpButton title={byVendor ? "Stok Bahan dan Peralatan — per Posisi / Vendor" : "Stok Bahan dan Peralatan"}>
+                <p>
+                  <strong>Bahan Masuk</strong> sudah langsung memilih tujuan Gudang atau Di Vendor.{" "}
+                  <strong>Pindah Lokasi</strong> hanya memindah stok yang sudah ada antar lokasi.
+                </p>
+                <p>
+                  Total semua bahan <strong>{totalShown.toLocaleString("id-ID")} lembar</strong> = total semua posisi{" "}
+                  <strong>{totalShown.toLocaleString("id-ID")} lembar</strong> — satu hitungan stok yang sama, By Bahan dan By
+                  Vendor hanya beda pengelompokan.
+                </p>
+              </HelpButton>
+              <span className="inline-flex items-center gap-1 rounded-xl bg-white/15 p-1">
+                <Link href={modeHref("bahan")} className={modeBtn(!byVendor)}>By Bahan</Link>
+                <Link href={modeHref("vendor")} className={modeBtn(byVendor)}>By Vendor</Link>
+              </span>
             </span>
           }
         />
@@ -271,10 +292,6 @@ export default async function DaftarBahanPage({
               <Field label="Catatan"><input name="note" className={inputCls} /></Field>
             </InputPopup>
         </div>
-        <p className="px-3 pt-2 text-xs text-slate-600">
-          <strong>Bahan Masuk</strong> sudah langsung memilih tujuan Gudang atau Di Vendor.{" "}
-          <strong>Pindah Lokasi</strong> hanya memindah stok yang sudah ada antar lokasi.
-        </p>
         <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 px-3 pt-2 text-[11.5px] text-slate-500">
           <span><strong className="text-slate-600">Tanda posisi:</strong></span>
           {legendGudang && (
@@ -419,16 +436,19 @@ export default async function DaftarBahanPage({
           </table>
         </div>
         )}
-        <p className="px-3 pt-2 pb-3 text-xs text-slate-600">
-          Total semua bahan <strong>{totalShown.toLocaleString("id-ID")} lembar</strong> = total semua posisi{" "}
-          <strong>{totalShown.toLocaleString("id-ID")} lembar</strong> — satu hitungan stok yang sama, By Bahan dan By
-          Vendor hanya beda pengelompokan.
-        </p>
       </Card>
 
       <div className="mt-4 grid gap-4 xl:grid-cols-2">
         <Card>
-          <CardHeader color="blue" title="Riwayat Titipan ke Vendor" sub="10 titipan terakhir. Catatan perpindahan ke posisi Di Vendor; saldo resmi ada di daftar stok di atas." />
+          <CardHeader
+            color="blue"
+            title="Riwayat Titipan ke Vendor"
+            action={
+              <HelpButton title="Riwayat Titipan ke Vendor">
+                <p>10 titipan terakhir. Catatan perpindahan ke posisi Di Vendor; saldo resmi ada di daftar stok di atas.</p>
+              </HelpButton>
+            }
+          />
           <div className="overflow-x-auto">
             <table className="w-full min-w-[520px] text-left text-sm">
               <thead>
@@ -461,7 +481,15 @@ export default async function DaftarBahanPage({
           </p>
         </Card>
         <Card>
-          <CardHeader color="blue" title="Pergerakan Bahan Terakhir" sub="10 pergerakan terakhir. Masuk memperbarui rata-rata; ACC BOM dan pemakaian mengurangi stok." />
+          <CardHeader
+            color="blue"
+            title="Pergerakan Bahan Terakhir"
+            action={
+              <HelpButton title="Pergerakan Bahan Terakhir">
+                <p>10 pergerakan terakhir. Masuk memperbarui rata-rata; ACC BOM dan pemakaian mengurangi stok.</p>
+              </HelpButton>
+            }
+          />
           <div className="overflow-x-auto">
             <table className="w-full min-w-[520px] text-left text-sm">
               <thead>

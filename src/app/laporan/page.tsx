@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { loadHppList, loadPos, loadVendors } from "@/lib/data";
-import { Card, CardBody, CardHeader, Field, Money, PageTitle, filterBarCls, inputCls, resetBtnCls, stickyTopCls } from "@/components/ui";
+import { Card, CardBody, CardHeader, Field, Money, filterBarCls, inputCls, resetBtnCls, stickyTopCls } from "@/components/ui";
 import { AutoSearchInput, AutoSelect } from "@/components/AutoFilter";
+import { HelpButton } from "@/components/HelpButton";
 import { SortHeader, sortRows } from "@/components/SortHeader";
 import { PIPELINE_STAGES, processLabelWithGroup, stageLabel } from "@/lib/pipeline";
 import { formatDate } from "@/lib/format";
@@ -52,7 +53,20 @@ export default async function LaporanPage({
   return (
     <div>
       <div className={stickyTopCls}>
-        <PageTitle title="Laporan" sub="Lama pengerjaan per PO, kemampuan vendor, jumlah reject, dan ringkasan Register HPP. Filter tahapan termasuk Perakitan sesudah Pond; proses vendor berlabel kelompoknya." />
+        <div className="mb-3">
+          <div className="flex items-center gap-1.5">
+            <h1 className="text-xl font-bold tracking-tight text-slate-900">Laporan</h1>
+            <HelpButton title="Laporan">
+              <p>
+                Lama pengerjaan per PO, kemampuan vendor, jumlah reject, dan ringkasan Register HPP. Filter tahapan
+                termasuk Perakitan sesudah Pond; proses vendor berlabel kelompoknya.
+              </p>
+            </HelpButton>
+          </div>
+          <p className="mt-0.5 max-w-2xl text-xs leading-relaxed text-slate-600">
+            Lama pengerjaan per PO, kemampuan vendor, jumlah reject, dan ringkasan Register HPP.
+          </p>
+        </div>
         <form method="get" className={filterBarCls}>
           <Field label="Cari">
             <AutoSearchInput name="q" defaultValue={params.q ?? ""} placeholder="Cari SO, PO, pelanggan, produk…" className={inputCls} />

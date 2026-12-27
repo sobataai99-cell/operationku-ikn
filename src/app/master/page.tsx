@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { loadProcesses, loadVendors } from "@/lib/data";
-import { Card, CardBody, PageTitle } from "@/components/ui";
+import { Card, CardBody } from "@/components/ui";
+import { HelpButton } from "@/components/HelpButton";
 
 export default async function MasterPage() {
   const [vendors, processes] = await Promise.all([loadVendors(), loadProcesses()]);
@@ -29,10 +30,24 @@ export default async function MasterPage() {
 
   return (
     <div>
-      <PageTitle
-        title="Data Master"
-        sub="Daftar vendor dan jenis proses. Pilih sub-menu di bawah — masing-masing punya halaman sendiri supaya lebih rapi dan mudah dicari."
-      />
+      <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <div className="flex items-center gap-1.5">
+            <h1 className="text-xl font-bold tracking-tight text-slate-900">Data Master</h1>
+            <HelpButton title="Data Master">
+              <p>
+                Daftar vendor dan jenis proses. Pilih sub-menu di bawah — masing-masing punya halaman sendiri supaya
+                lebih rapi dan mudah dicari.
+              </p>
+              <p>
+                Ejaan proses “Laminasi Efload” dan “Steaching” ditulis persis seperti daftar awal. Kalau ejaannya mau
+                diperbaiki, perbaikannya cukup dilakukan sekali di halaman Jenis Proses — semua tampilan mengikuti.
+              </p>
+            </HelpButton>
+          </div>
+          <p className="mt-0.5 max-w-2xl text-xs leading-relaxed text-slate-600">Daftar vendor dan jenis proses.</p>
+        </div>
+      </div>
       <div className="grid gap-4 lg:grid-cols-2">
         {cards.map((c) => (
           <Link key={c.href} href={c.href}>
@@ -47,10 +62,6 @@ export default async function MasterPage() {
           </Link>
         ))}
       </div>
-      <p className="mt-4 text-sm text-slate-500">
-        Ejaan proses “Laminasi Efload” dan “Steaching” ditulis persis seperti daftar awal. Kalau ejaannya mau diperbaiki, perbaikannya cukup
-        dilakukan sekali di halaman Jenis Proses — semua tampilan mengikuti.
-      </p>
     </div>
   );
 }

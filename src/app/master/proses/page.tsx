@@ -2,7 +2,8 @@ import Link from "next/link";
 import { loadProcesses, loadVendors } from "@/lib/data";
 import { addProcess, updateProcessKelompok } from "@/app/actions";
 import { can, moduleLevel } from "@/lib/rbac";
-import { Card, CardBody, CardHeader, Field, PageTitle, filterBarCls, inputCls, resetBtnCls, stickyTopCls } from "@/components/ui";
+import { Card, CardBody, CardHeader, Field, filterBarCls, inputCls, resetBtnCls, stickyTopCls } from "@/components/ui";
+import { HelpButton } from "@/components/HelpButton";
 import { AutoSearchInput, AutoSelect } from "@/components/AutoFilter";
 import { InputPopup } from "@/components/InputPopup";
 import { hasDb } from "@/db";
@@ -56,10 +57,24 @@ export default async function ProsesMasterPage({
   return (
     <div>
       <div className={stickyTopCls}>
-        <PageTitle
-          title="Jenis proses"
-          sub="Data Master › Jenis proses, berkelompok tahap: Cetak → Finishing Cetak (sebelum Pond) → Pond → Perakitan (sesudah Pond, pengeleman/pemasangan box) → Lainnya. Kelompok menentukan antrean kepingannya. Klik satu proses untuk melihat vendornya."
-          action={
+        <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <div className="flex items-center gap-1.5">
+              <h1 className="text-xl font-bold tracking-tight text-slate-900">Jenis proses</h1>
+              <HelpButton title="Jenis proses">
+                <p>
+                  Data Master › Jenis proses, berkelompok tahap: Cetak → Finishing Cetak (sebelum Pond) → Pond →
+                  Perakitan (sesudah Pond, pengeleman/pemasangan box) → Lainnya. Kelompok menentukan antrean
+                  kepingannya. Klik satu proses untuk melihat vendornya.
+                </p>
+                <p>Urutan baku produksi: Cetak → Finishing Cetak → Pond → Perakitan → QC &amp; Packing → Pengiriman.</p>
+              </HelpButton>
+            </div>
+            <p className="mt-0.5 max-w-2xl text-xs leading-relaxed text-slate-600">
+              Data Master › Jenis proses, berkelompok tahap.
+            </p>
+          </div>
+          {
             bolehKelola && hasDb ? (
               <InputPopup
                 buttonLabel="+ Tambah Proses"
@@ -81,9 +96,8 @@ export default async function ProsesMasterPage({
                   </select>
                 </Field>
               </InputPopup>
-            ) : undefined
-          }
-        />
+            ) : undefined}
+        </div>
 
         <form method="get" className={filterBarCls}>
           <Field label="Cari">
@@ -104,8 +118,7 @@ export default async function ProsesMasterPage({
       </div>
 
       <p className="mt-2 mb-3 text-sm text-slate-500">
-        Menampilkan {filtered.length} dari {processes.length} jenis proses. Urutan baku produksi: Cetak →
-        Finishing Cetak → Pond → Perakitan → QC &amp; Packing → Pengiriman.
+        Menampilkan {filtered.length} dari {processes.length} jenis proses.
       </p>
 
       <div className="grid gap-4 lg:grid-cols-2">
@@ -146,7 +159,19 @@ export default async function ProsesMasterPage({
 
         <div id="vendor-per-proses" className="scroll-mt-44">
         <Card>
-          <CardHeader title={selected ? `Vendor untuk: ${processLabelWithGroup(selected.name, selected.kelompok)}` : "Vendor per proses"} />
+          <CardHeader
+            title={selected ? `Vendor untuk: ${processLabelWithGroup(selected.name, selected.kelompok)}` : "Vendor per proses"}
+            action={
+              !selected ? (
+                <HelpButton title="Vendor per proses">
+                  <p>
+                    ★ = vendor unggulan untuk proses itu. Proses perakitan hanya muncul di antrean Perakitan sesudah
+                    Pond; proses finishing cetak hanya di antrean Finishing sebelum Pond.
+                  </p>
+                </HelpButton>
+              ) : undefined
+            }
+          />
           <CardBody>
           {!selected && (
             <>
@@ -180,10 +205,6 @@ export default async function ProsesMasterPage({
                   </tbody>
                 </table>
               </div>
-              <p className="mt-2 text-xs text-slate-500">
-                ★ = vendor unggulan untuk proses itu. Proses perakitan hanya muncul di antrean Perakitan
-                sesudah Pond; proses finishing cetak hanya di antrean Finishing sebelum Pond.
-              </p>
             </>
           )}
           {selected && (

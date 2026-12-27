@@ -1,7 +1,8 @@
 import { loadProcesses, loadVendors, type VendorView } from "@/lib/data";
 import { addVendor, toggleVendor, updateVendor } from "@/app/actions";
 import { can, moduleLevel } from "@/lib/rbac";
-import { Card, Field, PageTitle, btnGhost, filterBarCls, inputCls, resetBtnCls, stickyTopCls } from "@/components/ui";
+import { Card, Field, btnGhost, filterBarCls, inputCls, resetBtnCls, stickyTopCls } from "@/components/ui";
+import { HelpButton } from "@/components/HelpButton";
 import { AutoSearchInput, AutoSelect } from "@/components/AutoFilter";
 import { InputPopup } from "@/components/InputPopup";
 import { MultiCheckDropdown } from "@/components/MultiCheckDropdown";
@@ -85,10 +86,26 @@ export default async function VendorMasterPage({
   return (
     <div>
       <div className={stickyTopCls}>
-        <PageTitle
-          title="Vendor"
-          sub="Data Master › Vendor. Daftar semua vendor beserta alamat, PIC, jenis pekerjaan berkelompok tahap (Cetak, Finishing Cetak, Pond, Perakitan, Lainnya), dan status aktifnya."
-          action={
+        <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <div className="flex items-center gap-1.5">
+              <h1 className="text-xl font-bold tracking-tight text-slate-900">Vendor</h1>
+              <HelpButton title="Vendor">
+                <p>
+                  Data Master › Vendor. Daftar semua vendor beserta alamat, PIC, jenis pekerjaan berkelompok tahap
+                  (Cetak, Finishing Cetak, Pond, Perakitan, Lainnya), dan status aktifnya.
+                </p>
+                <p>
+                  Vendor yang dinonaktifkan tidak hilang dari histori PO lama — hanya tidak muncul sebagai pilihan di
+                  form tahap baru.
+                </p>
+              </HelpButton>
+            </div>
+            <p className="mt-0.5 max-w-2xl text-xs leading-relaxed text-slate-600">
+              Daftar semua vendor beserta alamat, PIC, dan status aktifnya.
+            </p>
+          </div>
+          {
             bolehKelola && hasDb ? (
               <InputPopup
                 buttonLabel="+ Tambah Vendor"
@@ -99,9 +116,8 @@ export default async function VendorMasterPage({
               >
                 <VendorFields processes={processes} />
               </InputPopup>
-            ) : undefined
-          }
-        />
+            ) : undefined}
+        </div>
 
         <form method="get" className={filterBarCls}>
           <Field label="Cari">
@@ -208,9 +224,6 @@ export default async function VendorMasterPage({
           Menampilkan {filtered.length} dari {vendors.length} vendor
         </p>
       </Card>
-      <p className="mt-4 text-sm text-slate-500">
-        Vendor yang dinonaktifkan tidak hilang dari histori PO lama — hanya tidak muncul sebagai pilihan di form tahap baru.
-      </p>
     </div>
   );
 }

@@ -4,6 +4,7 @@ import { Card, CardHeader, Field, filterBarCls, inputCls, resetBtnCls, stickyTop
 import { AutoSearchInput } from "@/components/AutoFilter";
 import { SortHeader, sortRows } from "@/components/SortHeader";
 import { InputPopup } from "@/components/InputPopup";
+import { HelpButton } from "@/components/HelpButton";
 import { rupiah } from "@/lib/format";
 import { getSessionUser } from "@/lib/auth";
 import { isFullAccessRole } from "@/lib/rbac";
@@ -55,10 +56,17 @@ export default async function MasterBahanPage({
       <div className={stickyTopCls}>
         <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
           <div className="min-w-0">
-            <h1 className="text-xl font-bold tracking-tight text-slate-900">Data Master — Bahan</h1>
+            <div className="flex items-center gap-1.5">
+              <h1 className="text-xl font-bold tracking-tight text-slate-900">Data Master — Bahan</h1>
+              <HelpButton title="Data Master — Bahan">
+                <p>
+                  Master bahan kertas terdaftar yang dibeli sendiri (finishing terima jadi dari vendor, tidak
+                  didaftarkan di sini). Stok ringkas membaca data yang sama dengan BOM dan Stock — satu sumber.
+                </p>
+              </HelpButton>
+            </div>
             <p className="mt-0.5 max-w-3xl text-xs leading-relaxed text-slate-600">
-              Master bahan kertas terdaftar yang dibeli sendiri (finishing terima jadi dari vendor, tidak didaftarkan
-              di sini). Stok ringkas membaca data yang sama dengan BOM dan Stock — satu sumber.
+              Master bahan kertas terdaftar yang dibeli sendiri.
             </p>
           </div>
           <div className="ml-auto flex shrink-0 flex-wrap gap-2">
@@ -89,7 +97,14 @@ export default async function MasterBahanPage({
       <Card className="mt-4">
         <CardHeader
           title="Master Bahan"
-          sub="Stok semua posisi dan harga rata-rata tertimbang sama persis dengan daftar Stok Bahan dan Peralatan di BOM dan Stock."
+          action={
+            <HelpButton title="Master Bahan">
+              <p>
+                Stok semua posisi dan harga rata-rata tertimbang sama persis dengan daftar Stok Bahan dan Peralatan
+                di BOM dan Stock.
+              </p>
+            </HelpButton>
+          }
         />
         <div className="overflow-x-auto">
           <table className="w-full min-w-[820px] text-left text-sm">

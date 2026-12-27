@@ -4,7 +4,8 @@ import { loadPoDetail, loadProcesses, loadVendors } from "@/lib/data";
 import { saveHpp } from "@/app/actions";
 import { invoiceAction } from "@/app/actions-pipeline";
 import { catatanStage, tentukanVendor, uploadGambarKerja } from "@/app/actions-distribusi";
-import { Card, CardBody, CardHeader, Field, Money, PageTitle, PoStatusBadge, StageBadge, btnGhost, btnPrimary, inputCls } from "@/components/ui";
+import { Card, CardBody, CardHeader, Field, Money, PoStatusBadge, StageBadge, btnGhost, btnPrimary, inputCls } from "@/components/ui";
+import { HelpButton } from "@/components/HelpButton";
 import { InputPopup } from "@/components/InputPopup";
 import { PipelineMarker } from "@/components/PipelineMarker";
 import { formatDate, formatDateTimeWib, formatStamp, daysBetween, todayIso } from "@/lib/format";
@@ -188,10 +189,21 @@ export default async function PoDetailPage({
         ← Pesanan (PO)
       </Link>
       <div className="mt-2 flex flex-wrap items-start justify-between gap-3">
-        <PageTitle
-          title={`Detail PO — ${soUtama}`}
-          sub={`PO: ${detail.id} • ${detail.product} • ringkasan satu PO, bukan tempat kerja kedua. Tahapan sudah diketahui sejak input PO; distribusi proses ke vendor dikerjakan Koordinator Vendor di Antrean Produksi.`}
-        />
+        <div className="mb-3">
+          <div className="flex items-center gap-1.5">
+            <h1 className="text-xl font-bold tracking-tight text-slate-900">Detail PO — {soUtama}</h1>
+            <HelpButton title={`Detail PO — ${soUtama}`}>
+              <p>
+                PO: {detail.id} • {detail.product} • ringkasan satu PO, bukan tempat kerja kedua. Tahapan sudah
+                diketahui sejak input PO; distribusi proses ke vendor dikerjakan Koordinator Vendor di Antrean
+                Produksi.
+              </p>
+            </HelpButton>
+          </div>
+          <p className="mt-0.5 max-w-2xl text-xs leading-relaxed text-slate-600">
+            PO: {detail.id} • {detail.product} • ringkasan satu PO.
+          </p>
+        </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
           <PoStatusBadge status={detail.status} />
           {antreanHref && (
@@ -251,7 +263,29 @@ export default async function PoDetailPage({
 
       {/* Tahapan terpilih sejak input + progres */}
       <Card className="mb-4">
-        <CardHeader color="orange" title="Tahapan terpilih sejak input + progres" />
+        <CardHeader
+          color="orange"
+          title="Tahapan terpilih sejak input + progres"
+          action={
+            belumVendor.length > 0 || antreanHref ? (
+              <HelpButton title="Tahapan terpilih sejak input + progres">
+                {belumVendor.length > 0 && (
+                  <p>
+                    Prosesnya sudah diketahui sejak input PO — Koordinator Vendor mendistribusikannya ke vendor mana.
+                    Kepingan berikutnya boleh ditentukan vendornya dari sini sebelum tahapannya berjalan.
+                  </p>
+                )}
+                {antreanHref && (
+                  <p>
+                    Distribusi vendor, tambah proses finishing/perakitan, dan penyelesaian kepingan dikerjakan di
+                    antrean tahap yang sedang berjalan. Vendor kepingan berikutnya boleh ditentukan perencanaan di muka
+                    dari antreannya.
+                  </p>
+                )}
+              </HelpButton>
+            ) : undefined
+          }
+        />
         <CardBody>
           {(badgeAging || badgeDeadline) && (
             <p className="mb-2">
@@ -327,10 +361,6 @@ export default async function PoDetailPage({
           {belumVendor.length > 0 && (
             <div className="mt-3 rounded-xl border border-blue-200 bg-blue-50/60 p-3">
               <p className="text-sm font-bold text-slate-900">Tentukan vendor perencanaan di muka</p>
-              <p className="mt-0.5 text-xs leading-relaxed text-slate-600">
-                Prosesnya sudah diketahui sejak input PO — Koordinator Vendor mendistribusikannya ke vendor mana.
-                Kepingan berikutnya boleh ditentukan vendornya dari sini sebelum tahapannya berjalan.
-              </p>
               <div className="mt-2 flex flex-wrap gap-2">
                 {belumVendor.map((b) => {
                   const options = vendorOptionsOf(b.process);
@@ -387,7 +417,6 @@ export default async function PoDetailPage({
               <Link href={antreanHref} className={btnPrimary}>
                 Kerjakan di Antrean {stageLabel(stage)} →
               </Link>
-              <span>Distribusi vendor, tambah proses finishing/perakitan, dan penyelesaian kepingan dikerjakan di antrean tahap yang sedang berjalan. Vendor kepingan berikutnya boleh ditentukan perencanaan di muka dari antreannya.</span>
             </p>
           )}
         </CardBody>
@@ -399,22 +428,34 @@ export default async function PoDetailPage({
           color="cyan"
           title="Gambar kerja"
           action={
-            canGambar ? (
-              <InputPopup
-                buttonLabel={gambar ? "Ganti gambar" : "Unggah gambar kerja"}
-                title={gambar ? "Ganti gambar kerja" : "Unggah gambar kerja"}
-                sub={`PO ${soUtama} • JPG/PNG/PDF, maks 10 MB. Versi baru jadi versi aktif dan otomatis tampil di lembar Cetak SPK semua tahap vendor PO ini.`}
-                submitLabel="Unggah gambar"
-                action={uploadGambarKerja}
-                variant="small"
-                gridClassName="sm:grid-cols-1"
-              >
-                <input type="hidden" name="poId" value={detail.id} />
-                <Field label="File gambar kerja *">
-                  <GambarKerjaField name="gambar" required />
-                </Field>
-              </InputPopup>
-            ) : undefined
+            <span className="inline-flex items-center gap-2">
+              <HelpButton title="Gambar kerja">
+                {gambar ? (
+                  <p>Gambar ini otomatis tampil di lembar Cetak SPK semua tahap vendor PO ini.</p>
+                ) : (
+                  <p>
+                    Belum ada gambar kerja untuk PO ini. Diunggah sekali di awal (di Input PO atau di sini sebelum SPK
+                    terbit), nempel ke PO ini, dan otomatis tampil di lembar Cetak SPK semua tahap vendor.
+                  </p>
+                )}
+              </HelpButton>
+              {canGambar && (
+                <InputPopup
+                  buttonLabel={gambar ? "Ganti gambar" : "Unggah gambar kerja"}
+                  title={gambar ? "Ganti gambar kerja" : "Unggah gambar kerja"}
+                  sub={`PO ${soUtama} • JPG/PNG/PDF, maks 10 MB. Versi baru jadi versi aktif dan otomatis tampil di lembar Cetak SPK semua tahap vendor PO ini.`}
+                  submitLabel="Unggah gambar"
+                  action={uploadGambarKerja}
+                  variant="small"
+                  gridClassName="sm:grid-cols-1"
+                >
+                  <input type="hidden" name="poId" value={detail.id} />
+                  <Field label="File gambar kerja *">
+                    <GambarKerjaField name="gambar" required />
+                  </Field>
+                </InputPopup>
+              )}
+            </span>
           }
         />
         <CardBody>
@@ -423,9 +464,6 @@ export default async function PoDetailPage({
               <p className="text-sm text-slate-700">
                 Versi aktif: <strong>v{gambar.version} — {gambar.filename}</strong>
                 {gambar.uploadedBy ? ` • diunggah ${gambar.uploadedBy}` : ""} • {formatDateTimeWib(gambar.createdAt)}.
-                {gambar.statusArsip === "di-database"
-                  ? " Gambar ini otomatis tampil di lembar Cetak SPK semua tahap vendor PO ini."
-                  : ""}
               </p>
               <div className="mt-3 rounded-xl border border-slate-200 bg-white p-3">
                 {gambar.statusArsip === "terarsip" ? (
@@ -459,10 +497,7 @@ export default async function PoDetailPage({
               </div>
             </>
           ) : (
-            <p className="text-sm text-slate-600">
-              Belum ada gambar kerja untuk PO ini. Diunggah sekali di awal (di Input PO atau di sini sebelum SPK
-              terbit), nempel ke PO ini, dan otomatis tampil di lembar Cetak SPK semua tahap vendor.
-            </p>
+            <p className="text-sm text-slate-600">Belum ada gambar kerja untuk PO ini.</p>
           )}
           {gambarVersions.length > 0 && (
             <>
@@ -528,7 +563,18 @@ export default async function PoDetailPage({
 
       {/* Garis riwayat vendor */}
       <Card className="mb-4">
-        <CardHeader color="green" title="Garis riwayat vendor" />
+        <CardHeader
+          color="green"
+          title="Garis riwayat vendor"
+          action={
+            <HelpButton title="Garis riwayat vendor">
+              <p>
+                Penentuan vendor proses berikutnya dan penambahan finishing di tengah proses dikerjakan di Antrean
+                Produksi, bukan di detail ini.
+              </p>
+            </HelpButton>
+          }
+        />
         <div className="overflow-x-auto">
           <table className="w-full min-w-[900px] text-left text-sm">
             <thead>
@@ -647,8 +693,7 @@ export default async function PoDetailPage({
         <CardBody className="border-t border-slate-100">
           <p className="text-sm text-slate-600">
             Total waktu vendor sejauh ini <strong>{totalWaktuVendor} hari</strong> • total reject{" "}
-            <strong>{detail.totalReject.toLocaleString("id-ID")}</strong>. Penentuan vendor proses berikutnya dan
-            penambahan finishing di tengah proses dikerjakan di Antrean Produksi, bukan di detail ini.
+            <strong>{detail.totalReject.toLocaleString("id-ID")}</strong>.
           </p>
         </CardBody>
       </Card>
@@ -733,9 +778,13 @@ export default async function PoDetailPage({
             color="amber"
             title="Ongkir & biaya lain"
             action={
-              canOngkir ? (
+              <span className="inline-flex items-center gap-2">
+                <HelpButton title="Ongkir & biaya lain">
+                  <p>Masuk Register HPP; rinciannya divalidasi Finance di menu Register HPP.</p>
+                </HelpButton>
+                {canOngkir && (
                 <InputPopup
-                  buttonLabel="Ubah ongkir / biaya lain"
+                    buttonLabel="Ubah ongkir / biaya lain"
                   title="Ongkir & biaya lain"
                   sub="Masuk Register HPP; rinciannya divalidasi Finance di menu Register HPP. Isian terisi nilai sekarang."
                   submitLabel="Simpan ongkir & biaya lain"
@@ -754,8 +803,9 @@ export default async function PoDetailPage({
                       <input name="note" defaultValue={detail.hppNote} className={inputCls} />
                     </Field>
                   </div>
-                </InputPopup>
-              ) : undefined
+                  </InputPopup>
+                )}
+              </span>
             }
           />
           <CardBody>
@@ -763,9 +813,6 @@ export default async function PoDetailPage({
               Ongkir <Money value={detail.shippingCost} className="font-bold" /> • Biaya lain{" "}
               <Money value={detail.otherCost} className="font-bold" />
               {detail.hppNote ? ` • ${detail.hppNote}` : ""}
-            </p>
-            <p className="mt-1 text-xs text-slate-500">
-              Masuk Register HPP; rinciannya divalidasi Finance di menu Register HPP.
             </p>
           </CardBody>
         </Card>

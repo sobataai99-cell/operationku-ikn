@@ -3,6 +3,7 @@ import Link from "next/link";
 import { loadHppList, loadInvoices, loadVendors } from "@/lib/data";
 import { Card, CardBody, CardHeader, Field, Money, StatCard, filterBarCls, inputCls, resetBtnCls, stickyTopCls } from "@/components/ui";
 import { AutoSearchInput, AutoSelect } from "@/components/AutoFilter";
+import { HelpButton } from "@/components/HelpButton";
 import { SortHeader, sortRows } from "@/components/SortHeader";
 import { validateHpp } from "@/app/actions-pipeline";
 import { getSessionUser } from "@/lib/auth";
@@ -86,10 +87,17 @@ export default async function HppPage({
     <div>
       <div className={stickyTopCls}>
         <div className="mb-2">
-          <h1 className="text-xl font-bold tracking-tight text-slate-900">Register HPP</h1>
+          <div className="flex items-center gap-1.5">
+            <h1 className="text-xl font-bold tracking-tight text-slate-900">Register HPP</h1>
+            <HelpButton title="Register HPP">
+              <p>
+                Register HPP per PO: bahan, proses, ongkir, dan biaya lain. Tabel dipadatkan supaya muat lebar halaman
+                PC tanpa scroll menyamping; rincian invoice proses diringkas per baris kecil.
+              </p>
+            </HelpButton>
+          </div>
           <p className="mt-0.5 max-w-3xl text-xs leading-relaxed text-slate-600">
-            Register HPP per PO: bahan, proses, ongkir, dan biaya lain. Tabel dipadatkan supaya muat lebar halaman
-            PC tanpa scroll menyamping; rincian invoice proses diringkas per baris kecil.
+            Register HPP per PO: bahan, proses, ongkir, dan biaya lain.
           </p>
         </div>
         <form method="get" className={filterBarCls}>

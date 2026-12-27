@@ -5,6 +5,7 @@ import { Card, CardHeader, Field, StatCard, filterBarCls, inputCls, resetBtnCls,
 import { AutoSearchInput, AutoSelect } from "@/components/AutoFilter";
 import { SortHeader, sortRows } from "@/components/SortHeader";
 import { InputPopup } from "@/components/InputPopup";
+import { HelpButton } from "@/components/HelpButton";
 import { formatDateTimeWib } from "@/lib/format";
 import { getSessionUser } from "@/lib/auth";
 import { isFullAccessRole } from "@/lib/rbac";
@@ -93,25 +94,32 @@ export async function PerlengkapanCetakPage({
     <>
       <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <h1 className="text-xl font-bold tracking-tight text-slate-900">
-            {variant === "stok" ? "Perlengkapan Cetak" : "Data Master — Perlengkapan Cetak"}
-          </h1>
+          <div className="flex items-center gap-1.5">
+            <h1 className="text-xl font-bold tracking-tight text-slate-900">
+              {variant === "stok" ? "Perlengkapan Cetak" : "Data Master — Perlengkapan Cetak"}
+            </h1>
+            <HelpButton title={variant === "stok" ? "Perlengkapan Cetak" : "Data Master — Perlengkapan Cetak"}>
+              {variant === "stok" ? (
+                <p>
+                  Peralatan dalam daftar <strong>Stok Bahan dan Peralatan</strong> — perlengkapan cetak milik IKN
+                  sendiri: pisau pond, klise, film, plat, dan lainnya, yang berpindah-pindah antar vendor. Posisi
+                  terakhir dipantau di sini, tiap perpindahan tercatat; master asetnya sama dengan Data Master ›
+                  Perlengkapan Cetak.
+                </p>
+              ) : (
+                <p>
+                  Master aset perlengkapan cetak milik IKN: SKU unik, jenis (Pisau Pond/Klise/Film/Plat/Lainnya), nama
+                  perlengkapan langsung dengan ukuran/spek (khusus pelanggan ditulis di dalam nama), kondisi. Data
+                  yang sama dengan BOM dan Stock › Perlengkapan Cetak — posisi terakhir, riwayat, dan pindah dipantau
+                  di sana.
+                </p>
+              )}
+            </HelpButton>
+          </div>
           <p className="mt-0.5 max-w-3xl text-xs leading-relaxed text-slate-600">
-            {variant === "stok" ? (
-              <>
-                Peralatan dalam daftar <strong>Stok Bahan dan Peralatan</strong> — perlengkapan cetak milik IKN
-                sendiri: pisau pond, klise, film, plat, dan lainnya, yang berpindah-pindah antar vendor. Posisi
-                terakhir dipantau di sini, tiap perpindahan tercatat; master asetnya sama dengan Data Master ›
-                Perlengkapan Cetak.
-              </>
-            ) : (
-              <>
-                Master aset perlengkapan cetak milik IKN: SKU unik, jenis (Pisau Pond/Klise/Film/Plat/Lainnya),
-                nama perlengkapan langsung dengan ukuran/spek (khusus pelanggan ditulis di dalam nama), kondisi.
-                Data yang sama dengan BOM dan Stock › Perlengkapan Cetak — posisi terakhir, riwayat, dan pindah
-                dipantau di sana.
-              </>
-            )}
+            {variant === "stok"
+              ? "Perlengkapan cetak milik IKN yang berpindah-pindah antar vendor."
+              : "Master aset perlengkapan cetak milik IKN."}
           </p>
         </div>
         <div className="ml-auto flex shrink-0 flex-wrap gap-2">
@@ -187,10 +195,23 @@ export async function PerlengkapanCetakPage({
         <CardHeader
           color="blue"
           title={variant === "stok" ? "Stok Bahan dan Peralatan — Perlengkapan Cetak" : "Master Perlengkapan Cetak"}
-          sub={
-            variant === "stok"
-              ? "Posisi terakhir tiap perlengkapan dan sejak kapan. Klik Riwayat untuk melihat perpindahannya."
-              : "Satu data dengan stok peralatan — mengubah master di sini langsung terlihat di BOM dan Stock › Perlengkapan Cetak, begitu juga sebaliknya."
+          action={
+            <HelpButton
+              title={variant === "stok" ? "Stok Bahan dan Peralatan — Perlengkapan Cetak" : "Master Perlengkapan Cetak"}
+            >
+              <p>
+                {variant === "stok"
+                  ? "Posisi terakhir tiap perlengkapan dan sejak kapan. Klik Riwayat untuk melihat perpindahannya."
+                  : "Satu data dengan stok peralatan — mengubah master di sini langsung terlihat di BOM dan Stock › Perlengkapan Cetak, begitu juga sebaliknya."}
+              </p>
+              {variant === "stok" && (
+                <p>
+                  Riwayat per perlengkapan: dari mana ke mana, tanggal + jam WIB, siapa (jabatan/pelaku), dan PO yang
+                  memakai. Di antrean Cetak klise/film/plat dipilih sekalian tentukan vendor, di antrean Pond pisau
+                  pond dipilih per PO — posisi berubah otomatis ke vendor itu.
+                </p>
+              )}
+            </HelpButton>
           }
         />
         <div className="overflow-x-auto">
@@ -323,13 +344,6 @@ export async function PerlengkapanCetakPage({
             </tbody>
           </table>
         </div>
-        {variant === "stok" && (
-          <p className="border-t border-slate-100 px-3 py-2.5 text-xs text-slate-600">
-            Riwayat per perlengkapan: dari mana ke mana, tanggal + jam WIB, siapa (jabatan/pelaku), dan PO yang
-            memakai. Di antrean Cetak klise/film/plat dipilih sekalian tentukan vendor, di antrean Pond pisau pond
-            dipilih per PO — posisi berubah otomatis ke vendor itu.
-          </p>
-        )}
       </Card>
     </div>
   );

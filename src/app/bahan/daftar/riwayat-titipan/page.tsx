@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { loadMaterials } from "@/lib/data";
-import { Card, CardHeader, Field, PageTitle, filterBarCls, inputCls, resetBtnCls, stickyTopCls } from "@/components/ui";
+import { Card, CardHeader, Field, filterBarCls, inputCls, resetBtnCls, stickyTopCls } from "@/components/ui";
+import { HelpButton } from "@/components/HelpButton";
 import { AutoSearchInput, AutoSelect } from "@/components/AutoFilter";
 import { formatDate } from "@/lib/format";
 
@@ -68,10 +69,22 @@ export default async function RiwayatTitipanPage({
           ← Kembali ke Daftar Bahan
         </Link>
         <div className="mt-1">
-          <PageTitle
-            title="Riwayat Titipan ke Vendor"
-            sub="Semua titipan bahan ke posisi Di Vendor — dititip, terpakai, dan sisanya. Saldo resmi tetap di Daftar Bahan, satu hitungan."
-          />
+          <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
+            <div>
+              <div className="flex items-center gap-1.5">
+                <h1 className="text-xl font-bold tracking-tight text-slate-900">Riwayat Titipan ke Vendor</h1>
+                <HelpButton title="Riwayat Titipan ke Vendor">
+                  <p>
+                    Semua titipan bahan ke posisi Di Vendor — dititip, terpakai, dan sisanya. Saldo resmi tetap di
+                    Daftar Bahan, satu hitungan.
+                  </p>
+                </HelpButton>
+              </div>
+              <p className="mt-0.5 max-w-2xl text-xs leading-relaxed text-slate-600">
+                Semua titipan bahan ke posisi Di Vendor — dititip, terpakai, dan sisanya.
+              </p>
+            </div>
+          </div>
         </div>
         <form method="get" className={filterBarCls}>
           <Field label="Cari bahan">

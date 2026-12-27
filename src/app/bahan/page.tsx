@@ -6,6 +6,7 @@ import { getSessionUser } from "@/lib/auth";
 import { isFullAccessRole } from "@/lib/rbac";
 import { checkBomQueue, confirmationQueue } from "@/lib/bom-stock";
 import { AccBomButton, BomButton, PurchasingButton } from "./BomPopups";
+import { HelpButton } from "@/components/HelpButton";
 
 /**
  * BOM dan Stock › Bill Of Material (Amir 2026-12-25): antrean konfirmasi
@@ -44,10 +45,17 @@ export default async function BillOfMaterialPage() {
         <div className={stickyHeadCls}>
           <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
             <div className="min-w-0">
-              <h1 className="text-xl font-bold tracking-tight text-slate-900">Bill Of Material</h1>
+              <div className="flex items-center gap-1.5">
+                <h1 className="text-xl font-bold tracking-tight text-slate-900">Bill Of Material</h1>
+                <HelpButton title="Bill Of Material">
+                  <p>
+                    Antrean konfirmasi BOM per PO oleh Purchasing: daftar BOM, stok cukup/kurang, pesan bahan, dan ACC naik
+                    ke Desain. Daftar stoknya ada di sub-menu <strong>Daftar Bahan</strong>.
+                  </p>
+                </HelpButton>
+              </div>
               <p className="mt-0.5 max-w-3xl text-xs leading-relaxed text-slate-600">
-                Antrean konfirmasi BOM per PO oleh Purchasing: daftar BOM, stok cukup/kurang, pesan bahan, dan ACC naik
-                ke Desain. Daftar stoknya ada di sub-menu <strong>Daftar Bahan</strong>.
+                Antrean konfirmasi BOM per PO oleh Purchasing.
               </p>
             </div>
           </div>
@@ -61,19 +69,26 @@ export default async function BillOfMaterialPage() {
       </div>
 
       <Card className="mt-4">
-        <CardHeader color="green" title="Menunggu konfirmasi bahan (Cek Bahan)" />
-        <p className="px-3 pt-3 text-xs leading-relaxed text-slate-600">
-          Daftar ini hanya PO yang menunggu konfirmasi bahan. PO bisa masuk <strong>belum punya BOM</strong> — daftar
-          BOM-nya kosong bertanda <strong>&quot;BOM belum diisi&quot;</strong>, Purchasing mengisinya lewat tombol{" "}
-          <strong>Input BOM</strong> (BOM yang sudah terisi bisa diperbarui lewat <strong>Ubah BOM</strong>). Kolom Stok
-          menampilkan <strong>semua posisi stok</strong> bahan BOM itu — gudang dan di vendor mana saja — karena stok
-          bersifat universal. Pesan bahan dan ACC bisa jalan bersamaan asal BOM terisi: PO naik ke{" "}
-          <strong>Desain</strong> dengan badge <strong>Sudah ACC, bahan menyusul</strong> bila stok belum cukup,
-          kekurangan tetap terpantau sampai <strong>Bahan Masuk</strong> menutupnya. PO yang stoknya sudah cukup
-          tetapi belum ACC tetap di daftar ini menunggu ACC Purchasing — PO itu bukan menunggu bahan dan tidak
-          tampil di sub-menu Menunggu Bahan. Stok berkurang otomatis sejumlah
-          BOM yang tersedia (diambil dari vendor cetak dulu, lalu gudang, lalu vendor lain), tanpa minus.
-        </p>
+        <CardHeader
+          color="green"
+          title="Menunggu konfirmasi bahan (Cek Bahan)"
+          action={
+            <HelpButton title="Menunggu konfirmasi bahan (Cek Bahan)">
+              <p>
+                Daftar ini hanya PO yang menunggu konfirmasi bahan. PO bisa masuk <strong>belum punya BOM</strong> — daftar
+                BOM-nya kosong bertanda <strong>&quot;BOM belum diisi&quot;</strong>, Purchasing mengisinya lewat tombol{" "}
+                <strong>Input BOM</strong> (BOM yang sudah terisi bisa diperbarui lewat <strong>Ubah BOM</strong>). Kolom Stok
+                menampilkan <strong>semua posisi stok</strong> bahan BOM itu — gudang dan di vendor mana saja — karena stok
+                bersifat universal. Pesan bahan dan ACC bisa jalan bersamaan asal BOM terisi: PO naik ke{" "}
+                <strong>Desain</strong> dengan badge <strong>Sudah ACC, bahan menyusul</strong> bila stok belum cukup,
+                kekurangan tetap terpantau sampai <strong>Bahan Masuk</strong> menutupnya. PO yang stoknya sudah cukup
+                tetapi belum ACC tetap di daftar ini menunggu ACC Purchasing — PO itu bukan menunggu bahan dan tidak
+                tampil di sub-menu Menunggu Bahan. Stok berkurang otomatis sejumlah
+                BOM yang tersedia (diambil dari vendor cetak dulu, lalu gudang, lalu vendor lain), tanpa minus.
+              </p>
+            </HelpButton>
+          }
+        />
         <div className="overflow-x-auto">
           <table className="w-full min-w-[860px] text-left text-sm">
             <thead>
