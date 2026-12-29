@@ -36,6 +36,7 @@ export function confirmationQueue(pos: PoView[]): PoView[] {
   return pos
     .filter(
       (p) =>
+        p.status !== "batal" &&
         p.selectedStages.includes(2) &&
         ((!materialReady(p.materialStatus) && p.pipelineStage <= 2) || p.bomShortages.length > 0),
     )

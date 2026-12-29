@@ -3,6 +3,9 @@ import { notFound } from "next/navigation";
 import { loadPoDetail, loadProcesses, loadVendors } from "@/lib/data";
 import { saveHpp } from "@/app/actions";
 import { invoiceAction } from "@/app/actions-pipeline";
+import { batalAccBom, batalPo, batalSuratJalan, koreksiPemakaian } from "@/app/actions-pembalikan";
+import { materialReady } from "@/lib/pipeline";
+import { rupiah } from "@/lib/format";
 import { catatanStage, tentukanVendor, uploadGambarKerja } from "@/app/actions-distribusi";
 import { Card, CardBody, CardHeader, Field, Money, PoStatusBadge, StageBadge, btnGhost, btnPrimary, inputCls } from "@/components/ui";
 import { HelpButton } from "@/components/HelpButton";
@@ -63,6 +66,17 @@ export default async function PoDetailPage({
   const canGambar = canRole("Desain", "Admin SPK & Tagih", "Purchasing", "Koordinator Vendor");
   const canKeluhan = canRole("Admin SPK & Tagih", "Finance", "Admin Produksi", "Koordinator Vendor");
   const canOngkir = canRole("Finance");
+  const canBatalPo = canRole("Koordinator Vendor", "Admin Produksi");
+  const canPurchasing = canRole("Purchasing");
+  const poBatal = detail.status === "batal";
+  const netUsages = [...detail.usages.reduce((map, u) => {
+    const g = map.get(u.materialId) ?? { materialId: u.materialId, material: u.material, unit: u.unit, qty: 0 };
+    g.qty += u.qty;
+    map.set(u.materialId, g);
+    return map;
+  }, new Map<number, { materialId: number; material: string; unit: string; qty: number }>()).values()]
+    .filter((g) => g.materialId > 0 && g.qty > 0);
+  const invoiceSisaTotal = Math.max(detail.hpp.processCost, 0);
 
   const today = todayIso();
   const stage = detail.pipelineStage;
@@ -206,7 +220,7 @@ export default async function PoDetailPage({
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
           <PoStatusBadge status={detail.status} />
-          {antreanHref && (
+          {antreanHref && !poBatal && (
             <Link href={antreanHref} className={btnPrimary}>
               Kerjakan di Antrean {stageLabel(stage)} →
             </Link>
@@ -214,6 +228,92 @@ export default async function PoDetailPage({
           <Link href={`/po/${encodeURIComponent(detail.id)}/spk`} className={btnGhost}>
             Cetak SPK
           </Link>
+          {!poBatal && canPurchasing && materialReady(detail.materialStatus) && (
+            <InputPopup
+              buttonLabel="Batal ACC BOM"
+              title={`Batal ACC BOM ${soUtama}?`}
+              sub={`Yang berbalik: stok kembali ${netUsages.map((g) => `${g.material} ${g.qty.toLocaleString("id-ID")} ${g.unit}`).join(", ") || "—"}, HPP bahan berkurang, PO menunggu ACC lagi.`}
+              submitLabel="Proses Batal ACC"
+              action={batalAccBom}
+              variant="ghost"
+              gridClassName="sm:grid-cols-1"
+            >
+              <input type="hidden" name="poId" value={detail.id} />
+              <Field label="Alasan batal ACC *">
+                <input name="alasan" required className={inputCls} placeholder="mis. salah ACC / BOM mau diubah" />
+              </Field>
+              <p className="text-xs text-slate-600">
+                Hanya bisa sebelum tahap vendor selesai. Sesudah produksi jalan, pakai Koreksi Pemakaian Bahan.
+              </p>
+            </InputPopup>
+          )}
+          {!poBatal && (canPurchasing || canKoordinator) && netUsages.length > 0 && (
+            <InputPopup
+              buttonLabel="Koreksi Pemakaian"
+              title={`Koreksi pemakaian bahan ${soUtama}`}
+              sub="Qty yang tidak jadi terpakai kembali ke stok, Register HPP berkurang snapshot harga asal."
+              submitLabel="Proses Koreksi"
+              action={koreksiPemakaian}
+              variant="ghost"
+              gridClassName="sm:grid-cols-1"
+            >
+              <input type="hidden" name="poId" value={detail.id} />
+              <Field label="Bahan *">
+                <select name="materialId" required className={inputCls}>
+                  {netUsages.map((g) => (
+                    <option key={g.materialId} value={g.materialId}>
+                      {g.material} — sisa pemakaian {g.qty.toLocaleString("id-ID")} {g.unit}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Qty koreksi (kembali ke stok) *">
+                <input name="qtyKoreksi" type="number" min="1" required className={inputCls} />
+              </Field>
+              <Field label="Alasan koreksi *">
+                <input name="alasan" required className={inputCls} placeholder="mis. sisa lembar tidak terpakai" />
+              </Field>
+              <p className="text-xs text-slate-600">
+                Qty koreksi tidak boleh melebihi sisa pemakaian asal — sistem menolak bila melebihi.
+              </p>
+            </InputPopup>
+          )}
+          {!poBatal && canBatalPo && detail.deliveryNoteNo && ["surat_jalan", "terkirim"].includes(detail.packingStatus) && (
+            <InputPopup
+              buttonLabel="Batalkan Surat Jalan"
+              title={`Batalkan surat jalan ${detail.deliveryNoteNo}?`}
+              sub="Pengiriman dibatalkan, PO kembali siap kirim. Nomor lama tidak dipakai ulang."
+              submitLabel="Proses Batal"
+              action={batalSuratJalan}
+              variant="ghost"
+              gridClassName="sm:grid-cols-1"
+            >
+              <input type="hidden" name="poId" value={detail.id} />
+              <Field label="Alasan batal surat jalan *">
+                <input name="alasan" required className={inputCls} placeholder="mis. salah alamat / barang belum lengkap" />
+              </Field>
+            </InputPopup>
+          )}
+          {!poBatal && canBatalPo && detail.status !== "selesai" && (
+            <InputPopup
+              buttonLabel="Batalkan PO"
+              title={`Batalkan PO ${soUtama}?`}
+              sub={`Satu aksi membalik semua: antrean tahap vendor dibersihkan, stok kembali (${netUsages.map((g) => `${g.material} ${g.qty.toLocaleString("id-ID")} ${g.unit}`).join(", ") || "tidak ada pemakaian"}), invoice vendor dibalik ${rupiah(invoiceSisaTotal)} dari Register HPP${detail.deliveryNoteNo ? ", surat jalan ikut BATAL" : ""}.`}
+              submitLabel="Proses Batal PO"
+              action={batalPo}
+              variant="red"
+              gridClassName="sm:grid-cols-1"
+            >
+              <input type="hidden" name="poId" value={detail.id} />
+              <Field label="Alasan pembatalan PO *">
+                <input name="alasan" required className={inputCls} placeholder="mis. pelanggan batal order" />
+              </Field>
+              <p className="text-xs text-slate-600">
+                PO tidak dihapus — berlabel BATAL, history asal + dokumen pembalik tetap terbaca.
+                Tagihan pelanggan/invoice resmi di Kledo disesuaikan keuangan di Kledo.
+              </p>
+            </InputPopup>
+          )}
         </div>
       </div>
       {pesan && <p className="mb-4 rounded-xl bg-emerald-100 px-4 py-2.5 text-sm font-semibold text-emerald-900">{pesan}</p>}

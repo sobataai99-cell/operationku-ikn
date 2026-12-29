@@ -5,6 +5,7 @@ import * as seed from "./seed-data";
 import { PROCESSES, VENDOR_PROCESS_MAP, vendorName, isStarred, uniqueVendors } from "./vendors";
 import { daysBetween, daysSince } from "./format";
 import { computeHpp, type HppResult } from "./hpp";
+import { qtyJadiEfektif } from "./pembalikan";
 import { computePipelineStage, materialReady, parseFinishingPlan, parsePerakitanPlan, parseSelectedStages, pipelineHolder, queueOf, stageLabel, EMPTY_PIPELINE, isCetakProcess, isFinishingProcess, isPerakitanProcess, isPondProcess, processGroupOf, processLabelWithGroup, type PipelineFields, type QueueInfo } from "./pipeline";
 import { ensurePlannedStages } from "./planned-stages";
 
@@ -15,6 +16,7 @@ export const STAGE_LABEL: Record<seed.StageStatus, string> = {
   dikerjakan: "Sedang dikerjakan",
   selesai: "Selesai",
   lanjut: "Dikirim ke tahap berikutnya",
+  batal: "BATAL",
 };
 
 export const STAGE_STYLE: Record<seed.StageStatus, string> = {
@@ -24,12 +26,14 @@ export const STAGE_STYLE: Record<seed.StageStatus, string> = {
   dikerjakan: "bg-violet-200 text-violet-950",
   selesai: "bg-emerald-100 text-emerald-900",
   lanjut: "bg-emerald-700 text-white",
+  batal: "bg-rose-700 text-white",
 };
 
 export const PO_STATUS_LABEL: Record<seed.PoStatus, string> = {
   berjalan: "Berjalan",
   selesai: "Selesai",
   terkirim: "Terkirim",
+  batal: "BATAL",
 };
 
 /** Perlengkapan cetak yang dipakai satu tahap vendor PO. */
@@ -234,8 +238,8 @@ export type PoDetail = PoView & {
   pipeline: PipelineDetail;
   events: PoEventView[];
   stages: StageView[];
-  usages: { material: string; unit: string; vendor: string; qty: number; unitCost: number; amount: number; note: string }[];
-  invoices: { invoiceNo: string; vendor: string; stageSeq: number; process: string; kelompok?: string; date: string; amount: number; status: string; note: string }[];
+  usages: { materialId: number; material: string; unit: string; vendor: string; qty: number; unitCost: number; amount: number; note: string }[];
+  invoices: { id: number; invoiceNo: string; vendor: string; stageSeq: number; process: string; kelompok?: string; date: string; amount: number; status: string; note: string; source: string }[];
   hpp: HppResult;
   shippingCost: number;
   otherCost: number;
@@ -500,6 +504,7 @@ function buildDetail(p: seed.PoSeed): PoDetail {
   const usages = seed.USAGES.filter((u) => u.poId === p.id).map((u) => {
     const m = seed.MATERIALS.find((x) => x.sku === u.materialSku);
     return {
+      materialId: 0,
       material: m?.name ?? u.materialSku,
       unit: m?.unit ?? "",
       vendor: u.vendor,
@@ -512,6 +517,7 @@ function buildDetail(p: seed.PoSeed): PoDetail {
   const invoices = seed.INVOICES.filter((i) => i.poId === p.id).map((i) => {
     const st = stages.find((s) => s.seq === i.stageSeq);
     return {
+      id: 0,
       invoiceNo: i.invoiceNo,
       vendor: i.vendor,
       stageSeq: i.stageSeq,
@@ -521,6 +527,7 @@ function buildDetail(p: seed.PoSeed): PoDetail {
       amount: i.amount,
       status: i.status,
       note: i.note,
+      source: "manual",
     };
   });
   const hppRow = seed.HPP.find((h) => h.poId === p.id) ?? { shippingCost: 0, otherCost: 0, note: "" };
@@ -865,11 +872,12 @@ export async function loadPoDetail(id: string): Promise<PoDetail | null> {
         stages,
         usageRows.map((u) => {
           const m = mOf(u.materialId);
-          return { material: m?.name ?? "", unit: m?.unit ?? "", vendor: vName(u.vendorId), qty: u.qty, unitCost: u.unitCost, amount: u.totalCost, note: u.note };
+          return { materialId: u.materialId, material: m?.name ?? "", unit: m?.unit ?? "", vendor: vName(u.vendorId), qty: u.qty, unitCost: u.unitCost, amount: u.totalCost, note: u.note };
         }),
         invRows.map((i) => {
           const st = stageRows.find((s) => s.id === i.stageId);
           return {
+            id: i.id,
             invoiceNo: i.invoiceNo,
             vendor: vName(i.vendorId),
             stageSeq: st?.seq ?? 0,
@@ -881,6 +889,7 @@ export async function loadPoDetail(id: string): Promise<PoDetail | null> {
             amount: i.amount,
             status: i.status,
             note: i.note,
+            source: i.source,
           };
         }),
         hppRows[0] ? { shippingCost: hppRows[0].shippingCost, otherCost: hppRows[0].otherCost, note: hppRows[0].note } : { shippingCost: 0, otherCost: 0, note: "" },
@@ -929,6 +938,7 @@ function buildDetailFromParts(
 ): PoDetail {
   const hpp = computeHpp({
     qty: p.qty,
+    qtyJadi: qtyJadiEfektif(p.qty, pipeline.qcStatus, pipeline.qcPassQty),
     usages: usages.map((u) => ({ materialName: u.material, unit: u.unit, qty: u.qty, unitCost: u.unitCost })),
     invoices: invoices.map((i) => ({ label: `${processLabelWithGroup(i.process, (i as { kelompok?: string }).kelompok)} — ${i.vendor}`, amount: i.amount, invoiceNo: i.invoiceNo, status: i.status })),
     shippingCost: hppRow.shippingCost,

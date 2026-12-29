@@ -182,12 +182,15 @@ export function StageBadge({ status }: { status: StageStatus }) {
 
 export function PoStatusBadge({ status }: { status: string }) {
   const style =
-    status === "terkirim"
-      ? "bg-emerald-700 text-white"
-      : status === "selesai"
-        ? "bg-emerald-100 text-emerald-900"
-        : "bg-amber-100 text-amber-900";
-  const label = status === "terkirim" ? "Terkirim" : status === "selesai" ? "Selesai" : "Berjalan";
+    status === "batal"
+      ? "bg-rose-700 text-white"
+      : status === "terkirim"
+        ? "bg-emerald-700 text-white"
+        : status === "selesai"
+          ? "bg-emerald-100 text-emerald-900"
+          : "bg-amber-100 text-amber-900";
+  const label =
+    status === "batal" ? "BATAL" : status === "terkirim" ? "Terkirim" : status === "selesai" ? "Selesai" : "Berjalan";
   return <span className={`inline-block rounded-full px-2.5 py-1 text-xs font-bold ${style}`}>{label}</span>;
 }
 

@@ -254,7 +254,7 @@ export default async function AntreanTahapPage({
       }))
     : [];
 
-  const aktif = details.filter((d) => d.pipelineStage < 10);
+  const aktif = details.filter((d) => d.pipelineStage < 10 && d.status !== "batal");
   const isQcOfficer =
     !!user && aktif.some((d) => d.pipelineStage === 8 && d.pipeline.qcOfficerUsername === user.username);
   const tabs = visibleAntreanTabs(user?.roles ?? [], isQcOfficer);

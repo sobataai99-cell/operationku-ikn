@@ -68,6 +68,7 @@ export async function saveBom(formData: FormData): Promise<BomResult> {
   const poRows = await db!.select().from(schema.pos).where(eq(schema.pos.id, poId)).limit(1);
   const po = poRows[0];
   if (!po) return { ok: false, error: "PO tidak ditemukan." };
+  if (po.status === "batal") return { ok: false, error: "PO ini sudah BATAL — BOM tidak bisa diubah/di-ACC lagi." };
   if (materialReady(po.materialStatus)) {
     return { ok: false, error: "BOM PO ini sudah di-ACC dan stok sudah berkurang — BOM tidak bisa diubah lagi dari sini." };
   }
@@ -114,6 +115,7 @@ export async function orderMaterial(formData: FormData): Promise<BomResult> {
   const poRows = await db!.select().from(schema.pos).where(eq(schema.pos.id, poId)).limit(1);
   const po = poRows[0];
   if (!po) return { ok: false, error: "PO tidak ditemukan." };
+  if (po.status === "batal") return { ok: false, error: "PO ini sudah BATAL — BOM tidak bisa diubah/di-ACC lagi." };
   if (!stageSelected(po.selectedStages, 2)) return { ok: false, error: "PO ini tidak melalui tahapan Cek Bahan (tidak dicentang sejak PO)." };
   const bom = await db!.select().from(schema.poBomItems).where(eq(schema.poBomItems.poId, poId));
   if (bom.length === 0) return { ok: false, error: "BOM belum diisi — input BOM dulu, baru pesan bahan." };
@@ -150,6 +152,7 @@ export async function accBom(formData: FormData): Promise<BomResult> {
   const poRows = await db!.select().from(schema.pos).where(eq(schema.pos.id, poId)).limit(1);
   const po = poRows[0];
   if (!po) return { ok: false, error: "PO tidak ditemukan." };
+  if (po.status === "batal") return { ok: false, error: "PO ini sudah BATAL — BOM tidak bisa diubah/di-ACC lagi." };
   if (!stageSelected(po.selectedStages, 2)) return { ok: false, error: "PO ini tidak melalui tahapan Cek Bahan (tidak dicentang sejak PO)." };
   if (materialReady(po.materialStatus)) return { ok: false, error: "Bahan PO ini sudah di-ACC sebelumnya." };
 

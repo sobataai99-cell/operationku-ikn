@@ -1,11 +1,13 @@
 import Link from "next/link";
 import { loadMaterials, loadPos } from "@/lib/data";
-import { Card, CardHeader, StatCard, stickyHeadCls, stickySummaryCls } from "@/components/ui";
+import { Card, CardHeader, Field, StatCard, inputCls, stickyHeadCls, stickySummaryCls } from "@/components/ui";
 import { formatDate } from "@/lib/format";
 import { getSessionUser, hasRole } from "@/lib/auth";
 import { isFullAccessRole, hasFullAccess } from "@/lib/rbac";
 import { checkBomQueue, confirmationQueue } from "@/lib/bom-stock";
 import { AccBomButton, BomButton, PurchasingButton } from "./BomPopups";
+import { InputPopup } from "@/components/InputPopup";
+import { batalAccBom } from "@/app/actions-pembalikan";
 import { HelpButton } from "@/components/HelpButton";
 
 /**
@@ -195,6 +197,22 @@ export default async function BillOfMaterialPage() {
                           <BomButton poId={po.id} soLabel={po.kledoNo || po.id} existing={po.bomItems} materials={materialOptions} label="Ubah BOM" variant="small" />
                         )}
                         {canAcc && <AccBomButton poId={po.id} />}
+                        {alreadyAcc && (
+                          <InputPopup
+                            buttonLabel="Batal ACC BOM"
+                            title={`Batal ACC BOM ${po.kledoNo || po.id}?`}
+                            sub="Stok yang sudah terpotong kembali, HPP bahan berkurang, PO menunggu ACC lagi."
+                            submitLabel="Proses Batal ACC"
+                            action={batalAccBom}
+                            variant="small"
+                            gridClassName="sm:grid-cols-1"
+                          >
+                            <input type="hidden" name="poId" value={po.id} />
+                            <Field label="Alasan batal ACC *">
+                              <input name="alasan" required className={inputCls} placeholder="mis. salah ACC / BOM mau diubah" />
+                            </Field>
+                          </InputPopup>
+                        )}
                         {po.bomItems.length > 0 &&
                           po.purchasingStatus !== "dipesan" &&
                           (alreadyAcc || lines.some((l) => l.short > 0)) && <PurchasingButton poId={po.id} />}

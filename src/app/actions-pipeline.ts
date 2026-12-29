@@ -115,7 +115,16 @@ async function nextNumber(prefix: "SPK" | "SJ"): Promise<string> {
   const col = prefix === "SPK" ? schema.pos.spkNo : schema.pos.deliveryNoteNo;
   const rows = await db.select().from(schema.pos).where(like(col, `${base}%`));
   const used = new Set(rows.map((r) => (prefix === "SPK" ? r.spkNo : r.deliveryNoteNo)));
-  let n = rows.length + 1;
+  // Nomor dokumen yang dibatalkan tetap terpakai di history — jangan
+  // dipakai ulang untuk PO lain (pembalikan 2026-12-29).
+  const events = await db.select({ event: schema.poStageEvents.event, fromValue: schema.poStageEvents.fromValue })
+    .from(schema.poStageEvents).where(like(schema.poStageEvents.event, `%${base}%`));
+  for (const e of events) {
+    for (const m of `${e.event} ${e.fromValue}`.matchAll(new RegExp(base.replace(/\//g, "\\/") + "\\d+", "g"))) {
+      used.add(m[0]);
+    }
+  }
+  let n = used.size + 1;
   let candidate = `${base}${String(n).padStart(3, "0")}`;
   while (used.has(candidate)) {
     n++;
@@ -133,6 +142,7 @@ export async function accDesign(formData: FormData): Promise<PipelineResult> {
   const kind = str(formData.get("kind")); // pelanggan | percetakan
   const po = await loadPo(poId);
   if (!po) return { ok: false, error: "PO tidak ditemukan." };
+  if (po.status === "batal") return { ok: false, error: "PO ini sudah BATAL — tahapan tidak bisa dilanjutkan." };
   if (kind !== "pelanggan" && kind !== "percetakan") return { ok: false, error: "Jenis ACC tidak dikenal." };
   if (!stageSelected(po.selectedStages, 3)) return { ok: false, error: "PO ini tidak melalui tahapan Desain & SPK (tidak dicentang sejak PO)." };
   if (stageSelected(po.selectedStages, 2) && !materialReady(po.materialStatus)) {
@@ -157,6 +167,7 @@ export async function issueSpk(formData: FormData): Promise<PipelineResult> {
   const poId = str(formData.get("poId"));
   const po = await loadPo(poId);
   if (!po) return { ok: false, error: "PO tidak ditemukan." };
+  if (po.status === "batal") return { ok: false, error: "PO ini sudah BATAL — tahapan tidak bisa dilanjutkan." };
   if (po.spkNo) return { ok: false, error: `SPK sudah terbit: ${po.spkNo}.` };
   if (!stageSelected(po.selectedStages, 3)) return { ok: false, error: "PO ini tidak melalui tahapan Desain & SPK (tidak dicentang sejak PO)." };
   if (stageSelected(po.selectedStages, 2) && !materialReady(po.materialStatus)) {
@@ -185,6 +196,7 @@ export async function setMaterialStatus(formData: FormData): Promise<PipelineRes
   const note = str(formData.get("materialNote"));
   const po = await loadPo(poId);
   if (!po) return { ok: false, error: "PO tidak ditemukan." };
+  if (po.status === "batal") return { ok: false, error: "PO ini sudah BATAL — tahapan tidak bisa dilanjutkan." };
   const allowed = ["cek_stok", "perlu_pesan", "stok_cukup"];
   if (!allowed.includes(status)) {
     return { ok: false, error: "Bahan siap hanya lewat ACC di menu BOM dan Stock (stok berkurang otomatis sejumlah BOM)." };
@@ -207,6 +219,7 @@ export async function assignQc(formData: FormData): Promise<PipelineResult> {
   const username = str(formData.get("qcOfficerUsername")).toLowerCase();
   const po = await loadPo(poId);
   if (!po) return { ok: false, error: "PO tidak ditemukan." };
+  if (po.status === "batal") return { ok: false, error: "PO ini sudah BATAL — tahapan tidak bisa dilanjutkan." };
   const rows = await db!.select().from(schema.users).where(eq(schema.users.username, username)).limit(1);
   if (rows.length === 0 || !rows[0].active) return { ok: false, error: "Pengguna petugas QC tidak ditemukan / tidak aktif." };
   await db!.update(schema.pos).set({ qcOfficerUsername: username, qcOfficerName: rows[0].name }).where(eq(schema.pos.id, poId));
@@ -223,6 +236,7 @@ export async function submitQc(formData: FormData): Promise<PipelineResult> {
   const poId = str(formData.get("poId"));
   const po = await loadPo(poId);
   if (!po) return { ok: false, error: "PO tidak ditemukan." };
+  if (po.status === "batal") return { ok: false, error: "PO ini sudah BATAL — tahapan tidak bisa dilanjutkan." };
   if (!isAdmin(user) && user.username !== po.qcOfficerUsername) {
     return { ok: false, error: `QC PO ini ditunjuk ke ${po.qcOfficerName} — hanya petugas yang ditunjuk (atau Admin/Konsultan Sistem) yang bisa meloloskan/mereject.` };
   }
@@ -252,9 +266,19 @@ export async function submitQc(formData: FormData): Promise<PipelineResult> {
     return { ok: false, error: "QC belum bisa dilakukan — tahap cetak/finishing/pond/perakitan vendor belum semua selesai." };
   }
   if (result === "reject" && !reason) return { ok: false, error: "Alasan reject wajib diisi." };
+  if (rejectQty > po.qty || passQty > po.qty) {
+    return { ok: false, error: `Qty lolos/reject tidak boleh melebihi qty PO (${po.qty} ${po.unit}).` };
+  }
+  // Reject mengurangi qty jadi: HPP per box menyesuaikan dari qty
+  // lolos (biaya bahan/vendor tidak dobel, tidak dihapus). Biaya
+  // rework dicatat invoice vendor terpisah bila ada tagihannya.
+  const passEfektif =
+    result === "reject" && rejectQty > 0 && passQty + rejectQty > po.qty
+      ? po.qty - rejectQty
+      : passQty;
   await db.update(schema.pos).set({
     qcStatus: result,
-    qcPassQty: passQty || (result === "lolos" ? po.qty : 0),
+    qcPassQty: passEfektif || (result === "lolos" ? po.qty : 0),
     qcRejectQty: rejectQty,
     qcReason: reason,
     qcAt: nowStampIso(),
@@ -263,7 +287,7 @@ export async function submitQc(formData: FormData): Promise<PipelineResult> {
     qcRejectTarget: result === "lolos" ? po.qcRejectTarget : "",
   }).where(eq(schema.pos.id, poId));
   await recordEvent(poId, 8, "qc-packing",
-    result === "lolos" ? `QC lolos (${passQty || po.qty} ${po.unit})` : `QC reject (${rejectQty} ${po.unit}) — ${reason}`,
+    result === "lolos" ? `QC lolos (${passEfektif || po.qty} ${po.unit})` : `QC reject (${rejectQty} ${po.unit}, lolos ${passEfektif} ${po.unit}) — HPP per box menyesuaikan qty jadi, biaya tidak dobel. ${reason}`,
     user, { fromValue: po.qcStatus, toValue: result, note: reason });
   return finish(poId, result === "lolos" ? "QC lolos. Lanjut packing & kirim." : "QC reject tercatat. Menunggu keputusan Koordinator Vendor.");
 }
@@ -276,6 +300,7 @@ export async function qcRejectDecision(formData: FormData): Promise<PipelineResu
   const decision = str(formData.get("qcRejectDecision"));
   const po = await loadPo(poId);
   if (!po) return { ok: false, error: "PO tidak ditemukan." };
+  if (po.status === "batal") return { ok: false, error: "PO ini sudah BATAL — tahapan tidak bisa dilanjutkan." };
   if (po.qcStatus !== "reject") return { ok: false, error: "PO ini tidak sedang QC reject." };
   if (!["cetak", "finishing", "pond", "perakitan", "qc"].includes(target)) return { ok: false, error: "Pilih barang balik ke mana: cetak, finishing, pond, perakitan (lem lepas/pemasangan), atau QC ulang." };
   const targetStage = target === "cetak" ? 4 : target === "finishing" ? 5 : target === "pond" ? 6 : target === "perakitan" ? 7 : 8;
@@ -297,6 +322,7 @@ export async function reworkDone(formData: FormData): Promise<PipelineResult> {
   const poId = str(formData.get("poId"));
   const po = await loadPo(poId);
   if (!po) return { ok: false, error: "PO tidak ditemukan." };
+  if (po.status === "batal") return { ok: false, error: "PO ini sudah BATAL — tahapan tidak bisa dilanjutkan." };
   if (po.qcStatus !== "perbaikan") return { ok: false, error: "PO ini tidak sedang perbaikan." };
   await db!.update(schema.pos).set({ qcStatus: "menunggu" }).where(eq(schema.pos.id, poId));
   await recordEvent(poId, 8, "qc-packing", "Perbaikan selesai — masuk QC lagi", g.user, { fromValue: "perbaikan", toValue: "menunggu" });
@@ -312,6 +338,7 @@ export async function packingAction(formData: FormData): Promise<PipelineResult>
   const action = str(formData.get("packingAction")); // packing | terjadwal | surat_jalan | terkirim | diterima
   const po = await loadPo(poId);
   if (!po) return { ok: false, error: "PO tidak ditemukan." };
+  if (po.status === "batal") return { ok: false, error: "PO ini sudah BATAL — tahapan tidak bisa dilanjutkan." };
   const today = nowStampIso();
 
   if (
@@ -364,6 +391,7 @@ export async function validateHpp(formData: FormData): Promise<PipelineResult> {
   const poId = str(formData.get("poId"));
   const po = await loadPo(poId);
   if (!po) return { ok: false, error: "PO tidak ditemukan." };
+  if (po.status === "batal") return { ok: false, error: "PO ini sudah BATAL — tahapan tidak bisa dilanjutkan." };
   if (po.hppValidatedAt) return { ok: false, error: `HPP sudah divalidasi ${formatDateTimeWib(po.hppValidatedAt)} oleh ${po.hppValidatedBy}.` };
   if (computePipelineStage(po, await vendorStages(poId)) < 10) {
     return { ok: false, error: "Validasi HPP menunggu PO Selesai dulu, sesuai urutan tahapan yang dilalui." };
@@ -388,6 +416,7 @@ export async function invoiceAction(formData: FormData): Promise<PipelineResult>
   const poId = str(formData.get("poId"));
   const po = await loadPo(poId);
   if (!po) return { ok: false, error: "PO tidak ditemukan." };
+  if (po.status === "batal") return { ok: false, error: "PO ini sudah BATAL — tahapan tidak bisa dilanjutkan." };
   if (action !== "keluhan") {
     return { ok: false, error: "Tagihan pelanggan tidak diurus di OperationKu — faktur dan piutang resmi di Kledo/keuangan." };
   }

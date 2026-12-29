@@ -17,8 +17,9 @@ export type StageStatus =
   | "diterima"
   | "dikerjakan"
   | "selesai"
-  | "lanjut";
-export type PoStatus = "berjalan" | "selesai" | "terkirim";
+  | "lanjut"
+  | "batal";
+export type PoStatus = "berjalan" | "selesai" | "terkirim" | "batal";
 
 export type MaterialSeed = {
   sku: string;

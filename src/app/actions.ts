@@ -221,6 +221,7 @@ export async function addStage(formData: FormData): Promise<ActionResult> {
       db.select().from(schema.vendors).where(eq(schema.vendors.id, vendorId)).limit(1),
     ]);
     const po = poRows[0];
+    if (po?.status === "batal") return { ok: false, error: "PO ini sudah BATAL — tahap vendor tidak bisa ditambah." };
     const processName = procRows[0]?.name ?? "";
     const kelompokProses = procRows[0]?.kelompok ?? "";
     if (po) {
@@ -287,6 +288,9 @@ export async function updateStage(formData: FormData): Promise<ActionResult> {
     ]);
     const stageRow = stageRows[0];
     const po = poRows[0];
+    if (po?.status === "batal" || stageRow?.status === "batal") {
+      return { ok: false, error: "PO/tahap ini sudah BATAL — tidak bisa diubah lagi." };
+    }
     if (stageRow && po && (status === "dikerjakan" || status === "selesai" || status === "lanjut")) {
       const procRows = await db.select().from(schema.processes).where(eq(schema.processes.id, stageRow.processId)).limit(1);
       if ((procRows[0]?.name ?? "").toLowerCase() === "cetak") {
@@ -356,6 +360,7 @@ export async function markPoShipped(formData: FormData): Promise<ActionResult> {
     const poRows = await db.select().from(schema.pos).where(eq(schema.pos.id, poId)).limit(1);
     const po = poRows[0];
     if (!po) return { ok: false, error: "PO tidak ditemukan." };
+    if (po.status === "batal") return { ok: false, error: "PO ini sudah BATAL — tidak bisa dikirim." };
     if (!stageSelected(po.selectedStages, 9)) return { ok: false, error: "PO ini tidak melalui tahapan Pengiriman (tidak dicentang sejak PO)." };
     if (stageSelected(po.selectedStages, 8) && po.qcStatus !== "lolos") return { ok: false, error: "Belum bisa terkirim — QC belum lolos." };
     if (!po.deliveryNoteNo) return { ok: false, error: "Belum bisa terkirim — surat jalan belum diterbitkan." };
@@ -546,6 +551,8 @@ export async function useMaterial(formData: FormData): Promise<ActionResult> {
   const note = str(formData.get("note"));
   if (!poId || !sku || qty <= 0) return { ok: false, error: "PO, bahan, dan jumlah pakai wajib diisi." };
   try {
+    const poCek = await db.select({ status: schema.pos.status }).from(schema.pos).where(eq(schema.pos.id, poId)).limit(1);
+    if (poCek[0]?.status === "batal") return { ok: false, error: "PO ini sudah BATAL — pemakaian bahan tidak bisa dicatat lagi." };
     const rows = await db.select().from(schema.materials).where(eq(schema.materials.sku, sku)).limit(1);
     if (rows.length === 0) return { ok: false, error: `Bahan ${sku} tidak ditemukan.` };
     const m = rows[0];
@@ -702,6 +709,8 @@ export async function addInvoice(formData: FormData): Promise<ActionResult> {
   const amount = num(formData.get("amount"));
   if (!invoiceNo || !vendorId || !poId || amount <= 0) return { ok: false, error: "Nomor invoice, vendor, PO, dan jumlah wajib diisi." };
   try {
+    const poCek = await db.select({ status: schema.pos.status }).from(schema.pos).where(eq(schema.pos.id, poId)).limit(1);
+    if (poCek[0]?.status === "batal") return { ok: false, error: "PO ini sudah BATAL — invoice vendor tidak bisa dicatat lagi." };
     const dupe = await db
       .select({ id: schema.vendorInvoices.id })
       .from(schema.vendorInvoices)
@@ -728,6 +737,21 @@ export async function addInvoice(formData: FormData): Promise<ActionResult> {
       processName,
       source: "manual",
     });
+    // Invoice vendor berlog (standar pembalikan 2026-12-29): pelaku +
+    // nilai tercatat di log PO, sama seperti pembalikannya.
+    const actor = await getSessionUser();
+    if (actor) {
+      await db.insert(schema.poStageEvents).values({
+        poId, stage: 10, stageKey: "selesai",
+        event: `Invoice vendor ${invoiceNo} tercatat ${amount.toLocaleString("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 })}${processName ? ` (${processName})` : ""} — masuk Register HPP`,
+        actorName: actor.name, actorRole: actor.roles.join(" + "),
+      });
+      await db.insert(schema.activityLog).values({
+        poId, actor: `${actor.name} (${actor.role})`,
+        action: `Invoice vendor ${invoiceNo} tercatat`,
+        note: `Nilai ${amount.toLocaleString("id-ID")}`,
+      });
+    }
     revalidateAll(poId);
     return { ok: true };
   } catch (e) {
@@ -737,13 +761,45 @@ export async function addInvoice(formData: FormData): Promise<ActionResult> {
 
 export async function setInvoiceStatus(formData: FormData): Promise<ActionResult> {
   if (!db) return noDb();
-  const id = num(formData.get("id"));
+  if (!(await roleAllowed(["Finance", "Koordinator Vendor"]))) {
+    return { ok: false, error: "Status lunas invoice vendor hanya bisa diubah Finance, Koordinator Vendor, atau Admin/Konsultan Sistem." };
+  }
+  // Perbaikan 2026-12-29: form halaman Invoice mengirim invoiceNo
+  // (server dulu hanya membaca id, jadi tombol Tandai/Batalkan lunas
+  // tidak pernah bekerja). Sekarang id dan invoiceNo dua-duanya dibaca.
+  const id = num(formData.get("id") || formData.get("invoiceId"));
+  const invoiceNo = str(formData.get("invoiceNo"));
   const status = str(formData.get("status"));
-  const poId = str(formData.get("poId"));
-  if (!id || (status !== "lunas" && status !== "belum")) return { ok: false, error: "Data tidak lengkap." };
+  if ((!id && !invoiceNo) || (status !== "lunas" && status !== "belum")) {
+    return { ok: false, error: "Data tidak lengkap." };
+  }
   try {
-    await db.update(schema.vendorInvoices).set({ status }).where(eq(schema.vendorInvoices.id, id));
-    revalidateAll(poId);
+    const rows = id
+      ? await db.select().from(schema.vendorInvoices).where(eq(schema.vendorInvoices.id, id)).limit(1)
+      : await db.select().from(schema.vendorInvoices).where(eq(schema.vendorInvoices.invoiceNo, invoiceNo)).limit(1);
+    const inv = rows[0];
+    if (!inv) return { ok: false, error: "Invoice vendor tidak ditemukan." };
+    if (inv.amount <= 0 || inv.status === "batal") {
+      return { ok: false, error: `Invoice ${inv.invoiceNo} sudah BATAL/baris pembalik — status lunas tidak bisa diubah.` };
+    }
+    if (inv.status === status) return { ok: true };
+    await db.update(schema.vendorInvoices).set({ status }).where(eq(schema.vendorInvoices.id, inv.id));
+    const actor = await getSessionUser();
+    if (actor) {
+      const label = status === "lunas" ? "ditandai LUNAS" : "lunasnya DIBATALKAN (kembali belum lunas)";
+      await db.insert(schema.poStageEvents).values({
+        poId: inv.poId, stage: 10, stageKey: "selesai",
+        event: `Invoice vendor ${inv.invoiceNo} ${label}`,
+        fromValue: inv.status, toValue: status,
+        actorName: actor.name, actorRole: actor.roles.join(" + "),
+      });
+      await db.insert(schema.activityLog).values({
+        poId: inv.poId, actor: `${actor.name} (${actor.role})`,
+        action: `Invoice vendor ${inv.invoiceNo} ${label}`,
+        note: `${inv.status} → ${status}`,
+      });
+    }
+    revalidateAll(inv.poId);
     return { ok: true };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "Gagal mengubah status invoice" };
@@ -760,6 +816,8 @@ export async function saveHpp(formData: FormData): Promise<ActionResult> {
   const otherCost = num(formData.get("otherCost"));
   if (!poId) return { ok: false, error: "PO tidak ditemukan." };
   try {
+    const poCek = await db.select({ status: schema.pos.status }).from(schema.pos).where(eq(schema.pos.id, poId)).limit(1);
+    if (poCek[0]?.status === "batal") return { ok: false, error: "PO ini sudah BATAL — Register HPP-nya sudah dibalik, ongkir/biaya lain tidak bisa diubah." };
     const existing = await db.select().from(schema.hppRegisters).where(eq(schema.hppRegisters.poId, poId)).limit(1);
     if (existing.length > 0) {
       await db

@@ -1,6 +1,9 @@
 import Link from "next/link";
 import { loadInvoices, loadPos, loadVendors } from "@/lib/data";
 import { setInvoiceStatus } from "@/app/actions";
+import { batalInvoice, koreksiInvoice } from "@/app/actions-pembalikan";
+import { sisaInvoice } from "@/lib/pembalikan";
+import { InputPopup } from "@/components/InputPopup";
 import { Card, CardBody, CardHeader, Field, Money, StatCard, btnGhost, filterBarCls, inputCls, resetBtnCls, stickyTopCls } from "@/components/ui";
 import { AutoSearchInput, AutoSelect } from "@/components/AutoFilter";
 import { HelpButton } from "@/components/HelpButton";
@@ -39,7 +42,7 @@ export default async function InvoicePage({
   const q = (params.q ?? "").trim().toLowerCase();
   const vendorOptions = [...new Set(invoices.map((i) => i.vendor))].sort();
   const vendor = vendorOptions.includes(params.vendor ?? "") ? params.vendor! : "";
-  const status = params.status === "belum" || params.status === "lunas" ? params.status : "";
+  const status = params.status === "belum" || params.status === "lunas" || params.status === "batal" ? params.status : "";
   const sort = params.sort ?? "tanggal";
   const dir = params.dir === "desc" ? "desc" : "asc";
   const rows = sortRows(
@@ -88,7 +91,7 @@ export default async function InvoicePage({
   );
   const waiting = [...new Map(waitingAll.map((w) => [`${w.vendorId}|${w.poId}|${w.process}`, w])).values()]
     .filter((w) => {
-      if (status === "lunas") return false;
+      if (status === "lunas" || status === "batal") return false;
       if (vendor && w.vendor !== vendor) return false;
       if (q && !(w.vendor + " " + w.poId + " " + w.kledoNo + " " + w.product + " " + w.process).toLowerCase().includes(q)) return false;
       return true;
@@ -157,6 +160,7 @@ export default async function InvoicePage({
               <option value="">Semua status</option>
               <option value="belum">Belum lunas</option>
               <option value="lunas">Lunas</option>
+              <option value="batal">BATAL / koreksi</option>
             </AutoSelect>
           </Field>
           <Link href="/invoice" className={resetBtnCls}>Reset</Link>
@@ -203,27 +207,82 @@ export default async function InvoicePage({
                   <td className="px-3 py-2 whitespace-nowrap tabular-nums"><Money value={i.amount} /></td>
                   <td className="px-3 py-2 whitespace-nowrap">{formatDate(i.date)}</td>
                   <td className="px-3 py-2 whitespace-nowrap">
-                    <strong className="text-[#16a34a]">✓ Sama dengan Kledo</strong>
-                    <span className="block text-[11px] text-slate-500">{i.source === "impor-file" ? "Upload Data" : "Input manual"}</span>
+                    {i.amount < 0 ? (
+                      <>
+                        <strong className="text-rose-700">{i.source === "koreksi" ? "KOREKSI" : "PEMBALIK"} — dokumen pembalik</strong>
+                        <span className="block max-w-[260px] text-[11px] whitespace-normal text-slate-500">{i.note}</span>
+                      </>
+                    ) : (
+                      <>
+                        <strong className="text-[#16a34a]">✓ Sama dengan Kledo</strong>
+                        <span className="block text-[11px] text-slate-500">{i.source === "impor-file" ? "Upload Data" : "Input manual"}</span>
+                      </>
+                    )}
                   </td>
                   <td className="px-3 py-2 whitespace-nowrap">
-                    <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${i.status === "lunas" ? "bg-emerald-100 text-emerald-900" : "bg-amber-100 text-amber-900"}`}>
-                      {i.status === "lunas" ? "Lunas" : "Belum lunas"}
+                    <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${i.status === "batal" ? "bg-rose-700 text-white" : i.status === "lunas" ? "bg-emerald-100 text-emerald-900" : "bg-amber-100 text-amber-900"}`}>
+                      {i.status === "batal" ? "BATAL" : i.status === "lunas" ? "Lunas" : "Belum lunas"}
                     </span>
-                    {bolehKelola && hasDb && (
-                      <form
-                        className="mt-1"
-                        action={async (fd) => {
-                          "use server";
-                          await setInvoiceStatus(fd);
-                        }}
-                      >
-                        <input type="hidden" name="invoiceNo" value={i.invoiceNo} />
-                        <input type="hidden" name="status" value={i.status === "lunas" ? "belum" : "lunas"} />
-                        <button type="submit" className={`${btnGhost} px-2 py-0.5 text-xs`}>
-                          {i.status === "lunas" ? "Batalkan lunas" : "Tandai lunas"}
-                        </button>
-                      </form>
+                    {i.amount > 0 && i.status !== "batal" && sisaInvoice(invoices, i) < i.amount && (
+                      <span className="mt-0.5 block text-[11px] font-semibold text-rose-700">
+                        sisa sesudah koreksi {rupiah(sisaInvoice(invoices, i))}
+                      </span>
+                    )}
+                    {bolehKelola && hasDb && i.amount > 0 && i.status !== "batal" && (
+                      <div className="mt-1 flex flex-wrap items-center gap-1">
+                        <form
+                          action={async (fd) => {
+                            "use server";
+                            await setInvoiceStatus(fd);
+                          }}
+                        >
+                          <input type="hidden" name="id" value={i.id} />
+                          <input type="hidden" name="invoiceNo" value={i.invoiceNo} />
+                          <input type="hidden" name="status" value={i.status === "lunas" ? "belum" : "lunas"} />
+                          <button type="submit" className={`${btnGhost} px-2 py-0.5 text-xs`}>
+                            {i.status === "lunas" ? "Batalkan lunas" : "Tandai lunas"}
+                          </button>
+                        </form>
+                        <InputPopup
+                          buttonLabel="Koreksi"
+                          title={`Koreksi invoice ${i.invoiceNo}`}
+                          sub={`Sisa nilai sekarang ${rupiah(sisaInvoice(invoices, i))}. Nilai benar tidak boleh melebihi sisa nilai asal.`}
+                          submitLabel="Proses Koreksi"
+                          action={koreksiInvoice}
+                          variant="small"
+                          gridClassName="sm:grid-cols-1"
+                        >
+                          <input type="hidden" name="invoiceId" value={i.id} />
+                          <Field label="Nilai benar (Rp) *">
+                            <input name="nilaiBaru" type="number" min="0" max={sisaInvoice(invoices, i)} required className={inputCls} />
+                          </Field>
+                          <Field label="Alasan koreksi *">
+                            <input name="alasan" required className={inputCls} placeholder="mis. salah ketik nilai dari Kledo" />
+                          </Field>
+                          <p className="text-xs text-slate-600">
+                            Selisihnya tercatat dokumen koreksi bernilai negatif — Register HPP berkurang persis
+                            selisihnya, invoice asal tetap terbaca. Invoice resmi di Kledo disesuaikan keuangan di Kledo.
+                          </p>
+                        </InputPopup>
+                        <InputPopup
+                          buttonLabel="Batalkan"
+                          title={`Batalkan invoice ${i.invoiceNo}?`}
+                          sub={`Yang berbalik: Register HPP berkurang ${rupiah(sisaInvoice(invoices, i))} lewat dokumen pembalik ${i.invoiceNo}-BATAL.`}
+                          submitLabel="Proses Batal"
+                          action={batalInvoice}
+                          variant="small"
+                          gridClassName="sm:grid-cols-1"
+                        >
+                          <input type="hidden" name="invoiceId" value={i.id} />
+                          <Field label="Alasan pembatalan *">
+                            <input name="alasan" required className={inputCls} placeholder="mis. invoice dobel / salah PO" />
+                          </Field>
+                          <p className="text-xs text-slate-600">
+                            Invoice asal tidak dihapus — berlabel BATAL dan history pembaliknya terbaca.
+                            Invoice resmi di Kledo disesuaikan keuangan di Kledo.
+                          </p>
+                        </InputPopup>
+                      </div>
                     )}
                   </td>
                 </tr>

@@ -166,6 +166,9 @@ export async function tentukanVendorCore(
   if (!db) return fail("Database belum terhubung.");
   const po = await loadPo(input.poId);
   if (!po) return fail("PO tidak ditemukan.");
+  if (po.status === "batal") {
+    return fail("PO ini sudah BATAL — tahap vendor tidak bisa dilanjutkan.");
+  }
   if (po.status === "selesai" || po.packingStatus === "diterima" || po.receivedAt) {
     return fail("PO ini sudah selesai — vendor tahap tidak bisa ditentukan lagi.");
   }
@@ -192,6 +195,9 @@ export async function tentukanVendorCore(
     if (!stage) return fail(`Tahap ${input.processName} yang belum selesai tidak ditemukan di PO ini.`);
   } else {
     return fail("Tahap vendor wajib dipilih.");
+  }
+  if (stage.status === "batal") {
+    return fail("Tahap ini sudah BATAL — vendornya tidak bisa diganti.");
   }
   if (DONE_STATUS.includes(stage.status)) {
     return fail("Tahap ini sudah selesai — vendornya tidak bisa diganti.");
@@ -429,6 +435,9 @@ export async function tambahKepinganCore(
   if (!db) return fail("Database belum terhubung.");
   const po = await loadPo(input.poId);
   if (!po) return fail("PO tidak ditemukan.");
+  if (po.status === "batal") {
+    return fail("PO ini sudah BATAL — tahap vendor tidak bisa dilanjutkan.");
+  }
   if (po.status === "selesai" || po.packingStatus === "diterima" || po.receivedAt) {
     return fail(`PO ini sudah selesai — ${kind} tidak bisa ditambah.`);
   }
@@ -768,6 +777,9 @@ export async function selesaiStageCore(
   const ctx = await loadStageContext(input.stageId);
   if (!ctx) return fail("Tahap vendor tidak ditemukan.");
   const { stage, po, processName, kelompok } = ctx;
+  if (stage.status === "batal" || po.status === "batal") {
+    return fail(`Tahap ${processName} PO ini sudah BATAL — tidak bisa ditandai selesai.`);
+  }
   if (DONE_STATUS.includes(stage.status)) {
     return fail(`Tahap ${processName} PO ini sudah selesai — selesai hanya bisa dicatat sekali.`);
   }

@@ -85,7 +85,7 @@ export default async function PoListPage({
 
   const fase = params.fase ? phaseByKey(params.fase) : null;
   const filtered = pos.filter((p) => {
-    if (status === "aktif" && p.pipelineStage >= 10) return false;
+    if (status === "aktif" && (p.pipelineStage >= 10 || p.status === "batal")) return false;
     if (status === "selesai" && p.pipelineStage < 10) return false;
     if (tahapan && p.pipelineStage !== Number(tahapan)) return false;
     if (fase && !(fase.stages as readonly number[]).includes(p.pipelineStage)) return false;

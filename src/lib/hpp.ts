@@ -25,6 +25,9 @@ export type HppResult = {
 
 export type HppInput = {
   qty: number;
+  /** Qty jadi efektif sesudah QC reject (pembalikan 2026-12-29):
+   * HPP per box dibagi qty jadi, biaya tidak dobel/tidak dihapus. */
+  qtyJadi?: number;
   usages: { materialName: string; unit: string; qty: number; unitCost: number }[];
   invoices: { label: string; amount: number; invoiceNo: string; status: string }[];
   shippingCost: number;
@@ -48,7 +51,8 @@ export function computeHpp(input: HppInput): HppResult {
   }));
   const processCost = processRows.reduce((s, r) => s + r.amount, 0);
   const total = materialCost + processCost + input.shippingCost + input.otherCost;
-  const perBox = input.qty > 0 ? Math.round(total / input.qty) : 0;
+  const qtyJadi = input.qtyJadi && input.qtyJadi > 0 ? input.qtyJadi : input.qty;
+  const perBox = qtyJadi > 0 ? Math.round(total / qtyJadi) : 0;
   return {
     materialCost,
     materialRows,
@@ -58,7 +62,7 @@ export function computeHpp(input: HppInput): HppResult {
     otherCost: input.otherCost,
     total,
     perBox,
-    qty: input.qty,
+    qty: qtyJadi,
   };
 }
 
