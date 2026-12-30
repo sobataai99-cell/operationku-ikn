@@ -2,7 +2,8 @@ import { connection } from "next/server";
 import { redirect } from "next/navigation";
 import { getSessionUser } from "@/lib/auth";
 import { changeOwnPassword } from "@/app/actions-auth";
-import { Card, CardBody, CardHeader, PageTitle, btnPrimary, inputCls, labelCls } from "@/components/ui";
+import { Card, CardBody, CardHeader, PageTitle, btnPrimary, labelCls } from "@/components/ui";
+import { PasswordInput } from "@/components/PasswordInput";
 
 /**
  * Pengaturan → Keamanan: ganti kata sandi sendiri.
@@ -36,15 +37,15 @@ export default async function KeamananPage({
           <form action={changeOwnPassword} className="grid gap-3">
             <div>
               <label className={labelCls} htmlFor="passwordLama">Kata sandi lama</label>
-              <input id="passwordLama" name="passwordLama" type="password" autoComplete="current-password" required className={inputCls} />
+              <PasswordInput id="passwordLama" name="passwordLama" autoComplete="current-password" required />
             </div>
             <div>
               <label className={labelCls} htmlFor="passwordBaru">Kata sandi baru</label>
-              <input id="passwordBaru" name="passwordBaru" type="password" autoComplete="new-password" required minLength={6} className={inputCls} />
+              <PasswordInput id="passwordBaru" name="passwordBaru" autoComplete="new-password" required minLength={6} />
             </div>
             <div>
               <label className={labelCls} htmlFor="passwordUlangi">Ulangi kata sandi baru</label>
-              <input id="passwordUlangi" name="passwordUlangi" type="password" autoComplete="new-password" required minLength={6} className={inputCls} />
+              <PasswordInput id="passwordUlangi" name="passwordUlangi" autoComplete="new-password" required minLength={6} />
             </div>
             <div>
               <button type="submit" className={btnPrimary}>Ganti kata sandi</button>

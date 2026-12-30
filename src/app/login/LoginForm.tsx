@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { loginAction } from "@/app/actions-auth";
 import { btnPrimary, inputCls, labelCls } from "@/components/ui";
+import { PasswordInput } from "@/components/PasswordInput";
 
 /** Formulir masuk OperationKu — satu langkah: username + kata sandi. */
 export default function LoginForm() {
@@ -64,15 +65,13 @@ export default function LoginForm() {
             </label>
             <label className="block">
               <span className={labelCls}>Kata sandi</span>
-              <input
+              <PasswordInput
                 name="password"
-                type="password"
                 autoComplete="current-password"
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Kata sandi kamu"
-                className={inputCls}
               />
             </label>
             <button type="submit" disabled={busy} className={`${btnPrimary} mt-1 w-full disabled:opacity-60`}>
