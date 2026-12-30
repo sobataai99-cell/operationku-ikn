@@ -362,13 +362,13 @@ export function TentukanVendorPopup({
     >
       <input type="hidden" name="poId" value={poId} />
       <input type="hidden" name="stageId" value={stage.id} />
-      <input
-        type="hidden"
-        name="equipmentIds"
-        value={JSON.stringify(
-          adaPerlengkapan ? equipRows.filter(Boolean).map(Number) : [],
-        )}
-      />
+      {adaPerlengkapan && (
+        <input
+          type="hidden"
+          name="equipmentIds"
+          value={JSON.stringify(equipRows.filter(Boolean).map(Number))}
+        />
+      )}
       <p className={descCls}>
         {tab === "pond" ? (
           <>
@@ -502,6 +502,7 @@ export function TentukanVendorPopup({
       )}
       <Field label="Catatan untuk vendor">
         <input
+          key={stage.id}
           name="catatanVendor"
           defaultValue={stage.vendorNote}
           className={inputCls}
@@ -550,7 +551,7 @@ export function CatatanPopup({ poLabel, stage }: { poLabel: string; stage: Stage
         <input name="qtyReject" type="number" min="0" defaultValue={stage.qtyReject || ""} className={inputCls} placeholder="Mis. 10" />
       </Field>
       <Field label="Tanggal selesai">
-        <input name="dateOut" type="date" defaultValue={stage.dateOut} className={inputCls} />
+        <input name="dateOut" type="date" defaultValue={stage.dateOut.slice(0, 10)} className={inputCls} />
       </Field>
       <Field label="Catatan internal">
         <input name="note" defaultValue={stage.note} className={inputCls} placeholder="Catatan untuk tim sendiri…" />

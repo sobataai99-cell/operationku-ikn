@@ -164,7 +164,7 @@ export function driveRedirectUri(origin: string): string {
 }
 
 /** URL halaman izin Google (offline + consent supaya refresh token keluar). */
-export function buildAuthUrl(state: string, redirectUri: string): string {
+export function buildAuthUrl(state: string, redirectUri: string, email?: string): string {
   const { clientId } = requireDriveEnv();
   const params = new URLSearchParams({
     client_id: clientId,
@@ -174,6 +174,8 @@ export function buildAuthUrl(state: string, redirectUri: string): string {
     access_type: "offline",
     prompt: "consent",
     state,
+    // Email tujuan yang diisi pengguna diarahkan ke akun itu di Google.
+    ...(email?.trim() ? { login_hint: email.trim().toLowerCase() } : {}),
   });
   return `${GOOGLE_AUTH_URL}?${params.toString()}`;
 }

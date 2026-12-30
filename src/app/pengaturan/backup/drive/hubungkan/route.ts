@@ -22,11 +22,15 @@ export async function GET(request: Request) {
     const user = await getSessionUser();
     assertBackupAdmin(user);
     const folder = rapikanFolder(url.searchParams.get("folder"));
+    const email = (url.searchParams.get("email") ?? "").trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      throw new BackupError("Isi dulu email tujuan Google Drive perusahaan yang benar, lalu hubungkan lagi.");
+    }
     const state = randomBytes(24).toString("hex");
     const c = await cookies();
     c.set(
       DRIVE_OAUTH_COOKIE,
-      Buffer.from(JSON.stringify({ state, folder }), "utf8").toString("base64url"),
+      Buffer.from(JSON.stringify({ state, folder, email }), "utf8").toString("base64url"),
       {
         httpOnly: true,
         path: "/pengaturan/backup/drive",
@@ -35,7 +39,7 @@ export async function GET(request: Request) {
         maxAge: 600,
       },
     );
-    return Response.redirect(buildAuthUrl(state, driveRedirectUri(url.origin)), 302);
+    return Response.redirect(buildAuthUrl(state, driveRedirectUri(url.origin), email), 302);
   } catch (err) {
     const message =
       err instanceof BackupError ? err.message : "Sambungan Google Drive gagal dimulai — coba lagi.";

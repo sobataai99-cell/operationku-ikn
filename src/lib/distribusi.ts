@@ -288,7 +288,8 @@ export async function tentukanVendorCore(
       status: nextStatus,
       dateIn: stage.dateIn || nowStampIso(),
       qtyIn: stage.qtyIn || po.qty,
-      pisauPondId: firstPisau?.id ?? null,
+      // Tanpa isian perlengkapan, pisau yang sudah terpasang tidak dihapus.
+      pisauPondId: firstPisau?.id ?? (input.equipmentIds === undefined ? stage.pisauPondId : null),
       ...(input.catatanVendor !== undefined ? { vendorNote: input.catatanVendor.trim() } : {}),
       updatedAt: now,
     })
@@ -604,7 +605,16 @@ export async function catatanStageCore(
     .set({
       ...(input.qtyDone !== undefined ? { qtyDone: input.qtyDone } : {}),
       ...(input.qtyReject !== undefined ? { qtyReject: input.qtyReject } : {}),
-      ...(input.dateOut !== undefined ? { dateOut: input.dateOut.trim() } : {}),
+      ...(input.dateOut !== undefined
+        ? {
+            // Tanggal yang sama dengan stamp selesai lama: jamnya dipertahankan.
+            dateOut:
+              input.dateOut.trim() &&
+              stage.dateOut.startsWith(input.dateOut.trim().slice(0, 10))
+                ? stage.dateOut
+                : input.dateOut.trim(),
+          }
+        : {}),
       ...(input.note !== undefined ? { note: input.note.trim() } : {}),
       ...(input.vendorNote !== undefined ? { vendorNote: input.vendorNote.trim() } : {}),
       ...(input.kendala !== undefined ? { kendala: input.kendala.trim() } : {}),

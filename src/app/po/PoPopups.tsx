@@ -174,6 +174,10 @@ export function PoInputButtons({
 
   function closeAll() {
     setOpen("");
+    // Centangan tahapan/kepingan tidak boleh terbawa ke PO berikutnya.
+    setTahapan(TAHAPAN_CENTANG.map((t) => t.key));
+    setFinishingPilih([]);
+    setPerakitanPilih([]);
     setErrorMsg("");
     setPoTersimpan(null);
     setFileName("");

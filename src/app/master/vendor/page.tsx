@@ -61,7 +61,7 @@ function VendorFields({
 export default async function VendorMasterPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; proses?: string; status?: string }>;
+  searchParams: Promise<{ q?: string; proses?: string; status?: string; pesan?: string; galat?: string }>;
 }) {
   const sp = await searchParams;
   const [vendors, processes] = await Promise.all([loadVendors(), loadProcesses()]);
@@ -119,6 +119,12 @@ export default async function VendorMasterPage({
             ) : undefined}
         </div>
 
+        {sp.pesan && (
+          <p className="mb-2 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-sm font-semibold text-emerald-900">{sp.pesan}</p>
+        )}
+        {sp.galat && (
+          <p className="mb-2 rounded-xl border border-rose-300 bg-rose-50 px-4 py-2.5 text-sm font-semibold text-rose-900">{sp.galat}</p>
+        )}
         <form method="get" className={filterBarCls}>
           <Field label="Cari">
             <AutoSearchInput name="q" defaultValue={sp.q ?? ""} className={inputCls} placeholder="mis. Dasa, alamat, PIC" />
@@ -199,7 +205,7 @@ export default async function VendorMasterPage({
                           <VendorFields processes={processes} vendor={v} />
                         </InputPopup>
                       )}
-                      <form action={async (fd) => { "use server"; await toggleVendor(fd); }}>
+                      <form action={async (fd) => { "use server"; const { redirect } = await import("next/navigation"); const r = await toggleVendor(fd); redirect(`/master/vendor?${r.ok ? "pesan" : "galat"}=${encodeURIComponent(r.ok ? (r.message ?? "Status vendor tersimpan.") : (r.error ?? "Gagal mengubah status vendor."))}`); }}>
                         <input type="hidden" name="id" value={v.id} />
                         <input type="hidden" name="active" value={String(!v.active)} />
                         <button type="submit" className={btnGhost + " !px-3 !py-1 text-xs"} disabled={!hasDb}>

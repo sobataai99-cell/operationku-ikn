@@ -480,9 +480,7 @@ export default async function PoDetailPage({
                       <input type="hidden" name="processName" value={b.process} />
                       <input type="hidden" name="processId" value={processIdOf(b.process)} />
                       {b.stageId !== null && <input type="hidden" name="stageId" value={b.stageId} />}
-                      <input type="hidden" name="equipmentIds" value="[]" />
                       <input type="hidden" name="alasan" value="" />
-                      <input type="hidden" name="catatanVendor" value="" />
                       <Field label="Vendor *">
                         <select name="vendorId" required className={inputCls} defaultValue="">
                           <option value="" disabled>

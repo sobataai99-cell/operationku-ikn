@@ -37,6 +37,7 @@ export async function GET(request: Request) {
     if (!code) throw new BackupError("Kode izin Google tidak ada — coba hubungkan lagi.");
 
     let cookieState = "";
+    let emailHarapan = "";
     let folder = rapikanFolder(url.searchParams.get("folder") ?? DRIVE_DEFAULT_FOLDER);
     const mentah = c.get(DRIVE_OAUTH_COOKIE)?.value;
     if (mentah) {
@@ -44,8 +45,10 @@ export async function GET(request: Request) {
         const parsed = JSON.parse(Buffer.from(mentah, "base64url").toString("utf8")) as {
           state?: string;
           folder?: string;
+          email?: string;
         };
         cookieState = parsed.state ?? "";
+        emailHarapan = (parsed.email ?? "").trim().toLowerCase();
         if (parsed.folder) folder = rapikanFolder(parsed.folder);
       } catch {
         /* cookie rusak = state tidak cocok di bawah */
@@ -63,6 +66,11 @@ export async function GET(request: Request) {
       code,
       driveRedirectUri(url.origin),
     );
+    if (emailHarapan && email.trim().toLowerCase() !== emailHarapan) {
+      throw new BackupError(
+        `Akun Google yang masuk (${email}) bukan email tujuan yang diisi (${emailHarapan}) — sambungan tidak disimpan. Keluar dari akun itu / pilih akun yang benar, lalu hubungkan lagi.`,
+      );
+    }
     const folderId = await ensureFolderPath(accessToken, folder);
     await saveDriveConnection({
       email,

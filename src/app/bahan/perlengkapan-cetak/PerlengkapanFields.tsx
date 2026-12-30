@@ -44,8 +44,8 @@ export function PerlengkapanFields({
       {item && <input type="hidden" name="id" value={item.id} />}
       {/* customer/size isian lama: kosong — pelanggan & ukuran ditulis
           langsung di nama perlengkapan (pratinjau). */}
-      <input type="hidden" name="customer" value="" />
-      <input type="hidden" name="size" value="" />
+      <input type="hidden" name="customer" value={item?.customer ?? ""} />
+      <input type="hidden" name="size" value={item?.size ?? ""} />
       {item?.note && <input type="hidden" name="note" value={item.note} />}
       <Field label="SKU (otomatis)">
         <input

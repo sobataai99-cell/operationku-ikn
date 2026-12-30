@@ -472,7 +472,7 @@ export function DrivePanel({ connection, env, loadError, defaultFolder }: DriveP
 
       <p className="mt-3 flex flex-wrap items-center gap-2">
         <a
-          href={`/pengaturan/backup/drive/hubungkan?folder=${encodeURIComponent(folder.trim() || defaultFolder)}`}
+          href={`/pengaturan/backup/drive/hubungkan?folder=${encodeURIComponent(folder.trim() || defaultFolder)}&email=${encodeURIComponent(email.trim())}`}
           onClick={hubungkan}
           aria-disabled={!envSiap}
           className={`${btnOrange} inline-block ${envSiap ? "" : "pointer-events-none opacity-50"}`}

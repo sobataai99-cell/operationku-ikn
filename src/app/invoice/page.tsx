@@ -25,7 +25,7 @@ import { PROCESS_GROUPS, processGroupOf, processLabelWithGroup } from "@/lib/pip
 export default async function InvoicePage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; vendor?: string; status?: string; sort?: string; dir?: string }>;
+  searchParams: Promise<{ q?: string; vendor?: string; status?: string; sort?: string; dir?: string; pesan?: string; galat?: string }>;
 }) {
   const params = await searchParams;
   const [invoices, vendors, pos, sync] = await Promise.all([
@@ -127,6 +127,13 @@ export default async function InvoicePage({
             </div>
           )}
         </div>
+
+        {params.pesan && (
+          <p className="mb-2 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-sm font-semibold text-emerald-900">{params.pesan}</p>
+        )}
+        {params.galat && (
+          <p className="mb-2 rounded-xl border border-rose-300 bg-rose-50 px-4 py-2.5 text-sm font-semibold text-rose-900">{params.galat}</p>
+        )}
 
         <div className="mx-auto mb-2 w-fit max-w-full rounded-xl bg-gradient-to-r from-[#1d4ed8] to-[#1e40af] px-4 py-2 text-center text-[14px] leading-snug font-bold text-white shadow-[0_2px_8px_rgba(29,78,216,0.35)]">
           {sync.kledo && (!sync.imporFile || sync.kledo.syncedAt >= sync.imporFile.syncedAt) ? (
@@ -233,7 +240,9 @@ export default async function InvoicePage({
                         <form
                           action={async (fd) => {
                             "use server";
-                            await setInvoiceStatus(fd);
+                            const { redirect } = await import("next/navigation");
+                            const r = await setInvoiceStatus(fd);
+                            redirect(`/invoice?${r.ok ? "pesan" : "galat"}=${encodeURIComponent(r.ok ? (r.message ?? "Status invoice tersimpan.") : (r.error ?? "Gagal mengubah status invoice."))}`);
                           }}
                         >
                           <input type="hidden" name="id" value={i.id} />

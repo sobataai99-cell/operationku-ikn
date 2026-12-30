@@ -259,8 +259,9 @@ export async function catatanStage(
     return finish(
       await catatanStageCore(g.user, {
         stageId: firstNum(a, "stageId") ?? 0,
-        qtyDone: firstNum(a, "qtyDone", "qtyRiil"),
-        qtyReject: firstNum(a, "qtyReject", "waste"),
+        // Isian hadir tapi dikosongkan pengguna = 0, bukan nilai lama.
+        qtyDone: has(a, "qtyDone", "qtyRiil") ? (firstNum(a, "qtyDone", "qtyRiil") ?? 0) : undefined,
+        qtyReject: has(a, "qtyReject", "waste") ? (firstNum(a, "qtyReject", "waste") ?? 0) : undefined,
         dateOut: has(a, "dateOut") ? str(a.get("dateOut")) : undefined,
         note: has(a, "note", "catatan") ? firstStr(a, "note", "catatan") : undefined,
         vendorNote: has(a, "vendorNote", "catatanVendor")
