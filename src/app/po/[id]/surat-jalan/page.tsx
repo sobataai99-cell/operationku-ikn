@@ -2,7 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { loadPoDetail } from "@/lib/data";
 import { formatDate } from "@/lib/format";
-import { btnGhost, btnPrimary } from "@/components/ui";
+import { btnPrimary } from "@/components/ui";
+import PrintButtons from "./PrintButtons";
 
 /**
  * Surat jalan dari OperationKu (keputusan Amir 2026-12-22): tampilan
@@ -17,14 +18,29 @@ export default async function SuratJalanPage({ params }: { params: Promise<{ id:
 
   return (
     <div className="mx-auto max-w-3xl">
-      <div className="mb-3 flex items-center justify-between print:hidden">
+      {/* Cetak/PDF hanya lembar surat jalan: sembunyikan sidebar/kepala/kaki
+          aplikasi (pola yang sama dengan lembar SPK). */}
+      <style>{`
+        @page { size: A4; margin: 12mm; }
+        @media print {
+          body * { visibility: hidden; }
+          .surat-jalan-lembar, .surat-jalan-lembar * { visibility: visible; }
+          .surat-jalan-lembar {
+            position: absolute; inset: 0 auto auto 0; width: 100%;
+            max-width: none !important; border: 0 !important;
+            box-shadow: none !important; margin: 0 !important;
+          }
+        }
+      `}</style>
+
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 print:hidden">
         <Link href={`/po/${encodeURIComponent(detail.id)}`} className="text-sm font-semibold text-slate-600 hover:underline">
           ← Kembali ke detail PO
         </Link>
-        <span className={btnGhost}>Cetak: Ctrl/Cmd + P</span>
+        <PrintButtons nomor={pl.deliveryNoteNo || detail.id} />
       </div>
 
-      <div className="rounded-xl border border-slate-300 bg-white p-6 shadow-[0_2px_8px_rgba(15,23,42,0.12)] print:border-0 print:shadow-none">
+      <div className="surat-jalan-lembar rounded-xl border border-slate-300 bg-white p-6 shadow-[0_2px_8px_rgba(15,23,42,0.12)] print:border-0 print:shadow-none">
         <div className="flex flex-wrap items-start justify-between gap-3 border-b-2 border-slate-900 pb-4">
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-slate-900">SURAT JALAN</h1>
