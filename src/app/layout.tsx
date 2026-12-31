@@ -47,7 +47,7 @@ async function Shell({ children }: { children: React.ReactNode }) {
       </Suspense>
       <div className="pb-16 lg:pb-0 lg:pl-64">
         <main className={`mx-auto w-full px-3 pt-3.5 pb-8 sm:px-[22px] sm:pt-5 sm:pb-10 ${widthCls}`}>{children}</main>
-        <footer className={`mx-auto w-full px-3 pb-8 text-xs leading-relaxed text-slate-400 sm:px-[22px] ${widthCls}`}>
+        <footer className={`print:hidden mx-auto w-full px-3 pb-8 text-xs leading-relaxed text-slate-400 sm:px-[22px] ${widthCls}`}>
           OperationKu untuk IKN (percetakan box). Kledo tetap mengurus uang dan stok secara resmi;
           OperationKu melengkapinya dari sudut produksi. Data contoh awal ditandai sebagai contoh —
           ganti dengan data asli IKN saat sinkron Kledo tersambung. Vendor tidak punya akses.
