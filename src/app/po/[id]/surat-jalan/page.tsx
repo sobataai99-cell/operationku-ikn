@@ -4,6 +4,7 @@ import { loadPoDetail } from "@/lib/data";
 import { formatDate } from "@/lib/format";
 import { btnPrimary } from "@/components/ui";
 import PrintButtons from "./PrintButtons";
+import DokumenSkala from "@/components/DokumenSkala";
 
 /**
  * Surat jalan dari OperationKu (keputusan Amir 2026-12-22): tampilan
@@ -40,6 +41,9 @@ export default async function SuratJalanPage({ params }: { params: Promise<{ id:
         <PrintButtons nomor={pl.deliveryNoteNo || detail.id} />
       </div>
 
+      {/* Lembar mempertahankan format awal 768px, di HP hanya mengecil
+          secara keseluruhan (skala utuh), cetak/PDF skala dilepas. */}
+      <DokumenSkala lebar={768}>
       <div className="surat-jalan-lembar rounded-xl border border-slate-300 bg-white p-6 shadow-[0_2px_8px_rgba(15,23,42,0.12)] print:border-0 print:shadow-none">
         <div className="flex flex-wrap items-start justify-between gap-3 border-b-2 border-slate-900 pb-4">
           <div>
@@ -59,7 +63,7 @@ export default async function SuratJalanPage({ params }: { params: Promise<{ id:
           </p>
         )}
 
-        <dl className="mt-5 grid gap-3 text-sm sm:grid-cols-2">
+        <dl className="mt-5 grid grid-cols-2 gap-3 text-sm">
           <div>
             <dt className="text-[11px] font-bold tracking-wide text-slate-500 uppercase">Kepada pelanggan</dt>
             <dd className="text-base font-bold text-slate-900">{detail.customer}</dd>
@@ -126,6 +130,7 @@ export default async function SuratJalanPage({ params }: { params: Promise<{ id:
           Surat jalan dibuat dari OperationKu • {pl.deliveryNoteNo || detail.id}
         </p>
       </div>
+      </DokumenSkala>
 
       <div className="mt-3 print:hidden">
         <Link href={`/po/${encodeURIComponent(detail.id)}`} className={btnPrimary + " inline-block"}>

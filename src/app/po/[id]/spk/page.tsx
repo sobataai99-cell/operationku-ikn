@@ -5,6 +5,7 @@ import { formatDate, todayIso } from "@/lib/format";
 import { PrintButton } from "@/app/antrean/DistribusiPopups";
 import type { GambarKerja, StageLite } from "@/app/antrean/distribusi";
 import { processLabelWithGroup, processStageKey, stageLabel } from "@/lib/pipeline";
+import DokumenSkala from "@/components/DokumenSkala";
 
 /**
  * Lembar SPK A4 untuk vendor (pratinjau papan pantau 2026-12-26):
@@ -98,7 +99,10 @@ export default async function SpkPage({
         <PrintButton />
       </div>
 
-      <div className="spk-lembar mx-auto max-w-[760px] border border-slate-300 bg-white p-7 text-slate-900 shadow-[0_2px_8px_rgba(15,23,42,0.12)]">
+      {/* Lembar mempertahankan format awal 760px, di HP hanya mengecil
+          secara keseluruhan (skala utuh), cetak/PDF skala dilepas. */}
+      <DokumenSkala lebar={760}>
+      <div className="spk-lembar border border-slate-300 bg-white p-7 text-slate-900 shadow-[0_2px_8px_rgba(15,23,42,0.12)]">
         <div className="flex flex-wrap items-start justify-between gap-3 border-b-[3px] border-[#1d4ed8] pb-2.5">
           <div>
             <p className="text-xl font-bold">SURAT PERINTAH KERJA (SPK)</p>
@@ -174,6 +178,7 @@ export default async function SpkPage({
           </div>
         </div>
       </div>
+      </DokumenSkala>
     </div>
   );
 }
